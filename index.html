@@ -1249,6 +1249,9 @@
       TerrainSystem.syncOriginOffset();
       RoadSystem.syncOriginOffset();
       if (particles) particles.shiftOrigin(shiftX, shiftZ);
+      if (ScatterSystem && ScatterSystem.roadsideLeaves) {
+        ScatterSystem.roadsideLeaves.shiftOrigin(shiftX, shiftZ);
+      }
     }
 
     // =========================================================================
@@ -1711,17 +1714,16 @@
     // =========================================================================
     // GLTF SUV LOADER CONFIGURATION
     // Model attribution: "Land Rover Range Rover Defender by ROH3D, via Sketchfab"
-    // Upload extracted Sketchfab files (scene.gltf, scene.bin, textures/*) into
-    // public/assets/aistudio/ and set autoLoad: true to replace the placeholder SUV.
+    // Loaded from public/assets/aistudio/defender.glb (self-contained GLB with
+    // embedded PBR textures, KHR_materials_clearcoat, and KHR_texture_transform).
     // =========================================================================
     const SUV_GLTF_CONFIG = {
-      url: './assets/aistudio/scene.gltf',
-      autoLoad: false, // Set true once scene.gltf + scene.bin + textures/ are in public/assets/aistudio/
+      url: '/assets/aistudio/defender.glb',
+      autoLoad: true,
       dracoDecoderPath: 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/',
-      targetLength: 4.48, // Matches placeholder SUV chassis length (meters)
-      rotationY: 0,       // Set to Math.PI if imported front faces +Z instead of -Z
-      // After inspecting the logged hierarchy, pin exact mesh/node names here if needed:
-      // wheelNames: { fl: 'Wheel_FL', fr: 'Wheel_FR', rl: 'Wheel_RL', rr: 'Wheel_RR' }
+      targetLength: 6.45, // Bold hero SUV footprint (W~2.71m, H~2.31m, L=6.45m, r~0.47m)
+      rotationY: Math.PI, // Imported Defender HL headlights face +Z; rotate to match game forward (-Z)
+      // Optional explicit node overrides if using a different glTF model with separate wheel nodes:
       wheelNames: null
     };
 
@@ -1768,7 +1770,9 @@
         // Expose loader hook globally so models can also be tested from DevTools console
         window.loadSuvGltf = (url = SUV_GLTF_CONFIG.url, opts = {}) => this.loadSuvGltf(url, opts);
         if (SUV_GLTF_CONFIG.autoLoad) {
-          this.loadSuvGltf(SUV_GLTF_CONFIG.url, SUV_GLTF_CONFIG);
+          this.loadSuvGltf(SUV_GLTF_CONFIG.url, SUV_GLTF_CONFIG).catch(() => {
+            // Fallback to placeholder SUV is already handled and warned inside loadSuvGltf
+          });
         }
       },
 
@@ -2046,7 +2050,6 @@
         const cfg = { ...SUV_GLTF_CONFIG, ...opts };
         const dracoLoader = new DRACOLoader();
         dracoLoader.setDecoderPath(cfg.dracoDecoderPath);
-        dracoLoader.preload();
 
         const loader = new GLTFLoader();
         loader.setDRACOLoader(dracoLoader);
@@ -2159,97 +2162,274 @@
 
               const rootWorldInv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
 
-              // 4. Identify & detach the 4 wheel objects into existing steerPivot/spinGroup hierarchy
-              const findWheelCandidates = () => {
-                if (cfg.wheelNames && cfg.wheelNames.fl && cfg.wheelNames.fr && cfg.wheelNames.rl && cfg.wheelNames.rr) {
-                  return [
-                    { key: 'fl', obj: rawScene.getObjectByName(cfg.wheelNames.fl) },
-                    { key: 'fr', obj: rawScene.getObjectByName(cfg.wheelNames.fr) },
-                    { key: 'rl', obj: rawScene.getObjectByName(cfg.wheelNames.rl) },
-                    { key: 'rr', obj: rawScene.getObjectByName(cfg.wheelNames.rr) }
-                  ].filter((item) => item.obj);
+              // 4. Identify & detach the 4 wheel assemblies (supports BOTH separate wheel nodes
+              // AND Sketchfab/merged wheel meshes like the Defender's "20-inch Style 5095" pack).
+              // Hide baked ground Shadow plane so it doesn't Z-fight with our contact shadow.
+              rawScene.traverse((obj) => {
+                if (obj.isMesh && /^shadow(_?\d+)?$/i.test(obj.name || '')) {
+                  obj.visible = false;
+                }
+              });
+
+              const wheelKeyOrder = { fl: 0, fr: 1, rl: 2, rr: 3 }; // Matches this.wheels[] corner order
+              const keys = ['fl', 'fr', 'rl', 'rr'];
+
+              // Helper: split a merged BufferGeometry mesh into quadrant buckets (fl/fr/rl/rr/spare)
+              const splitMeshByBuckets = (mesh, classifyTri) => {
+                const srcGeo = mesh.geometry;
+                if (!srcGeo || !srcGeo.attributes.position) return {};
+                const geo = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo;
+                const pos = geo.attributes.position;
+                const triCount = Math.floor(pos.count / 3);
+                const bucketTris = { fl: [], fr: [], rl: [], rr: [], spare: [] };
+                const toRoot = new THREE.Matrix4().multiplyMatrices(rootWorldInv, mesh.matrixWorld);
+                const va = new THREE.Vector3();
+                const vb = new THREE.Vector3();
+                const vc = new THREE.Vector3();
+                const cent = new THREE.Vector3();
+
+                for (let t = 0; t < triCount; t++) {
+                  const i0 = t * 3;
+                  va.fromBufferAttribute(pos, i0).applyMatrix4(toRoot);
+                  vb.fromBufferAttribute(pos, i0 + 1).applyMatrix4(toRoot);
+                  vc.fromBufferAttribute(pos, i0 + 2).applyMatrix4(toRoot);
+                  cent.copy(va).add(vb).add(vc).multiplyScalar(1 / 3);
+                  const b = classifyTri(cent);
+                  bucketTris[b].push(t);
                 }
 
-                // Name-based heuristic (picks highest-level matching nodes so tire+rim stay together)
-                const wheelRegex = /(?:^|[_.\-\s])(wheel|tire|tyre|rim|tyres|wheels)(?:[_.\-\s\d]|$)/i;
-                const matches = [];
-                rawScene.traverse((obj) => {
-                  if (obj === rawScene || !wheelRegex.test(obj.name || '')) return;
-                  if (obj.parent && matches.includes(obj.parent)) return;
-                  const b = new THREE.Box3().setFromObject(obj).applyMatrix4(rootWorldInv);
-                  if (b.isEmpty()) return;
-                  const c = b.getCenter(new THREE.Vector3());
-                  // Ignore spare tires high on tailgate when picking rolling corner wheels
-                  if (c.y > finalSize.y * 0.55) return;
-                  matches.push(obj);
-                });
-
-                if (matches.length >= 4) {
-                  const withCenters = matches.map((obj) => {
-                    const b = new THREE.Box3().setFromObject(obj).applyMatrix4(rootWorldInv);
-                    return { obj, center: b.getCenter(new THREE.Vector3()), size: b.getSize(new THREE.Vector3()) };
-                  });
-                  const cornerTargets = [
-                    { key: 'fl', sx: -1, sz: -1 },
-                    { key: 'fr', sx:  1, sz: -1 },
-                    { key: 'rl', sx: -1, sz:  1 },
-                    { key: 'rr', sx:  1, sz:  1 }
-                  ];
-                  const used = new Set();
-                  return cornerTargets.map((ct) => {
-                    let best = null;
-                    let bestScore = Infinity;
-                    for (const cand of withCenters) {
-                      if (used.has(cand.obj)) continue;
-                      const dx = cand.center.x - ct.sx * (finalSize.x * 0.40);
-                      const dz = cand.center.z - ct.sz * (finalSize.z * 0.31);
-                      const score = dx * dx + dz * dz;
-                      if (score < bestScore) {
-                        bestScore = score;
-                        best = cand;
+                const out = {};
+                const attrNames = Object.keys(geo.attributes);
+                for (const bName of Object.keys(bucketTris)) {
+                  const list = bucketTris[bName];
+                  if (list.length === 0) continue;
+                  const newGeo = new THREE.BufferGeometry();
+                  for (const aName of attrNames) {
+                    const attr = geo.attributes[aName];
+                    const itemSize = attr.itemSize;
+                    const arr = new Float32Array(list.length * 3 * itemSize);
+                    const srcArr = attr.array;
+                    for (let k = 0; k < list.length; k++) {
+                      const srcBase = list[k] * 3 * itemSize;
+                      const dstBase = k * 3 * itemSize;
+                      for (let j = 0; j < 3 * itemSize; j++) {
+                        arr[dstBase + j] = srcArr[srcBase + j];
                       }
                     }
-                    if (best) used.add(best.obj);
-                    return best ? { key: ct.key, obj: best.obj, center: best.center, size: best.size } : null;
-                  }).filter(Boolean);
+                    newGeo.setAttribute(aName, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
+                  }
+                  newGeo.computeBoundingBox();
+                  newGeo.computeBoundingSphere();
+                  const subMesh = new THREE.Mesh(newGeo, mesh.material);
+                  subMesh.name = `${mesh.name}_${bName}`;
+                  subMesh.castShadow = mesh.castShadow;
+                  subMesh.receiveShadow = mesh.receiveShadow;
+                  subMesh.matrix.copy(mesh.matrixWorld);
+                  subMesh.matrix.premultiply(rootWorldInv);
+                  subMesh.matrix.decompose(subMesh.position, subMesh.quaternion, subMesh.scale);
+                  out[bName] = subMesh;
                 }
-                return [];
+                if (srcGeo.index) geo.dispose();
+                return out;
               };
 
-              const matchedWheels = findWheelCandidates();
-              const wheelKeyOrder = { fl: 0, fr: 1, rl: 2, rr: 3 }; // Matches this.wheels[] corner order
+              // Check for merged wheel-assembly parent (e.g. Defender's "20-inch Style 5095")
+              let mergedWheelGroup = null;
+              rawScene.traverse((obj) => {
+                if (mergedWheelGroup) return;
+                if (/20-inch|Style_5095|wheel.*pack/i.test(obj.name || '') && obj.children.length >= 4) {
+                  mergedWheelGroup = obj;
+                }
+              });
 
+              let wheelsMatched = 0;
               // Hide placeholder body now that the glTF is mounted
               for (const part of this.placeholderBodyParts) {
                 part.visible = false;
               }
-              if (matchedWheels.length === 4) {
-                for (let i = 0; i < 4; i++) {
-                  this.wheels[i].spinGroup.children.forEach((ch) => { ch.visible = false; });
-                }
-                for (const mw of matchedWheels) {
-                  const idx = wheelKeyOrder[mw.key];
-                  const wEntry = this.wheels[idx];
-                  const wb = new THREE.Box3().setFromObject(mw.obj).applyMatrix4(rootWorldInv);
-                  const wCenter = wb.getCenter(new THREE.Vector3());
-                  const wSize = wb.getSize(new THREE.Vector3());
-                  const radius = Math.max(0.28, wSize.y * 0.5);
 
-                  // Place steerPivot at exact wheel axle center in root space, then attach() so
-                  // spinGroup.rotation.x rolls the wheel cleanly around its true axle center.
-                  wEntry.steerPivot.position.set(wCenter.x, radius, wCenter.z);
-                  wEntry.steerPivot.rotation.set(0, 0, 0);
-                  wEntry.spinGroup.rotation.set(0, 0, 0);
-                  wEntry.localX = wCenter.x;
-                  wEntry.localZ = wCenter.z;
-                  wEntry.curY = radius;
-                  wEntry.steerPivot.updateMatrixWorld(true);
+              if (mergedWheelGroup) {
+                // Gather every mesh under the merged wheel assembly
+                const wMeshes = [];
+                mergedWheelGroup.traverse((ch) => {
+                  if (ch.isMesh) wMeshes.push(ch);
+                });
 
-                  wEntry.spinGroup.attach(mw.obj);
-                  console.log(`[SUV GLTF] Detached wheel ${mw.key.toUpperCase()} -> "${mw.obj.name}" (radius ${radius.toFixed(2)}m)`);
+                // Measure true axle centers (FL, FR, RL, RR) from the non-spare Tyre mesh (lowest Y)
+                const tyreMeshes = wMeshes.filter((m) => /^tyre(_?\d+)?$/i.test(m.name || ''));
+                const rollingTyreMesh = tyreMeshes.sort((a, b) => {
+                  const ba = new THREE.Box3().setFromObject(a).applyMatrix4(rootWorldInv);
+                  const bb = new THREE.Box3().setFromObject(b).applyMatrix4(rootWorldInv);
+                  return ba.min.y - bb.min.y;
+                })[0];
+
+                if (rollingTyreMesh) {
+                  // Hide placeholder wheel meshes
+                  for (let i = 0; i < 4; i++) {
+                    this.wheels[i].spinGroup.children.forEach((ch) => { ch.visible = false; });
+                  }
+
+                  const tBox = new THREE.Box3().setFromObject(rollingTyreMesh).applyMatrix4(rootWorldInv);
+                  const midX = (tBox.min.x + tBox.max.x) * 0.5;
+                  const midZ = (tBox.min.z + tBox.max.z) * 0.5;
+                  const spareZCut = tBox.max.z + 0.12; // Tailgate spare sits well behind rear rolling tires
+
+                  const classify = (c) => {
+                    if (c.z > spareZCut) return 'spare';
+                    const left = c.x < midX;
+                    const front = c.z < midZ;
+                    if (front && left) return 'fl';
+                    if (front && !left) return 'fr';
+                    if (!front && left) return 'rl';
+                    return 'rr';
+                  };
+
+                  // Split rollingTyreMesh first to compute exact 4 wheel axle centers & radius
+                  const tyreSplit = splitMeshByBuckets(rollingTyreMesh, classify);
+                  rollingTyreMesh.visible = false;
+
+                  const wheelBounds = {};
+                  for (const k of keys) {
+                    const m = tyreSplit[k];
+                    if (!m) continue;
+                    // Measure in root space using decomposed transform
+                    m.updateMatrixWorld(false);
+                    const wb = new THREE.Box3().setFromObject(m);
+                    wheelBounds[k] = {
+                      center: wb.getCenter(new THREE.Vector3()),
+                      size: wb.getSize(new THREE.Vector3())
+                    };
+                    const idx = wheelKeyOrder[k];
+                    const wEntry = this.wheels[idx];
+                    const radius = Math.max(0.28, wheelBounds[k].size.y * 0.5);
+                    wEntry.steerPivot.position.set(wheelBounds[k].center.x, radius, wheelBounds[k].center.z);
+                    wEntry.steerPivot.rotation.set(0, 0, 0);
+                    wEntry.spinGroup.rotation.set(0, 0, 0);
+                    wEntry.localX = wheelBounds[k].center.x;
+                    wEntry.localZ = wheelBounds[k].center.z;
+                    wEntry.restY = radius;
+                    wEntry.curY = radius;
+                    wEntry.steerPivot.updateMatrixWorld(true);
+                    wheelsMatched++;
+                  }
+
+                  // Container in root space to hold tailgate spare parts extracted from merged meshes
+                  const spareGroup = new THREE.Group();
+                  spareGroup.name = 'gltf_spare_wheel';
+                  modelWrap.add(spareGroup);
+
+                  // Re-assign all wheel-pack meshes into spinGroup (rolling), steerPivot (caliper), or spareGroup
+                  const mountPart = (subMesh, bucket, isCaliper) => {
+                    this.root.add(subMesh);
+                    subMesh.updateMatrixWorld(true);
+                    if (bucket === 'spare') {
+                      spareGroup.attach(subMesh);
+                    } else if (wheelBounds[bucket]) {
+                      const wEntry = this.wheels[wheelKeyOrder[bucket]];
+                      if (isCaliper) {
+                        wEntry.steerPivot.attach(subMesh); // Steers with wheel, does NOT spin
+                      } else {
+                        wEntry.spinGroup.attach(subMesh);  // Spins AND steers around true axle
+                      }
+                    }
+                  };
+
+                  for (const k of keys) {
+                    if (tyreSplit[k]) mountPart(tyreSplit[k], k, false);
+                  }
+                  if (tyreSplit.spare) mountPart(tyreSplit.spare, 'spare', false);
+
+                  for (const wm of wMeshes) {
+                    if (wm === rollingTyreMesh) continue;
+                    // Skip the dedicated spare tyre mesh (already positioned cleanly on tailgate)
+                    const wb = new THREE.Box3().setFromObject(wm).applyMatrix4(rootWorldInv);
+                    if (wb.min.z > spareZCut) continue;
+
+                    const isCaliper = /caliper/i.test(wm.name || '');
+                    const split = splitMeshByBuckets(wm, classify);
+                    wm.visible = false;
+                    for (const bName of Object.keys(split)) {
+                      mountPart(split[bName], bName, isCaliper);
+                    }
+                  }
+
+                  for (const k of keys) {
+                    if (wheelBounds[k]) {
+                      console.log(`[SUV GLTF] Split wheel ${k.toUpperCase()} center=(${wheelBounds[k].center.x.toFixed(2)}, ${wheelBounds[k].center.y.toFixed(2)}, ${wheelBounds[k].center.z.toFixed(2)}) r=${(wheelBounds[k].size.y * 0.5).toFixed(2)}m`);
+                    }
+                  }
                 }
               } else {
-                console.warn(`[SUV GLTF] Auto-detected ${matchedWheels.length}/4 wheels. Leaving placeholder wheels active until wheelNames are pinned in SUV_GLTF_CONFIG.`);
+                // Standard separate-node glTF fallback (wheelNames or regex quadrant matching)
+                const findWheelCandidates = () => {
+                  if (cfg.wheelNames && cfg.wheelNames.fl && cfg.wheelNames.fr && cfg.wheelNames.rl && cfg.wheelNames.rr) {
+                    return [
+                      { key: 'fl', obj: rawScene.getObjectByName(cfg.wheelNames.fl) },
+                      { key: 'fr', obj: rawScene.getObjectByName(cfg.wheelNames.fr) },
+                      { key: 'rl', obj: rawScene.getObjectByName(cfg.wheelNames.rl) },
+                      { key: 'rr', obj: rawScene.getObjectByName(cfg.wheelNames.rr) }
+                    ].filter((item) => item.obj);
+                  }
+                  const wheelRegex = /(?:^|[_.\-\s])(wheel|tire|tyre|rim|tyres|wheels)(?:[_.\-\s\d]|$)/i;
+                  const matches = [];
+                  rawScene.traverse((obj) => {
+                    if (obj === rawScene || !wheelRegex.test(obj.name || '')) return;
+                    if (obj.parent && matches.includes(obj.parent)) return;
+                    const b = new THREE.Box3().setFromObject(obj).applyMatrix4(rootWorldInv);
+                    if (b.isEmpty()) return;
+                    if (b.getCenter(new THREE.Vector3()).y > finalSize.y * 0.55) return;
+                    matches.push(obj);
+                  });
+                  if (matches.length >= 4) {
+                    const withCenters = matches.map((obj) => {
+                      const b = new THREE.Box3().setFromObject(obj).applyMatrix4(rootWorldInv);
+                      return { obj, center: b.getCenter(new THREE.Vector3()), size: b.getSize(new THREE.Vector3()) };
+                    });
+                    const cornerTargets = [
+                      { key: 'fl', sx: -1, sz: -1 }, { key: 'fr', sx: 1, sz: -1 },
+                      { key: 'rl', sx: -1, sz:  1 }, { key: 'rr', sx: 1, sz:  1 }
+                    ];
+                    const used = new Set();
+                    return cornerTargets.map((ct) => {
+                      let best = null, bestScore = Infinity;
+                      for (const cand of withCenters) {
+                        if (used.has(cand.obj)) continue;
+                        const dx = cand.center.x - ct.sx * (finalSize.x * 0.40);
+                        const dz = cand.center.z - ct.sz * (finalSize.z * 0.31);
+                        const score = dx * dx + dz * dz;
+                        if (score < bestScore) { bestScore = score; best = cand; }
+                      }
+                      if (best) used.add(best.obj);
+                      return best ? { key: ct.key, obj: best.obj } : null;
+                    }).filter(Boolean);
+                  }
+                  return [];
+                };
+                const matchedWheels = findWheelCandidates();
+                if (matchedWheels.length === 4) {
+                  wheelsMatched = 4;
+                  for (let i = 0; i < 4; i++) {
+                    this.wheels[i].spinGroup.children.forEach((ch) => { ch.visible = false; });
+                  }
+                  for (const mw of matchedWheels) {
+                    const wEntry = this.wheels[wheelKeyOrder[mw.key]];
+                    const wb = new THREE.Box3().setFromObject(mw.obj).applyMatrix4(rootWorldInv);
+                    const wCenter = wb.getCenter(new THREE.Vector3());
+                    const radius = Math.max(0.28, wb.getSize(new THREE.Vector3()).y * 0.5);
+                    wEntry.steerPivot.position.set(wCenter.x, radius, wCenter.z);
+                    wEntry.steerPivot.rotation.set(0, 0, 0);
+                    wEntry.spinGroup.rotation.set(0, 0, 0);
+                    wEntry.localX = wCenter.x;
+                    wEntry.localZ = wCenter.z;
+                    wEntry.restY = radius;
+                    wEntry.curY = radius;
+                    wEntry.steerPivot.updateMatrixWorld(true);
+                    wEntry.spinGroup.attach(mw.obj);
+                    console.log(`[SUV GLTF] Detached wheel ${mw.key.toUpperCase()} -> "${mw.obj.name}" (radius ${radius.toFixed(2)}m)`);
+                  }
+                } else {
+                  console.warn(`[SUV GLTF] Auto-detected ${matchedWheels.length}/4 wheels. Leaving placeholder wheels active until wheelNames are pinned in SUV_GLTF_CONFIG.`);
+                }
               }
 
               // Restore suspended bodyPivot pose
@@ -2266,16 +2446,21 @@
                 });
               }
 
-              // 6. Re-position hoodMount (windshield base) and headlightSpot from normalized bounds
-              this.hoodMount.position.set(0, finalSize.y * 0.68 - 0.42, -finalSize.z * 0.22);
+              // 6. Scale contact shadow & re-position hoodMount/headlightSpot from normalized bounds
+              if (this.shadowMesh) {
+                const sx = Math.max(1, finalSize.x / 2.0);
+                const sz = Math.max(1, finalSize.z / 4.6);
+                this.shadowMesh.scale.set(sx, 1, sz);
+              }
+              this.hoodMount.position.set(0, finalSize.y * 0.72 - 0.42, -finalSize.z * 0.17);
               this.hoodMount.rotation.set(0, 0, 0);
               if (this.headlightSpot) {
-                this.headlightSpot.position.set(0, finalSize.y * 0.42 - 0.42, -finalSize.z * 0.49);
+                this.headlightSpot.position.set(0, finalSize.y * 0.43 - 0.42, -finalSize.z * 0.49);
               }
 
               this.usingGltf = true;
               dracoLoader.dispose();
-              console.log(`[SUV GLTF] Ready. Attribution: Land Rover Range Rover Defender by ROH3D, via Sketchfab`);
+              console.log(`[SUV GLTF] Ready (${wheelsMatched}/4 wheels detached). Attribution: Land Rover Range Rover Defender by ROH3D, via Sketchfab`);
 
               // Quick 2-second frame-rate check after loading
               let frames = 0;
@@ -2292,7 +2477,7 @@
               };
               requestAnimationFrame(measureFps);
 
-              resolve({ meshes: allMeshes.length, tris: totalTris, materials: uniqueMats.size, wheelsMatched: matchedWheels.length });
+              resolve({ meshes: allMeshes.length, tris: totalTris, materials: uniqueMats.size, wheelsMatched });
             },
             undefined,
             (err) => {
@@ -2527,7 +2712,8 @@
         // Update each wheel's vertical suspension offset relative to vehicle root
         for (let i = 0; i < 4; i++) {
           const w = this.wheels[i];
-          const relY = THREE.MathUtils.clamp(wheelHeights[i] - st.y + SUV_SPECS.wheelRadius, SUV_SPECS.wheelRadius - 0.16, SUV_SPECS.wheelRadius + 0.18);
+          const wRest = w.restY || SUV_SPECS.wheelRadius;
+          const relY = THREE.MathUtils.clamp(wheelHeights[i] - st.y + wRest, wRest - 0.16, wRest + 0.18);
           w.curY = THREE.MathUtils.damp(w.curY, relY, 18.0, dt);
         }
 
@@ -2633,10 +2819,10 @@
         const st = VehicleSystem.state;
         const backX = -Math.sin(st.heading);
         const backZ = Math.cos(st.heading);
-        const backDist = this.mode === 1 ? 14.2 : 9.5;
-        const height = this.mode === 1 ? 6.4 : 4.0;
+        const backDist = this.mode === 1 ? 14.0 : 7.8;
+        const height = this.mode === 1 ? 6.2 : 3.35;
         this.pos.set(st.localX + backX * backDist, st.y + height, st.localZ + backZ * backDist);
-        this.lookAt.set(st.localX - backX * 12.0, st.y + 1.8, st.localZ - backZ * 12.0);
+        this.lookAt.set(st.localX - backX * 12.0, st.y + 1.9, st.localZ - backZ * 12.0);
         this.camera.position.copy(this.pos);
         this.camera.lookAt(this.lookAt);
         this.initialized = true;
@@ -2651,21 +2837,21 @@
         const st = VehicleSystem.state;
         this.tourAngle += dt * 0.14;
         // Frame the SUV resting on the curving road with the vermilion Torii gate vista ahead
-        const sway = Math.sin(this.tourAngle) * 2.6;
+        const sway = Math.sin(this.tourAngle) * 2.2;
         const forwardX = Math.sin(st.heading);
         const forwardZ = -Math.cos(st.heading);
         const rightX = Math.cos(st.heading);
         const rightZ = Math.sin(st.heading);
 
         const targetPos = _v1.set(
-          st.localX - forwardX * 8.4 + rightX * (-2.8 + sway),
-          st.y + 3.25 + Math.sin(this.tourAngle * 0.7) * 0.25,
-          st.localZ - forwardZ * 8.4 + rightZ * (-2.8 + sway)
+          st.localX - forwardX * 7.5 + rightX * (-2.3 + sway),
+          st.y + 2.95 + Math.sin(this.tourAngle * 0.7) * 0.22,
+          st.localZ - forwardZ * 7.5 + rightZ * (-2.3 + sway)
         );
         const targetLook = _v2.set(
-          st.localX + forwardX * 14.0 + rightX * 1.4,
-          st.y + 1.9,
-          st.localZ + forwardZ * 14.0 + rightZ * 1.4
+          st.localX + forwardX * 13.0 + rightX * 1.1,
+          st.y + 1.95,
+          st.localZ + forwardZ * 13.0 + rightZ * 1.1
         );
 
         const k = this.initialized ? 3.5 : 100.0;
@@ -2703,10 +2889,10 @@
         const rightX = Math.cos(st.heading);
         const rightZ = Math.sin(st.heading);
 
-        let backDist = 9.0;
-        let height = 3.85;
-        let lookAhead = 14.0;
-        let baseFov = 56;
+        let backDist = 7.8;
+        let height = 3.35;
+        let lookAhead = 13.0;
+        let baseFov = 55;
         let followLambda = 6.2;
 
         if (this.mode === 1) {
@@ -2846,6 +3032,7 @@
       activePineMeshes: new Set(),
       heroShrineGroup: null,
       particleSystem: null,
+      roadsideLeaves: null,
 
       init(initialClimate) {
         this.currentClimateId = initialClimate.id;
@@ -2854,6 +3041,8 @@
         this.buildHeroSpawnShrine();
         this.particleSystem = createSeasonalParticles(initialClimate);
         scene.add(this.particleSystem.mesh);
+        this.roadsideLeaves = createRoadsideLeafSystem(initialClimate);
+        scene.add(this.roadsideLeaves.mesh);
       },
 
       normalizeForMerge(g) {
@@ -3485,6 +3674,7 @@
           if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         }
         if (this.particleSystem) this.particleSystem.applyClimate(climate);
+        if (this.roadsideLeaves) this.roadsideLeaves.applyClimate(climate);
       }
     };
 
@@ -3558,6 +3748,246 @@
           mesh.instanceMatrix.needsUpdate = true;
         }
       };
+      api.applyClimate(initialClimate);
+      return api;
+    }
+
+    // ---- ROADSIDE LEAVES KICKED UP BY THE CAR (fixed pool, 1 InstancedMesh) ----
+    const ROADSIDE_LEAF_COUNT = 56;
+    const ROADSIDE_LEAF_TRIGGER_RADIUS = 5.4;
+
+    function createLeafAlphaTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 64, 64);
+
+      // Stylized pointed leaf silhouette with stem
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(32, 6);
+      ctx.bezierCurveTo(50, 16, 54, 38, 32, 54);
+      ctx.bezierCurveTo(10, 38, 14, 16, 32, 6);
+      ctx.fill();
+
+      // Short petiole stem
+      ctx.fillRect(30.5, 52, 3, 7);
+
+      // Subtle central vein shading so close-up tumbling leaves read as foliage
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(32, 12);
+      ctx.lineTo(32, 52);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createRoadsideLeafSystem(initialClimate) {
+      const count = ROADSIDE_LEAF_COUNT;
+      const geo = new THREE.PlaneGeometry(0.50, 0.44);
+      const leafTex = createLeafAlphaTexture();
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: leafTex,
+        alphaTest: 0.45,
+        roughness: 0.82,
+        metalness: 0.0,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      mesh.frustumCulled = false;
+
+      const rng = createRng(WORLD_SEED + 3319);
+      const leaves = [];
+      let activeWinterSkip = false;
+
+      const placeLeafAtS = (leaf, targetS) => {
+        const sp = RoadSystem.sampleAtS(targetS);
+        const side = rng() < 0.5 ? -1 : 1;
+        // Cluster along road gutter/shoulders where fallen leaves collect and car wake hits cleanly
+        const lateral = side * (ROAD_HALF_WIDTH - 0.9 + rng() * 2.2);
+        const wx = sp.x + sp.nx * lateral;
+        const wz = sp.z + sp.nz * lateral;
+        const lx = wx - worldOrigin.x;
+        const lz = wz - worldOrigin.z;
+        const gy = getDrivableSurfaceHeight(wx, wz) + 0.05;
+
+        leaf.restS = targetS;
+        leaf.restX = lx;
+        leaf.restZ = lz;
+        leaf.x = lx;
+        leaf.y = gy;
+        leaf.z = lz;
+        leaf.vx = 0;
+        leaf.vy = 0;
+        leaf.vz = 0;
+        leaf.rotX = -Math.PI * 0.5 + (rng() - 0.5) * 0.16;
+        leaf.rotY = rng() * Math.PI * 2;
+        leaf.rotZ = (rng() - 0.5) * 0.16;
+        leaf.angX = 0;
+        leaf.angY = 0;
+        leaf.angZ = 0;
+        leaf.state = 'idle';
+        leaf.phase = rng() * Math.PI * 2;
+        leaf.scale = 0.72 + rng() * 0.62;
+      };
+
+      for (let i = 0; i < count; i++) {
+        const leaf = {
+          restS: 0, restX: 0, restZ: 0,
+          x: 0, y: 0, z: 0,
+          vx: 0, vy: 0, vz: 0,
+          rotX: 0, rotY: 0, rotZ: 0,
+          angX: 0, angY: 0, angZ: 0,
+          state: 'idle',
+          cooldown: 0,
+          phase: 0,
+          scale: 1,
+          colorIdx: i
+        };
+        const initialS = -8 + (i / count) * 86 + (rng() - 0.5) * 3.0;
+        placeLeafAtS(leaf, initialS);
+        leaves.push(leaf);
+        _dummy.position.set(leaf.x, leaf.y, leaf.z);
+        _dummy.rotation.set(leaf.rotX, leaf.rotY, leaf.rotZ);
+        _dummy.scale.setScalar(leaf.scale);
+        _dummy.updateMatrix();
+        mesh.setMatrixAt(i, _dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+
+      const api = {
+        mesh,
+        count,
+        disturbedCount: 0,
+        applyClimate(climate) {
+          activeWinterSkip = climate.id === 'winter';
+          mesh.visible = !activeWinterSkip;
+          const palette = (climate.seasonalPalette && climate.seasonalPalette.length)
+            ? climate.seasonalPalette
+            : climate.petalColors;
+          for (let i = 0; i < count; i++) {
+            const hex = palette[leaves[i].colorIdx % palette.length];
+            _c1.setHex(hex);
+            _c1.offsetHSL(((i % 5) - 2) * 0.015, 0.04, ((i % 3) - 1) * 0.04);
+            mesh.setColorAt(i, _c1);
+          }
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        },
+        shiftOrigin(shiftX, shiftZ) {
+          for (let i = 0; i < count; i++) {
+            const p = leaves[i];
+            p.x -= shiftX;
+            p.z -= shiftZ;
+            p.restX -= shiftX;
+            p.restZ -= shiftZ;
+          }
+        },
+        update(dt, time, carState) {
+          if (activeWinterSkip) return;
+
+          const carX = carState.localX;
+          const carZ = carState.localZ;
+          const carSpeed = carState.speed;
+          const speedAbs = Math.abs(carSpeed);
+          const speedNorm = Math.min(1, speedAbs / TOP_SPEED);
+          const fwdX = Math.sin(carState.heading);
+          const fwdZ = -Math.cos(carState.heading);
+          const rightX = Math.cos(carState.heading);
+          const rightZ = Math.sin(carState.heading);
+
+          // Nearest spline distance for endless ahead-recycling of passed leaves
+          const carNearest = RoadSystem.queryNearest(worldOrigin.x + carX, worldOrigin.z + carZ);
+          const carS = carNearest.s;
+          const trigSq = ROADSIDE_LEAF_TRIGGER_RADIUS * ROADSIDE_LEAF_TRIGGER_RADIUS;
+          let disturbedCount = 0;
+
+          for (let i = 0; i < count; i++) {
+            const p = leaves[i];
+
+            // Recycle idle/distant leaves that fall far behind the SUV back onto road shoulders ahead
+            if (p.restS < carS - 20 || p.restS > carS + 85) {
+              placeLeafAtS(p, carS + 32 + rng() * 48);
+              p.cooldown = 0;
+            }
+
+            if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - dt);
+
+            if (p.state === 'idle') {
+              if (speedAbs > 1.0 && p.cooldown <= 0) {
+                const dx = p.restX - carX;
+                const dz = p.restZ - carZ;
+                const dSq = dx * dx + dz * dz;
+                if (dSq < trigSq) {
+                  // Side relative to SUV centerline (+1 right, -1 left)
+                  const latDot = dx * rightX + dz * rightZ;
+                  const sideSign = latDot >= 0 ? 1 : -1;
+                  const outSpeed = (2.1 + rng() * 2.8) + speedNorm * 4.2;
+                  const upSpeed = (2.4 + rng() * 2.4) + speedNorm * 3.1;
+                  const wakeFwd = carSpeed * (0.18 + rng() * 0.14);
+
+                  p.vx = rightX * sideSign * outSpeed + fwdX * wakeFwd;
+                  p.vz = rightZ * sideSign * outSpeed + fwdZ * wakeFwd;
+                  p.vy = upSpeed;
+                  p.angX = (rng() - 0.5) * 9.0;
+                  p.angY = (rng() - 0.5) * 8.0;
+                  p.angZ = (rng() - 0.5) * 9.0;
+                  p.state = 'disturbed';
+                }
+              }
+            }
+
+            if (p.state === 'disturbed') {
+              disturbedCount++;
+              // Gravity, horizontal air drag, and gentle lateral breeze flutter
+              p.vy -= 6.8 * dt;
+              const drag = Math.exp(-1.85 * dt);
+              p.vx *= drag;
+              p.vz *= drag;
+              p.vx += Math.sin(time * 2.4 + p.phase) * 0.9 * dt;
+              p.vz += Math.cos(time * 2.1 + p.phase) * 0.6 * dt;
+
+              p.x += p.vx * dt;
+              p.y += p.vy * dt;
+              p.z += p.vz * dt;
+
+              p.rotX += p.angX * dt;
+              p.rotY += p.angY * dt;
+              p.rotZ += p.angZ * dt;
+
+              const gy = getDrivableSurfaceHeight(worldOrigin.x + p.x, worldOrigin.z + p.z) + 0.05;
+              if (p.y <= gy && p.vy <= 0) {
+                p.y = gy;
+                p.vy = 0;
+                p.vx = 0;
+                p.vz = 0;
+                p.angX = 0;
+                p.angY = 0;
+                p.angZ = 0;
+                p.rotX = -Math.PI * 0.5 + (rng() - 0.5) * 0.16;
+                p.rotZ = (rng() - 0.5) * 0.16;
+                p.cooldown = 0.85;
+                p.state = 'idle';
+              }
+            }
+
+            _dummy.position.set(p.x, p.y, p.z);
+            _dummy.rotation.set(p.rotX, p.rotY, p.rotZ);
+            _dummy.scale.setScalar(p.scale);
+            _dummy.updateMatrix();
+            mesh.setMatrixAt(i, _dummy.matrix);
+          }
+
+          mesh.instanceMatrix.needsUpdate = true;
+          this.disturbedCount = disturbedCount;
+        }
+      };
+
       api.applyClimate(initialClimate);
       return api;
     }
@@ -5064,6 +5494,9 @@
         updateSunFollow(st.localX, st.y, st.localZ);
         if (ScatterSystem.particleSystem) {
           ScatterSystem.particleSystem.update(dt, elapsedTime, st.localX, st.y, st.localZ);
+        }
+        if (ScatterSystem.roadsideLeaves) {
+          ScatterSystem.roadsideLeaves.update(dt, elapsedTime, st);
         }
         AudioSystem.update(dt, st.speed, gameState.climateId);
       }

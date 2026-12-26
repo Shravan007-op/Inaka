@@ -1,0 +1,73 @@
+# AGENTS.md — Endless Japan Drive
+
+## Project Summary
+**Endless Japan Drive** is a browser-based, endless, goal-less 3D driving prototype through a procedurally generated Japanese countryside—curving mountain roads, cedar and cherry/maple groves, sleepy village houses, stone lanterns, and vermilion torii shrines—scored by the player's own local music files mixed with synthesized ambient nature and engine audio. It runs as a single self-contained `index.html` using vanilla JavaScript and Three.js via CDN import map (zero build step required to open directly in a browser), designed so its banner-delimited sections can be split cleanly into a multi-file Vite project later.
+
+## Tech Stack
+- **3D Renderer:** Three.js `r170` loaded as ES modules via `<script type="importmap">` pointing at `https://unpkg.com/three@0.170.0/` (`three` + `three/addons/`).
+- **Add-ons in use:** `GLTFLoader`, `DRACOLoader` (ready on demand; decoder path set to Google `gstatic.com` Draco `1.5.7`), `EffectComposer`, `RenderPass`, `UnrealBloomPass`, `ShaderPass`, `OutputPass`, `Sky`, `RoomEnvironment`, `BufferGeometryUtils` (`mergeGeometries`).
+- **Language / Runtime:** Plain vanilla JavaScript inside one `<script type="module">` in `/index.html` (no React, no TypeScript in the game itself, zero runtime npm dependencies).
+- **Dev / Hosting wrapper:** Minimal Vite dev/build config (`vite.config.ts`) that serves `/index.html` verbatim in dev and copies it + `/public/` untouched to `dist/` on build.
+- **Audio:** Native Web Audio API (no external audio files or backend required).
+- **Hero Vehicle Asset:** `/public/assets/aistudio/defender.glb` (self-contained GLB, `20.85 MB` after texture optimization, embedded PBR textures with `KHR_materials_clearcoat` and `KHR_texture_transform`). Credit: *"Land Rover Range Rover Defender by ROH3D, via Sketchfab"*.
+
+## Implemented & Working Features
+- [x] **Single-file zero-build architecture** in `/index.html` with pinned Three.js `r170` import map and Vite passthrough.
+- [x] **Endless procedural road & chunked terrain** (`// ===== TERRAIN =====`, `// ===== ROAD =====`): seeded 2D value noise/fBM heightfield, continuous noise-perturbed curving spline staying bounded near north (`-Z`) for O(log N) nearest-point lookup, road-shelf terrain flattening (zero clipping/floating), 5×5 chunk grid (`CHUNK_SIZE = 100`), disposal behind the car, and origin re-basing (`worldOrigin`) keeping logical coordinates near `(0, 0, 0)`.
+- [x] **Imported Land Rover Defender 130 Outbound 2024 SUV** (`// ===== VEHICLE =====`): loaded via `GLTFLoader` (with `DRACOLoader` configured on demand and `.catch()` fallback to the built-in composite placeholder SUV), scaled to `targetLength = 6.45` (verified `2.71m × 2.31m × 6.45m`, wheel radius `0.47m`), rotated `180°` so headlights face `-Z`, baked `Shadow` plane hidden, merged `20-inch Style 5095` wheel assembly split into independent `FL`/`FR`/`RL`/`RR` axles (calipers mounted non-spinning on `steerPivot`, tires/rims/bolts/badges rolling on `spinGroup`, spare wheel retained on tailgate), `MeshStandardMaterial`/clearcoat materials preserved, and full scene-hierarchy + polygon/FPS logging.
+- [x] **Weighted, smoothed SUV driving controller**: time-based exponential input smoothing (`lerp` with `1 - exp(-rate * dt)`), slower steering turn-in, moderate return-to-center, faster throttle/brake, speed-sensitive max steering lock reduction, eased accel/brake/engine-brake curves, bicycle-model yaw rate, terrain slope pitch/roll, dynamic squat/dive/cornering roll, per-wheel suspension height tracking, soft hillside valley boundary, and `R` reset-to-road.
+- [x] **Camera system (3 modes, `C` key / button)**: Chase (default, spring-lagged with speed-based FOV widening), Scenic Far, and **Hood / first-person** (parented to `hoodMount` at windshield base looking forward on `THREE.Layers` layer `0` only, hiding all SUV meshes placed on layer `1` with instant transition). Title screen includes gentle orbiting vista tour.
+- [x] **Seasonal climates (2 zones, `Q` key / dropdown)**: `Spring (Sakura)` (pink cherry blossoms, pale blue sky, gentle haze) and `Autumn (Koyo)` (red/orange/gold maple canopy, warm low sun, deeper grade), independent of Time of Day.
+- [x] **Time of Day system (4 states, `T` key / button)**: `Dawn`, `Day`, `Dusk`, and `Night` with smooth ~`1.6s` blend affecting sun direction/color/intensity, `Sky.js` alpha fade (`uSkyAlpha`), fog color/density, `scene.environmentIntensity`, exposure, dynamic button icon, house window & shrine lantern emissives, SUV headlight/taillight emissives + forward `SpotLight`, starfield (`THREE.Points`), and framed moon sphere + radial halo.
+- [x] **Instanced world scatter**: `InstancedMesh` pine forests, seasonal sakura/maple trees, village house clusters (with eaves trim, front doors, emissive windows), stone lanterns, vermilion torii gates, rare shrine landmarks + hero spawn shrine (`s = 54`), and boulders, with per-instance scale/hue jitter.
+- [x] **Drifting seasonal particles**: 140-quad `InstancedMesh` wrapping seamlessly around the SUV (cherry-blossom petals in Spring, falling maple leaves in Autumn).
+- [x] **Roadside kicked-up leaves particle effect**: fixed 56-particle `InstancedMesh` pool (`0.50m × 0.44m` quads with procedural leaf-shaped alpha `CanvasTexture`), scattered along both road gutter/shoulders (`±3.7m` to `±5.9m` from centerline) and recycled endlessly ahead along the road spline; tinted to the active season's canopy palette (skipped completely when `climate.id === 'winter'`); passing car wake checks distance to each leaf's rest position (`ROADSIDE_LEAF_TRIGGER_RADIUS = 5.4`) and imparts upward/outward/slipstream velocity impulses with gravity, drag, breeze sway, tumbling rotation, and a `0.85s` post-settle cooldown until returning to `idle`. Verified steady post-load performance (no measurable drop vs prior software-WebGL baseline).
+- [x] **Rendering pipeline** (`// ===== RENDERING =====`): WebGL2 PBR renderer with `ACESFilmicToneMapping`, `RoomEnvironment` PMREM IBL, `FogExp2`, procedural asphalt/terrain/shadow `CanvasTexture`s, `isSoftwareGl` software-WebGL guard (`afterDraw` frame pacing, skipping multi-pass composer/shadows/AA on CPU SwiftShader), and GPU `EffectComposer` (`RenderPass` → `UnrealBloomPass` → custom `ColorGradingShader` → `OutputPass`).
+- [x] **Audio mixer** (`// ===== AUDIO =====`): Web Audio graph initialized strictly on Start Driving gesture, featuring local `<input type="file">` music playlist (play/pause, skip, track name), synthesized ambient nature bed (wind + speed-scaled leaf rustle + Dawn/Day birds + Dusk/Night crickets crossfading under `Nature` slider), and dedicated `Engine` gain bus + slider with idle rumble rising with speed, plus mute toggle (`M`).
+- [x] **Minimal UI & HUD** (`// ===== UI =====`): start screen (title, season picker, music picker, key hints, Defender model credit), `?autostart=1` query support, pause overlay (`P`/`Esc`), top-right icon buttons, bottom-left speed/distance/season/time readout, and bottom-right dashboard audio/time/season panel. No CSS `backdrop-filter` over WebGL.
+
+## Planned / Not Yet Implemented
+- [ ] **Layered engine + gear-shift audio (deferred for now)** — multi-band engine harmonics, RPM-linked pitch curve, and gear-shift transitions.
+- [ ] **Additional climates:** `Summer (humid green)` (dense green forest, rain, puddles, cicadas) and `Winter (snow)` (snowfall, snow-accumulation shader, chimney smoke, snow puffs replacing roadside leaves).
+- [ ] **Real CC0 field recordings** replacing synthesized birds/wind/crickets/engine beds.
+- [ ] **Full physics upgrade:** Rapier WASM (`@dimforge/rapier3d-compat`) raycast-vehicle controller replacing kinematic driving model.
+- [ ] **Rendering upgrades:** planar wet-road/water reflections, volumetric sun god-ray shafts, GTAO/SMAA/subtle bokeh DOF, triplanar terrain splatting, instanced wind-animated grass blades, and multi-level `THREE.LOD`.
+- [ ] **Low-poly SUV variant:** decimated Defender GLB (~20k–40k triangles, fewer materials/textures) for faster initial download and mobile 60 FPS (current model is 144,679 tris / 81 materials / 20.85 MB).
+- [ ] **Input & UX extras:** Gamepad API support, mobile touch controls, system/tab audio capture (`getDisplayMedia`), shareable URL seeds, and splitting `/index.html` into the multi-file `src/` architecture.
+
+## Key Tuning Constants (Location in `/index.html`)
+- **Handling & speed feel** (`// ===== HANDLING TUNING CONSTANTS =====`, top of `<script type="module">`):
+  - `STEER_SMOOTHING` (`3.2`), `STEER_RETURN_SMOOTHING` (`4.4`), `THROTTLE_SMOOTHING` (`6.0`)
+  - `MAX_STEER_ANGLE` (`0.46` rad), `STEER_SPEED_FALLOFF` (`0.70`)
+  - `ACCELERATION` (`9.2`), `DECELERATION` (`16.5`), `TOP_SPEED` (`40.5` m/s)
+- **Terrain & endless origin re-basing** (`// ===== TERRAIN =====`): `WORLD_SEED`, `CHUNK_SIZE` (`100`), `CHUNK_SEGMENTS` (`28`), `LOAD_RADIUS` (`2`), `DISPOSE_RADIUS` (`3`).
+- **Road geometry** (`// ===== ROAD =====`): `ROAD_STEP` (`5`), `ROAD_CHUNK_STEPS` (`20`), `ROAD_HALF_WIDTH` (`4.6`), `ROAD_MAX_HEADING` (`0.92`).
+- **Vehicle specs & GLTF loader** (`// ===== VEHICLE =====`): `SUV_SPECS`, `SUV_GLTF_CONFIG` (`url`, `autoLoad`, `targetLength: 6.45`, `rotationY: Math.PI`, `wheelNames`, `dracoDecoderPath`).
+- **Climates & roadside leaves** (`// ===== SCATTER =====`): `CLIMATES`, `ROADSIDE_LEAF_COUNT` (`56`), `ROADSIDE_LEAF_TRIGGER_RADIUS` (`5.4`).
+- **Time of Day** (`// ===== RENDERING =====`): `TIME_ORDER`, `TIME_LABELS`, `TOD_BLEND_DURATION` (`1.6` s), `todPresets` (`dawn`, `dusk`, `night`; `day` derives from active Season climate).
+
+## Known Simplifications & Shortcuts
+- Kinematic driving controller instead of rigid-body Rapier raycast suspension (no tire-slip curves, rollovers, or collision physics beyond soft valley corridor push-back).
+- Defender GLB's merged `20-inch Style 5095` wheel geometry is split client-side by triangle centroids at load time; exporting pre-separated wheel nodes in a lower-poly GLB later would eliminate that load-time work.
+- Synthesized Web Audio beds stand in for real field recordings.
+- No true `THREE.LOD`, planar reflections, or volumetric light-shaft passes yet; software WebGL bypasses `EffectComposer` and shadows via `isSoftwareGl` while keeping scene geometry and lights identical.
+- Only Spring and Autumn climates are wired up (Winter hook exists in `createRoadsideLeafSystem` via `climate.id === 'winter'`, ready for when Winter is added).
+- Defender model `defender.glb` is 20.85 MB (144,679 tris, 81 materials, 62 embedded textures) after resizing/compressing textures to stay well below Cloud Run's 32 MB HTTP response limit.
+
+## Conventions
+- **Banner section order inside `/index.html` `<script type="module">`:**
+  1. `// ===== HANDLING TUNING CONSTANTS =====`
+  2. `// ===== TERRAIN =====`
+  3. `// ===== ROAD =====`
+  4. `// ===== VEHICLE =====`
+  5. `// ===== SCATTER =====`
+  6. `// ===== RENDERING =====`
+  7. `// ===== AUDIO =====`
+  8. `// ===== UI =====`
+  9. `// ===== INIT & MAIN LOOP =====`
+- **Naming:** PascalCase singleton module objects (`TerrainSystem`, `RoadSystem`, `VehicleSystem`, `CameraController`, `ScatterSystem`, `AudioSystem`), UPPER_SNAKE_CASE tuning constants, camelCase functions/state, reusable module-scope scratch math helpers (`_v1`, `_q1`, `_e1`, `_dummy`, etc.) to prevent per-frame GC.
+- **Coordinate system:** Right-handed Y-up; `heading = 0` faces north (`-Z`), positive `heading` turns clockwise toward east (`+X`). SUV meshes live on `THREE.Layers` layer `1`; world lives on layer `0`.
+- **Single-file zero-build constraint:** All game code stays in `/index.html` with CDN import map until explicitly refactored into multi-file modules; avoid CSS `backdrop-filter` over WebGL.
+- **Model attribution:** Keep credit for *"Land Rover Range Rover Defender by ROH3D, via Sketchfab"* visible/documented.
+
+IMPORTANT FOR ANY AI AGENT EDITING THIS PROJECT: After completing any requested change, update this AGENTS.md file's relevant sections (especially the implemented/not-yet-implemented checklists) to reflect the new state, before ending your response.
