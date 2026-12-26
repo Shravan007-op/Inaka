@@ -2220,7 +2220,20 @@
                     uniqueMats.add(m);
                     // Preserve PBR MeshStandardMaterial so lighting/climate/TOD/PMREM work natively
                     if (m.isMeshStandardMaterial && typeof m.envMapIntensity === 'number') {
-                      m.envMapIntensity = 1.0;
+                      if (/paint|bodypaint/i.test(m.name || '')) {
+                        // Matte black finish: avoid mirror clearcoat & sky HDRI washout
+                        m.color.set('#1a1a1a');
+                        m.roughness = 0.56;
+                        m.metalness = 0.14;
+                        m.envMapIntensity = 0.35;
+                        if (typeof m.clearcoat === 'number') {
+                          m.clearcoat = 0.0;
+                          m.clearcoatRoughness = 0.6;
+                        }
+                        m.needsUpdate = true;
+                      } else {
+                        m.envMapIntensity = 1.0;
+                      }
                     }
                   });
                   obj.castShadow = !isSoftwareGl;
@@ -2228,6 +2241,13 @@
                 }
                 hierarchy.push(entry);
               });
+
+              const paintNames = Array.from(uniqueMats)
+                .filter((m) => /paint|bodypaint/i.test(m.name || ''))
+                .map((m) => m.name);
+              if (paintNames.length) {
+                console.log(`[SUV GLTF] Applied matte black finish to: ${paintNames.join(', ')}`);
+              }
 
               // Collect real rear brake & taillight materials on the imported SUV GLB
               const tailSet = new Set();
@@ -4441,7 +4461,7 @@
         new THREE.Vector2(window.innerWidth, window.innerHeight),
         0.26, // subtle strength so only emissives & bright glints bloom
         0.34, // smooth glow radius
-        0.94  // high threshold — foliage/sky/asphalt stay crisp and un-washed
+        1.12  // raised threshold — only true emissives bloom, never sunlit paint speculars
       );
       composer.addPass(bloomPass);
 
