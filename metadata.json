@@ -1,0 +1,6 @@
+{
+  "name": "Endless Japan Drive",
+  "description": "A single-file, zero-build-step Three.js procedural driving prototype through an endless Japanese countryside with seasonal climates, instanced scenery, and local music + ambient audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

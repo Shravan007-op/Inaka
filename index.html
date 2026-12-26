@@ -1,0 +1,4259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Endless Japan Drive</title>
+  <meta name="description" content="A single-file, zero-build-step Three.js procedural driving prototype through an endless Japanese countryside with seasonal climates, instanced scenery, and local music + ambient audio." />
+  <meta property="og:title" content="Endless Japan Drive" />
+  <meta property="og:description" content="Drive an endless procedurally generated Japanese countryside road with seasonal climates, instanced scenery, and your own local music mixed with ambient nature." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Pinned Three.js r170 ES Module Import Map (zero build step, zero npm install) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    /* =====================================================================
+       ENDLESS JAPAN DRIVE — MINIMAL ATMOSPHERIC UI STYLES
+       Note: No backdrop-filter over WebGL so software rendering stays crisp.
+       ===================================================================== */
+    :root {
+      --bg-panel: rgba(15, 18, 23, 0.78);
+      --bg-panel-solid: rgba(16, 19, 25, 0.90);
+      --border-subtle: rgba(244, 240, 233, 0.14);
+      --text-primary: #f4f0e9;
+      --text-muted: rgba(244, 240, 233, 0.64);
+      --accent: #d94c2c;
+      --accent-hover: #e85b3a;
+      --font-sans: "Avenir Next", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a212b;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Full-viewport non-blocking overlay layer */
+    .overlay-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .interactive {
+      pointer-events: auto;
+    }
+
+    /* ---- START SCREEN ---- */
+    #start-screen {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(24px, 4vw, 48px);
+      background: linear-gradient(
+        96deg,
+        rgba(10, 14, 20, 0.80) 0%,
+        rgba(10, 14, 20, 0.46) 40%,
+        rgba(10, 14, 20, 0.08) 72%,
+        rgba(10, 14, 20, 0.14) 100%
+      );
+    }
+
+    body[data-state="playing"] #start-screen,
+    body[data-state="paused"] #start-screen {
+      display: none;
+    }
+
+    .start-card {
+      max-width: 390px;
+      margin-top: auto;
+      margin-bottom: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .title-lockup {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .title-emblem {
+      width: 280px;
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .title-subtitle {
+      font-size: 14px;
+      line-height: 1.5;
+      color: rgba(244, 240, 233, 0.80);
+      max-width: 34ch;
+    }
+
+    .start-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .field-label {
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    select.ui-select {
+      appearance: none;
+      -webkit-appearance: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+      padding: 7px 28px 7px 11px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      background-image: linear-gradient(45deg, transparent 50%, #f4f0e9 50%),
+                        linear-gradient(135deg, #f4f0e9 50%, transparent 50%);
+      background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+      min-height: 36px;
+    }
+
+    select.ui-select:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(217, 76, 44, 0.35);
+    }
+
+    select.ui-select option {
+      background: #171b22;
+      color: var(--text-primary);
+    }
+
+    .btn-file {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms ease, border-color 140ms ease;
+      min-height: 36px;
+    }
+
+    .btn-file:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.30);
+    }
+
+    .btn-file:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(217, 76, 44, 0.35);
+    }
+
+    .track-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 13px 22px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: background 150ms ease, transform 120ms ease;
+      min-height: 46px;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.99);
+    }
+
+    .btn-primary:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+
+    .start-hint-bar {
+      font-size: 12px;
+      color: rgba(244, 240, 233, 0.72);
+      letter-spacing: 0.02em;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    }
+
+    /* ---- PLAYING HUD ---- */
+    #hud {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    body[data-state="playing"] #hud {
+      display: block;
+    }
+
+    /* Top-right compact utility icon buttons */
+    .hud-top-right {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-panel-solid);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .icon-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .icon-btn[aria-pressed="true"] {
+      color: #f3886f;
+      border-color: rgba(217, 76, 44, 0.55);
+    }
+
+    /* Bottom-left minimal speedometer */
+    .hud-speed {
+      position: fixed;
+      left: 20px;
+      bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 12px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      min-width: 148px;
+    }
+
+    .speed-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .speed-value {
+      font-size: 40px;
+      font-weight: 600;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .speed-unit {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .speed-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      margin-top: 4px;
+    }
+
+    /* Bottom-right compact audio + climate console */
+    .hud-dash {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      width: 280px;
+      max-width: calc(100vw - 196px);
+    }
+
+    .dash-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .dash-track {
+      font-size: 12px;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dash-playback {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .mini-btn {
+      width: 28px;
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .mini-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 48px 1fr 32px;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .slider-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .slider-val {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"].ui-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].ui-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #f4f0e9;
+      cursor: pointer;
+    }
+
+    input[type="range"].ui-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #f4f0e9;
+      cursor: pointer;
+    }
+
+    input[type="range"].ui-slider:focus-visible::-webkit-slider-thumb {
+      box-shadow: 0 0 0 3px rgba(217, 76, 44, 0.42);
+    }
+
+    .dash-bottom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .dash-bottom-row select.ui-select {
+      min-height: 28px;
+      padding: 3px 24px 3px 8px;
+      font-size: 12px;
+      flex: 1;
+    }
+
+    /* ---- PAUSE MODAL ---- */
+    #pause-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 13, 18, 0.62);
+      padding: 20px;
+    }
+
+    body[data-state="paused"] #pause-modal {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      padding: 24px;
+      background: var(--bg-panel-solid);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .modal-title {
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding: 12px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    .stat-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .stat-val {
+      font-size: 15px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      min-height: 40px;
+      transition: background 140ms ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .btn-secondary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Hidden file inputs */
+    .sr-only-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* WebGL fallback notice */
+    #webgl-fallback {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      background: #1a212b;
+      color: var(--text-primary);
+      padding: 24px;
+      text-align: center;
+    }
+
+    @media (max-width: 640px) {
+      .hud-speed {
+        left: 12px;
+        bottom: 12px;
+        padding: 9px 12px;
+        min-width: 110px;
+      }
+
+      .speed-value {
+        font-size: 30px;
+      }
+
+      .hud-dash {
+        right: 12px;
+        bottom: 12px;
+        width: 220px;
+        max-width: calc(100vw - 144px);
+        padding: 10px;
+        gap: 7px;
+      }
+
+      .slider-row {
+        grid-template-columns: 40px 1fr 28px;
+        gap: 6px;
+      }
+
+      .hud-top-right {
+        top: 12px;
+        right: 12px;
+      }
+    }
+  </style>
+</head>
+<body data-state="title">
+  <!-- Dedicated WebGL mount container -->
+  <div id="canvas-container" data-testid="game-canvas-container" aria-label="Endless Japan Drive 3D viewport"></div>
+
+  <!-- Minimal Start Screen Overlay -->
+  <div id="start-screen" class="overlay-layer">
+    <div style="height: 8px"></div>
+
+    <div class="start-card interactive">
+      <div class="title-lockup">
+        <!-- Custom inline SVG emblem combining a stylized vermilion Torii horizon mark with the game title -->
+        <svg class="title-emblem" viewBox="0 0 320 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Endless Japan Drive">
+          <!-- Horizon sun arc behind torii -->
+          <circle cx="34" cy="40" r="24" fill="#d94c2c" fill-opacity="0.22" />
+          <circle cx="34" cy="40" r="14" fill="#d94c2c" fill-opacity="0.88" />
+          <!-- Minimal Torii silhouette -->
+          <path d="M6 25C16 28 52 28 62 25L64 31C53 34 15 34 4 31L6 25Z" fill="#f4f0e9" />
+          <rect x="12" y="38" width="44" height="4.5" rx="1" fill="#f4f0e9" />
+          <rect x="17" y="32" width="5.5" height="36" fill="#f4f0e9" />
+          <rect x="45.5" y="32" width="5.5" height="36" fill="#f4f0e9" />
+          <rect x="31.5" y="32" width="5" height="8" fill="#f4f0e9" />
+          <!-- Title typography -->
+          <text x="80" y="39" fill="#f4f0e9" font-size="30" font-weight="700" letter-spacing="-0.02em" font-family="Avenir Next, Hiragino Kaku Gothic ProN, Segoe UI, system-ui, sans-serif">Endless Japan</text>
+          <text x="80" y="69" fill="rgba(244,240,233,0.82)" font-size="23" font-weight="400" letter-spacing="0.14em" font-family="Avenir Next, Hiragino Kaku Gothic ProN, Segoe UI, system-ui, sans-serif">DRIVE</text>
+          <line x1="80" y1="81" x2="296" y2="81" stroke="rgba(244,240,233,0.22)" stroke-width="1" />
+        </svg>
+        <p class="title-subtitle">A quiet, endless drive through curving cedar hills, sleepy villages, and roadside shrines — scored by your own music and ambient nature.</p>
+      </div>
+
+      <div class="start-controls">
+        <div class="field-row">
+          <label class="field-label" for="start-climate-select">Season</label>
+          <select id="start-climate-select" class="ui-select" aria-label="Choose season climate">
+            <option value="spring">Spring (Sakura)</option>
+            <option value="autumn">Autumn (Koyo)</option>
+          </select>
+        </div>
+
+        <div class="field-row">
+          <span class="field-label">Your Music</span>
+          <label class="btn-file" for="music-file-input">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18V5l12-2v13"/>
+              <circle cx="6" cy="18" r="3"/>
+              <circle cx="18" cy="16" r="3"/>
+            </svg>
+            <span>Pick audio files</span>
+          </label>
+        </div>
+        <div id="start-track-status" class="track-hint">No local track selected — ambient nature ready</div>
+
+        <button id="btn-start" type="button" class="btn-primary" data-start="true">
+          <span>Start Driving</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/>
+            <path d="m12 5 7 7-7 7"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="start-hint-bar">WASD / Arrows Drive · Space Brake · C Camera · T Season · M Mute · P Pause</div>
+  </div>
+
+  <!-- Shared hidden local audio file input -->
+  <input id="music-file-input" class="sr-only-input" type="file" accept="audio/*" multiple aria-label="Select local audio files" />
+  <audio id="local-audio-el" preload="auto" crossorigin="anonymous"></audio>
+
+  <!-- Minimal In-Drive HUD -->
+  <div id="hud">
+    <div class="hud-top-right interactive">
+      <button id="btn-mute" type="button" class="icon-btn" tabindex="-1" aria-label="Toggle Mute (M)" aria-pressed="false" title="Mute (M)">
+        <svg id="icon-vol-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        <svg id="icon-vol-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <line x1="23" y1="9" x2="17" y2="15"/>
+          <line x1="17" y1="9" x2="23" y2="15"/>
+        </svg>
+      </button>
+      <button id="btn-camera" type="button" class="icon-btn" tabindex="-1" aria-label="Cycle Camera (C)" title="Camera (C)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+      </button>
+      <button id="btn-reset" type="button" class="icon-btn" tabindex="-1" aria-label="Reset to Road (R)" title="Reset to Road (R)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+          <path d="M3 3v5h5"/>
+        </svg>
+      </button>
+      <button id="btn-pause" type="button" class="icon-btn" tabindex="-1" aria-label="Pause (P)" title="Pause (P)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="6" y="4" width="4" height="16"/>
+          <rect x="14" y="4" width="4" height="16"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="hud-speed">
+      <div class="speed-row">
+        <span id="hud-speed-value" class="speed-value" data-testid="speed-readout">0</span>
+        <span class="speed-unit">km/h</span>
+      </div>
+      <div class="speed-meta">
+        <span id="hud-distance">0.0 km</span>
+        <span aria-hidden="true">·</span>
+        <span id="hud-season-label">Spring</span>
+      </div>
+    </div>
+
+    <div class="hud-dash interactive">
+      <div class="dash-top-row">
+        <span id="hud-track-name" class="dash-track" title="Local music track">No music loaded</span>
+        <div class="dash-playback">
+          <button id="btn-play-pause" type="button" class="mini-btn" tabindex="-1" aria-label="Play or Pause Music" title="Play / Pause">
+            <svg id="icon-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            <svg id="icon-pause-sm" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="display:none">
+              <rect x="5" y="4" width="5" height="16"/>
+              <rect x="14" y="4" width="5" height="16"/>
+            </svg>
+          </button>
+          <button id="btn-skip" type="button" class="mini-btn" tabindex="-1" aria-label="Next Track" title="Next Track">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="5 4 15 12 5 20 5 4"/>
+              <rect x="17" y="4" width="2.5" height="16"/>
+            </svg>
+          </button>
+          <label class="mini-btn" for="music-file-input" title="Load Local Audio" aria-label="Load Local Audio">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14"/>
+              <path d="M5 12h14"/>
+            </svg>
+          </label>
+        </div>
+      </div>
+
+      <div class="slider-row">
+        <label class="slider-label" for="slider-music">Music</label>
+        <input id="slider-music" class="ui-slider" type="range" min="0" max="100" value="70" aria-label="Music Volume" />
+        <span id="val-music" class="slider-val">70%</span>
+      </div>
+      <div class="slider-row">
+        <label class="slider-label" for="slider-nature">Nature</label>
+        <input id="slider-nature" class="ui-slider" type="range" min="0" max="100" value="60" aria-label="Nature Volume" />
+        <span id="val-nature" class="slider-val">60%</span>
+      </div>
+
+      <div class="dash-bottom-row">
+        <span class="slider-label">Season</span>
+        <select id="hud-climate-select" class="ui-select" aria-label="Switch season climate">
+          <option value="spring">Spring (Sakura)</option>
+          <option value="autumn">Autumn (Koyo)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Focused Pause Modal -->
+  <div id="pause-modal" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="modal-card interactive">
+      <h2 id="pause-title" class="modal-title">Paused</h2>
+      <div class="modal-stats">
+        <div class="stat-block">
+          <span class="stat-label">Distance</span>
+          <span id="pause-distance" class="stat-val">0.0 km</span>
+        </div>
+        <div class="stat-block">
+          <span class="stat-label">Season</span>
+          <span id="pause-season" class="stat-val">Spring</span>
+        </div>
+        <div class="stat-block">
+          <span class="stat-label">Peak</span>
+          <span id="pause-peak" class="stat-val">0 km/h</span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-resume" type="button" class="btn-primary">Resume Driving</button>
+        <button id="btn-pause-restart" type="button" class="btn-secondary">Restart Drive</button>
+        <button id="btn-pause-title" type="button" class="btn-secondary">Return to Title</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="webgl-fallback">
+    <div>
+      <h2 style="margin-bottom:8px;">WebGL Not Available</h2>
+      <p style="font-size:14px;color:rgba(244,240,233,0.72);">This driving prototype requires WebGL2 to render the 3D landscape.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+    import { Sky } from 'three/addons/objects/Sky.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+    // Shared scratch math helpers to avoid garbage collection in the render loop
+    const _v1 = new THREE.Vector3();
+    const _v2 = new THREE.Vector3();
+    const _v3 = new THREE.Vector3();
+    const _q1 = new THREE.Quaternion();
+    const _e1 = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _m1 = new THREE.Matrix4();
+    const _c1 = new THREE.Color();
+    const _c2 = new THREE.Color();
+    const _dummy = new THREE.Object3D();
+
+    // =========================================================================
+    // ===== HANDLING TUNING CONSTANTS =====
+    // Adjust these values directly to tune SUV weight, steering, and speed feel.
+    // =========================================================================
+    const STEER_SMOOTHING = 3.2;         // Slower rate = heavier, more weighted SUV turn-in (1/sec)
+    const STEER_RETURN_SMOOTHING = 4.4;  // Moderate self-centering rate when no steering key is held
+    const THROTTLE_SMOOTHING = 6.0;      // Faster rate for responsive gas/brake pedal feel (1/sec)
+    const MAX_STEER_ANGLE = 0.46;        // Full front-wheel lock at low speed (radians, ~26 deg)
+    const STEER_SPEED_FALLOFF = 0.70;    // Max lock reduction at TOP_SPEED (0.70 => 30% lock left)
+    const ACCELERATION = 9.2;            // Base forward acceleration (m/s^2) before taper curve
+    const DECELERATION = 16.5;           // Base brake deceleration (m/s^2)
+    const TOP_SPEED = 40.5;              // Top forward cruising speed (m/s, ~146 km/h)
+
+    // =========================================================================
+    // ===== TERRAIN =====
+    // Hand-rolled seeded 2D value noise, fBM heightfield, world re-basing around
+    // the origin (to keep coordinates small on an endless drive), and chunked
+    // heightmap mesh loading/disposal with seamless boundary normals.
+    // =========================================================================
+
+    const WORLD_SEED = 4219;
+    const CHUNK_SIZE = 100;       // 100m x 100m tiles
+    const CHUNK_SEGMENTS = 28;    // Smooth terrain hills + crisp road shelf
+    const LOAD_RADIUS = 2;        // 5x5 chunk grid loaded around the SUV
+    const DISPOSE_RADIUS = 3;     // Dispose chunks beyond this Manhattan/Chebyshev distance
+
+    // World origin tracks the coarse integer offset in CHUNK_SIZE increments.
+    // True world position = (worldOrigin.x + localX, y, worldOrigin.z + localZ)
+    const worldOrigin = { x: 0, z: 0 };
+
+    /**
+     * Deterministic 2D hash returning a float in [0, 1).
+     */
+    function hash2D(ix, iz, seed = WORLD_SEED) {
+      let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
+      n = (n ^ (n >>> 13)) >>> 0;
+      n = Math.imul(n, 1274126177) >>> 0;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    }
+
+    /**
+     * Fast seeded PRNG (Mulberry32) for deterministic per-chunk scatter.
+     */
+    function createRng(seed) {
+      let a = seed >>> 0;
+      return function next() {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    /**
+     * Smooth quintic interpolation curve (C2 continuous, eliminates grid creases).
+     */
+    function fade(t) {
+      return t * t * t * (t * (t * 6 - 15) + 10);
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    /**
+     * Seeded 2D value noise returning [0, 1].
+     */
+    function noise2D(x, z, seed = WORLD_SEED) {
+      const ix = Math.floor(x);
+      const iz = Math.floor(z);
+      const fx = fade(x - ix);
+      const fz = fade(z - iz);
+
+      const v00 = hash2D(ix, iz, seed);
+      const v10 = hash2D(ix + 1, iz, seed);
+      const v01 = hash2D(ix, iz + 1, seed);
+      const v11 = hash2D(ix + 1, iz + 1, seed);
+
+      const nx0 = lerp(v00, v10, fx);
+      const nx1 = lerp(v01, v11, fx);
+      return lerp(nx0, nx1, fz);
+    }
+
+    /**
+     * Fractional Brownian Motion (3 octaves of seeded value noise) in [0, 1].
+     */
+    function fbm2D(x, z, octaves = 3, seed = WORLD_SEED) {
+      let sum = 0;
+      let amp = 0.5;
+      let freq = 1.0;
+      let norm = 0;
+      for (let i = 0; i < octaves; i++) {
+        sum += amp * noise2D(x * freq, z * freq, seed + i * 97);
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.03;
+      }
+      return sum / norm;
+    }
+
+    /**
+     * Computes raw un-flattened countryside height at world coordinates (wx, wz).
+     * Combines broad Japanese mountain ridges with subtle rolling foothills.
+     */
+    function sampleBaseTerrainHeight(wx, wz) {
+      const macro = fbm2D(wx * 0.0024, wz * 0.0024, 3, WORLD_SEED + 11);
+      const ridge = Math.pow(macro, 1.55) * 44.0 - 6.0;
+      const mid = (fbm2D(wx * 0.0085, wz * 0.0085, 2, WORLD_SEED + 37) - 0.5) * 9.5;
+      const micro = (noise2D(wx * 0.032, wz * 0.032, WORLD_SEED + 73) - 0.5) * 1.4;
+      return ridge + mid + micro;
+    }
+
+    /**
+     * Returns terrain elevation flattened cleanly under the road spline shelf
+     * so the asphalt ribbon never clips or floats on hillsides.
+     */
+    function getTerrainHeight(wx, wz) {
+      const nearest = RoadSystem.queryNearest(wx, wz);
+      const dist = nearest.dist;
+      const baseH = sampleBaseTerrainHeight(wx, wz);
+
+      // Flat shelf extends just past the road shoulders
+      const flatRadius = ROAD_HALF_WIDTH + 2.8;
+      // Smooth blend back into flanking hillsides / valleys
+      const blendRadius = ROAD_HALF_WIDTH + 24.0;
+
+      // Gently shape rising scenic valley walls further off-road so mountains frame the pass
+      const valleyLift = smoothstep(22.0, 95.0, dist) * 14.0;
+      const flankH = baseH + valleyLift;
+
+      if (dist <= flatRadius) {
+        return nearest.y - 0.08;
+      }
+      if (dist >= blendRadius) {
+        return flankH;
+      }
+      const t = smoothstep(flatRadius, blendRadius, dist);
+      return lerp(nearest.y - 0.08, flankH, t);
+    }
+
+    /**
+     * Analytical central-difference terrain normal so adjacent chunk edges share
+     * mathematically identical lighting normals (zero visible seam lines).
+     */
+    function getTerrainNormal(wx, wz, out) {
+      const eps = 1.25;
+      const hL = getTerrainHeight(wx - eps, wz);
+      const hR = getTerrainHeight(wx + eps, wz);
+      const hD = getTerrainHeight(wx, wz - eps);
+      const hU = getTerrainHeight(wx, wz + eps);
+      return out.set(hL - hR, 2.0 * eps, hD - hU).normalize();
+    }
+
+    /**
+     * Terrain chunk registry + builder + disposer.
+     */
+    const TerrainSystem = {
+      group: new THREE.Group(),
+      chunks: new Map(), // key: "cx,cz" -> { cx, cz, mesh, scatterGroup, ... }
+      material: null,
+      activePalette: null,
+      lastCenterCX: null,
+      lastCenterCZ: null,
+
+      init(sharedMaterial, initialClimate) {
+        this.material = sharedMaterial;
+        this.activePalette = initialClimate.terrainColors;
+        scene.add(this.group);
+      },
+
+      chunkKey(cx, cz) {
+        return `${cx},${cz}`;
+      },
+
+      /**
+       * Colors terrain vertices by slope, road-verge proximity, and elevation
+       * for natural variation between grass meadows, gravel shoulders, and rocky cliffs.
+       */
+      updateChunkColors(chunk, palette) {
+        const geom = chunk.mesh.geometry;
+        const pos = geom.attributes.position;
+        const nrm = geom.attributes.normal;
+        let colAttr = geom.attributes.color;
+        if (!colAttr) {
+          colAttr = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+          geom.setAttribute('color', colAttr);
+        }
+
+        const vergeC = _c1.setHex(palette.verge);
+        const grassLowC = new THREE.Color(palette.grassLow);
+        const grassHighC = new THREE.Color(palette.grassHigh);
+        const rockC = new THREE.Color(palette.rock);
+        const workC = _c2;
+
+        const baseWX = chunk.cx * CHUNK_SIZE;
+        const baseWZ = chunk.cz * CHUNK_SIZE;
+
+        for (let i = 0; i < pos.count; i++) {
+          const wx = baseWX + pos.getX(i);
+          const wy = pos.getY(i);
+          const wz = baseWZ + pos.getZ(i);
+          const ny = nrm.getY(i);
+
+          const nearest = RoadSystem.queryNearest(wx, wz);
+          const patchNoise = fbm2D(wx * 0.018, wz * 0.018, 2, WORLD_SEED + 151);
+
+          // Blend low/high meadow tones using organic patch noise + altitude
+          const altT = Math.max(0, Math.min(1, (wy + 4) / 36));
+          workC.copy(grassLowC).lerp(grassHighC, Math.min(1, Math.max(0, patchNoise * 0.72 + altT * 0.35)));
+
+          // Exposed granite rock on steeper slopes
+          const slopeT = smoothstep(0.84, 0.62, ny);
+          workC.lerp(rockC, slopeT * 0.85);
+
+          // Gravel / soil verge hugging road shoulders
+          const vergeT = 1.0 - smoothstep(ROAD_HALF_WIDTH + 1.4, ROAD_HALF_WIDTH + 9.2, nearest.dist);
+          workC.lerp(vergeC, vergeT * 0.72);
+
+          colAttr.setXYZ(i, workC.r, workC.g, workC.b);
+        }
+        colAttr.needsUpdate = true;
+      },
+
+      buildChunk(cx, cz) {
+        const key = this.chunkKey(cx, cz);
+        if (this.chunks.has(key)) return this.chunks.get(key);
+
+        const baseWX = cx * CHUNK_SIZE;
+        const baseWZ = cz * CHUNK_SIZE;
+
+        // Ensure road spline covers this chunk's Z band (+ padding for smooth shelf queries)
+        RoadSystem.ensureCoverageForZ(baseWZ - 50, baseWZ + CHUNK_SIZE + 50);
+
+        // Plane spanning [0, CHUNK_SIZE] x [0, CHUNK_SIZE] in local chunk space
+        const geom = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SEGMENTS, CHUNK_SEGMENTS);
+        geom.rotateX(-Math.PI / 2);
+        geom.translate(CHUNK_SIZE * 0.5, 0, CHUNK_SIZE * 0.5);
+
+        const pos = geom.attributes.position;
+        const nrm = geom.attributes.normal;
+        const tmpN = new THREE.Vector3();
+
+        for (let i = 0; i < pos.count; i++) {
+          const lx = pos.getX(i);
+          const lz = pos.getZ(i);
+          const wx = baseWX + lx;
+          const wz = baseWZ + lz;
+          const h = getTerrainHeight(wx, wz);
+          pos.setY(i, h);
+
+          getTerrainNormal(wx, wz, tmpN);
+          nrm.setXYZ(i, tmpN.x, tmpN.y, tmpN.z);
+        }
+        pos.needsUpdate = true;
+        nrm.needsUpdate = true;
+        geom.computeBoundingSphere();
+
+        const mesh = new THREE.Mesh(geom, this.material);
+        mesh.receiveShadow = true;
+        mesh.castShadow = false;
+
+        const container = new THREE.Group();
+        container.add(mesh);
+        container.position.set(baseWX - worldOrigin.x, 0, baseWZ - worldOrigin.z);
+
+        const chunk = { cx, cz, key, container, mesh, scatter: null };
+        this.updateChunkColors(chunk, this.activePalette);
+
+        // Populate chunk instanced scenery (trees, houses, torii, rocks, shrine clearings)
+        chunk.scatter = ScatterSystem.populateChunk(cx, cz, container);
+
+        this.group.add(container);
+        this.chunks.set(key, chunk);
+        return chunk;
+      },
+
+      disposeChunk(chunk) {
+        this.group.remove(chunk.container);
+        chunk.mesh.geometry.dispose();
+        if (chunk.scatter) {
+          ScatterSystem.disposeChunkScatter(chunk.scatter);
+        }
+        this.chunks.delete(chunk.key);
+      },
+
+      applyClimate(climate) {
+        this.activePalette = climate.terrainColors;
+        for (const chunk of this.chunks.values()) {
+          this.updateChunkColors(chunk, this.activePalette);
+        }
+      },
+
+      /**
+       * Keeps all active chunk groups shifted accurately after a world origin re-base.
+       */
+      syncOriginOffset() {
+        for (const chunk of this.chunks.values()) {
+          chunk.container.position.set(
+            chunk.cx * CHUNK_SIZE - worldOrigin.x,
+            0,
+            chunk.cz * CHUNK_SIZE - worldOrigin.z
+          );
+        }
+      },
+
+      /**
+       * Streams chunks inside LOAD_RADIUS around the SUV and disposes distant ones.
+       */
+      update(carLocalX, carLocalZ, force = false) {
+        const carWX = worldOrigin.x + carLocalX;
+        const carWZ = worldOrigin.z + carLocalZ;
+        const centerCX = Math.floor(carWX / CHUNK_SIZE);
+        const centerCZ = Math.floor(carWZ / CHUNK_SIZE);
+
+        if (!force && centerCX === this.lastCenterCX && centerCZ === this.lastCenterCZ) {
+          return;
+        }
+        this.lastCenterCX = centerCX;
+        this.lastCenterCZ = centerCZ;
+
+        // Pre-extend road spline generously ahead of player
+        RoadSystem.ensureCoverageForZ(carWZ - (LOAD_RADIUS + 2) * CHUNK_SIZE, carWZ + (LOAD_RADIUS + 2) * CHUNK_SIZE);
+
+        // Load chunks nearest first so horizon fills smoothly
+        for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
+          for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
+            this.buildChunk(centerCX + dx, centerCZ + dz);
+          }
+        }
+
+        // Dispose chunks far outside active window
+        for (const chunk of this.chunks.values()) {
+          if (Math.abs(chunk.cx - centerCX) > DISPOSE_RADIUS || Math.abs(chunk.cz - centerCZ) > DISPOSE_RADIUS) {
+            this.disposeChunk(chunk);
+          }
+        }
+      },
+
+      reset() {
+        for (const chunk of Array.from(this.chunks.values())) {
+          this.disposeChunk(chunk);
+        }
+        this.lastCenterCX = null;
+        this.lastCenterCZ = null;
+      }
+    };
+
+    /**
+     * Re-bases worldOrigin in integer CHUNK_SIZE steps so the SUV stays near (0, 0, 0)
+     * in Three.js world space, preventing floating-point jitter on an infinite drive.
+     */
+    function rebaseWorldIfNeeded(carState, cameraCtrl, particles) {
+      let shiftX = 0;
+      let shiftZ = 0;
+      if (Math.abs(carState.localX) >= CHUNK_SIZE) {
+        shiftX = Math.trunc(carState.localX / CHUNK_SIZE) * CHUNK_SIZE;
+      }
+      if (Math.abs(carState.localZ) >= CHUNK_SIZE) {
+        shiftZ = Math.trunc(carState.localZ / CHUNK_SIZE) * CHUNK_SIZE;
+      }
+      if (shiftX === 0 && shiftZ === 0) return;
+
+      worldOrigin.x += shiftX;
+      worldOrigin.z += shiftZ;
+
+      carState.localX -= shiftX;
+      carState.localZ -= shiftZ;
+
+      cameraCtrl.shiftOrigin(shiftX, shiftZ);
+      TerrainSystem.syncOriginOffset();
+      RoadSystem.syncOriginOffset();
+      if (particles) particles.shiftOrigin(shiftX, shiftZ);
+    }
+
+    // =========================================================================
+    // ===== ROAD =====
+    // Deterministic infinite spline generated by walking forward in fixed arc-
+    // length steps and perturbing heading with seeded 2D noise. Because heading
+    // stays bounded within ±0.95 rad of north (-Z), z(s) strictly decreases so
+    // any world (wx, wz) resolves to its nearest spline sample in O(log N).
+    // =========================================================================
+
+    const ROAD_STEP = 5;            // 5m per spine sample for smooth curves
+    const ROAD_CHUNK_STEPS = 20;    // 100m of road length per ribbon chunk
+    const ROAD_HALF_WIDTH = 4.6;    // 9.2m two-lane rural Japanese highway
+    const ROAD_MAX_HEADING = 0.92;  // Keep road trending north (-Z) with sweeping bends
+
+    const RoadSystem = {
+      group: new THREE.Group(),
+      samples: [],       // Ordered from oldest (+Z, small s) to newest (-Z, large s)
+      minS: 0,
+      maxS: 0,
+      chunks: new Map(), // key: chunkIndex -> { idx, group, mesh, postMesh }
+      roadMaterial: null,
+      shoulderMaterial: null,
+      postMaterial: null,
+      postGeo: null,
+      reflectorGeo: null,
+      reflectorMat: null,
+      lastCenterIdx: null,
+
+      init(roadMat, shoulderMat) {
+        this.roadMaterial = roadMat;
+        this.shoulderMaterial = shoulderMat;
+
+        // Reusable geometry/material for roadside delineator posts
+        this.postGeo = new THREE.CylinderGeometry(0.06, 0.065, 1.05, 6);
+        this.postGeo.translate(0, 0.525, 0);
+        this.postMaterial = new THREE.MeshStandardMaterial({
+          color: 0xe6e4df,
+          roughness: 0.65,
+          metalness: 0.1
+        });
+
+        this.reflectorGeo = new THREE.BoxGeometry(0.08, 0.20, 0.05);
+        this.reflectorGeo.translate(0, 0.88, 0);
+        this.reflectorMat = new THREE.MeshStandardMaterial({
+          color: 0xffaa22,
+          emissive: 0xff8800,
+          emissiveIntensity: 0.85,
+          roughness: 0.3,
+          metalness: 0.2
+        });
+
+        this.reset();
+        scene.add(this.group);
+      },
+
+      reset() {
+        for (const ch of Array.from(this.chunks.values())) {
+          this.disposeRoadChunk(ch);
+        }
+        this.samples = [];
+        this.lastCenterIdx = null;
+
+        // Anchor point s = 0 starts cleanly at world origin (0, 0, 0) heading north (-Z)
+        const s0 = { s: 0, x: 0, y: 0, z: 0, heading: 0, nx: 1, nz: 0 };
+        this.samples.push(s0);
+        this.minS = 0;
+        this.maxS = 0;
+
+        // Generate initial run behind & well ahead of spawn
+        this.extendBackward(-250);
+        this.extendForward(550);
+      },
+
+      /**
+       * Curvature rate at arc-length s using multi-scale seeded noise.
+       * Gently damped near spawn (|s| < 25) so the opening sightline is calm and scenic.
+       */
+      curveAtS(s) {
+        const spawnEase = smoothstep(0, 50, Math.abs(s));
+        const macro = (fbm2D(s * 0.0024, 3.17, 2, WORLD_SEED + 307) * 2.0 - 1.0) * 0.015;
+        const detail = (noise2D(s * 0.0072, 11.43, WORLD_SEED + 419) * 2.0 - 1.0) * 0.008;
+        return (macro + detail) * (0.28 + 0.72 * spawnEase);
+      },
+
+      /**
+       * Smooth rolling hill elevation along the road centerline.
+       */
+      elevationAtS(s) {
+        const ease = smoothstep(10, 120, Math.abs(s));
+        const hills = (fbm2D(s * 0.0016, 17.3, 2, WORLD_SEED + 521) - 0.5) * 24.0;
+        const roll = Math.sin(s * 0.0045) * 4.5;
+        return (hills + roll) * ease;
+      },
+
+      extendForward(targetS) {
+        while (this.maxS < targetS) {
+          const prev = this.samples[this.samples.length - 1];
+          const nextS = prev.s + ROAD_STEP;
+          let heading = prev.heading + this.curveAtS(nextS) * ROAD_STEP;
+          // Soft spring pulls extreme angles gently back toward north (-Z)
+          heading -= heading * 0.0026 * ROAD_STEP;
+          heading = Math.max(-ROAD_MAX_HEADING, Math.min(ROAD_MAX_HEADING, heading));
+
+          const x = prev.x + Math.sin(heading) * ROAD_STEP;
+          const z = prev.z - Math.cos(heading) * ROAD_STEP;
+          const y = this.elevationAtS(nextS);
+          const nx = Math.cos(heading);
+          const nz = Math.sin(heading);
+
+          this.samples.push({ s: nextS, x, y, z, heading, nx, nz });
+          this.maxS = nextS;
+        }
+      },
+
+      extendBackward(targetS) {
+        const prepend = [];
+        let cur = this.samples[0];
+        let curS = this.minS;
+        while (curS > targetS) {
+          const prevS = curS - ROAD_STEP;
+          let heading = cur.heading - this.curveAtS(prevS) * ROAD_STEP;
+          heading -= heading * 0.0026 * ROAD_STEP;
+          heading = Math.max(-ROAD_MAX_HEADING, Math.min(ROAD_MAX_HEADING, heading));
+
+          const x = cur.x - Math.sin(heading) * ROAD_STEP;
+          const z = cur.z + Math.cos(heading) * ROAD_STEP;
+          const y = this.elevationAtS(prevS);
+          const nx = Math.cos(heading);
+          const nz = Math.sin(heading);
+
+          const sample = { s: prevS, x, y, z, heading, nx, nz };
+          prepend.push(sample);
+          cur = sample;
+          curS = prevS;
+        }
+        if (prepend.length > 0) {
+          prepend.reverse();
+          this.samples = prepend.concat(this.samples);
+          this.minS = curS;
+        }
+      },
+
+      ensureCoverageForZ(minZ, maxZ) {
+        // Because dz/ds <= -cos(0.92) ≈ -0.60, extending s slightly beyond deltaZ guarantees coverage
+        while (this.samples[this.samples.length - 1].z > minZ - 80) {
+          this.extendForward(this.maxS + 200);
+        }
+        while (this.samples[0].z < maxZ + 80) {
+          this.extendBackward(this.minS - 200);
+        }
+      },
+
+      /**
+       * Fast binary search finding the nearest spline sample to world (wx, wz).
+       * Note: samples are sorted by strictly decreasing z!
+       */
+      queryNearest(wx, wz) {
+        const arr = this.samples;
+        const n = arr.length;
+        if (n === 0) return { s: 0, x: 0, y: 0, z: 0, heading: 0, nx: 1, nz: 0, dist: 0, signedOffset: 0 };
+
+        // Binary search for index where arr[idx].z <= wz (since z decreases as idx increases)
+        let lo = 0;
+        let hi = n - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (arr[mid].z > wz) lo = mid + 1;
+          else hi = mid;
+        }
+
+        // Check small window around lo and interpolate along exact segment for smooth shelf heights
+        const start = Math.max(0, lo - 4);
+        const end = Math.min(n - 2, lo + 3);
+        let bestDistSq = Infinity;
+        let bestRes = null;
+
+        for (let i = start; i <= end; i++) {
+          const a = arr[i];
+          const b = arr[i + 1];
+          const abx = b.x - a.x;
+          const abz = b.z - a.z;
+          const abLenSq = abx * abx + abz * abz;
+          let t = abLenSq > 1e-6 ? ((wx - a.x) * abx + (wz - a.z) * abz) / abLenSq : 0;
+          t = Math.max(0, Math.min(1, t));
+
+          const px = a.x + abx * t;
+          const pz = a.z + abz * t;
+          const dx = wx - px;
+          const dz = wz - pz;
+          const dSq = dx * dx + dz * dz;
+
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            const py = lerp(a.y, b.y, t);
+            const heading = lerp(a.heading, b.heading, t);
+            const nx = Math.cos(heading);
+            const nz = Math.sin(heading);
+            bestRes = {
+              s: lerp(a.s, b.s, t),
+              x: px,
+              y: py,
+              z: pz,
+              heading,
+              nx,
+              nz,
+              dist: Math.sqrt(dSq),
+              signedOffset: dx * nx + dz * nz
+            };
+          }
+        }
+        return bestRes || { ...arr[lo], dist: Math.hypot(wx - arr[lo].x, wz - arr[lo].z), signedOffset: 0 };
+      },
+
+      /**
+       * Interpolates an exact road sample at arc-length s.
+       */
+      sampleAtS(s) {
+        if (s < this.minS + 20) this.extendBackward(s - 100);
+        if (s > this.maxS - 20) this.extendForward(s + 100);
+
+        const fIdx = (s - this.minS) / ROAD_STEP;
+        const i = Math.max(0, Math.min(this.samples.length - 2, Math.floor(fIdx)));
+        const t = Math.max(0, Math.min(1, fIdx - i));
+        const a = this.samples[i];
+        const b = this.samples[i + 1];
+        const heading = lerp(a.heading, b.heading, t);
+        return {
+          s,
+          x: lerp(a.x, b.x, t),
+          y: lerp(a.y, b.y, t),
+          z: lerp(a.z, b.z, t),
+          heading,
+          nx: Math.cos(heading),
+          nz: Math.sin(heading)
+        };
+      },
+
+      /**
+       * Builds one 100m road ribbon chunk with subtle crown, concrete curbs/skirts
+       * extending below terrain level so edges never float, and delineator posts.
+       */
+      buildRoadChunk(chunkIdx) {
+        if (this.chunks.has(chunkIdx)) return this.chunks.get(chunkIdx);
+
+        const sStart = chunkIdx * ROAD_CHUNK_STEPS * ROAD_STEP;
+        const sEnd = (chunkIdx + 1) * ROAD_CHUNK_STEPS * ROAD_STEP;
+        this.extendBackward(sStart - 20);
+        this.extendForward(sEnd + 20);
+
+        const pts = [];
+        for (let i = 0; i <= ROAD_CHUNK_STEPS; i++) {
+          pts.push(this.sampleAtS(sStart + i * ROAD_STEP));
+        }
+
+        // Cross-section profile: 3 asphalt vertices (left, crown center, right)
+        const positions = [];
+        const normals = [];
+        const uvs = [];
+        const indices = [];
+
+        const crown = 0.05;
+        const baseLift = 0.09; // Cleanly above flattened terrain shelf (-0.08)
+
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const vCoord = (p.s * 0.08);
+          // Left edge, center crown, right edge
+          positions.push(
+            p.x - p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z - p.nz * ROAD_HALF_WIDTH,
+            p.x, p.y + baseLift + crown, p.z,
+            p.x + p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z + p.nz * ROAD_HALF_WIDTH
+          );
+          normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+          uvs.push(0, vCoord, 0.5, vCoord, 1, vCoord);
+
+          if (i < pts.length - 1) {
+            const row = i * 3;
+            const nxt = (i + 1) * 3;
+            // Left lane quad
+            indices.push(row, row + 1, nxt, row + 1, nxt + 1, nxt);
+            // Right lane quad
+            indices.push(row + 1, row + 2, nxt + 1, row + 2, nxt + 2, nxt + 1);
+          }
+        }
+
+        const roadGeo = new THREE.BufferGeometry();
+        roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        roadGeo.setIndex(indices);
+        roadGeo.computeVertexNormals();
+        roadGeo.computeBoundingSphere();
+
+        const roadMesh = new THREE.Mesh(roadGeo, this.roadMaterial);
+        roadMesh.receiveShadow = true;
+
+        // Raised shoulder aprons + subterranean skirt extending down -0.9m into terrain
+        const skPos = [];
+        const skIdx = [];
+        const outerW = ROAD_HALF_WIDTH + 1.05;
+        const dropY = -0.95;
+
+        for (let side = -1; side <= 1; side += 2) {
+          const baseVertex = skPos.length / 3;
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const ix = p.x + p.nx * side * (ROAD_HALF_WIDTH - 0.04);
+            const iz = p.z + p.nz * side * (ROAD_HALF_WIDTH - 0.04);
+            const ox = p.x + p.nx * side * outerW;
+            const oz = p.z + p.nz * side * outerW;
+            skPos.push(
+              ix, p.y + baseLift + 0.01, iz,
+              ox, p.y + baseLift - 0.06, oz,
+              ox, p.y + dropY, oz
+            );
+            if (i < pts.length - 1) {
+              const r0 = baseVertex + i * 3;
+              const r1 = baseVertex + (i + 1) * 3;
+              if (side > 0) {
+                skIdx.push(r0, r0 + 1, r1, r0 + 1, r1 + 1, r1);
+                skIdx.push(r0 + 1, r0 + 2, r1 + 1, r0 + 2, r1 + 2, r1 + 1);
+              } else {
+                skIdx.push(r0, r1, r0 + 1, r0 + 1, r1, r1 + 1);
+                skIdx.push(r0 + 1, r1 + 1, r0 + 2, r0 + 2, r1 + 1, r1 + 2);
+              }
+            }
+          }
+        }
+        const skirtGeo = new THREE.BufferGeometry();
+        skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(skPos, 3));
+        skirtGeo.setIndex(skIdx);
+        skirtGeo.computeVertexNormals();
+        skirtGeo.computeBoundingSphere();
+
+        const skirtMesh = new THREE.Mesh(skirtGeo, this.shoulderMaterial);
+        skirtMesh.receiveShadow = true;
+
+        // Roadside delineator reflector posts spaced along shoulders
+        const postMats = [];
+        for (let i = 0; i < ROAD_CHUNK_STEPS; i += 4) {
+          const p = pts[i];
+          // Avoid blocking the hero shrine approach right at s = 48..62 on the right side
+          const nearHeroShrine = p.s >= 42 && p.s <= 66;
+          for (let side = -1; side <= 1; side += 2) {
+            if (nearHeroShrine && side > 0) continue;
+            const px = p.x + p.nx * side * (ROAD_HALF_WIDTH + 0.72);
+            const pz = p.z + p.nz * side * (ROAD_HALF_WIDTH + 0.72);
+            const py = p.y + baseLift - 0.08;
+            _dummy.position.set(px, py, pz);
+            _dummy.rotation.set(0, -p.heading, 0);
+            _dummy.scale.setScalar(1);
+            _dummy.updateMatrix();
+            postMats.push(_dummy.matrix.clone());
+          }
+        }
+
+        const chunkGroup = new THREE.Group();
+        chunkGroup.add(roadMesh);
+        chunkGroup.add(skirtMesh);
+
+        let postInst = null;
+        let reflInst = null;
+        if (postMats.length > 0) {
+          postInst = new THREE.InstancedMesh(this.postGeo, this.postMaterial, postMats.length);
+          reflInst = new THREE.InstancedMesh(this.reflectorGeo, this.reflectorMat, postMats.length);
+          for (let i = 0; i < postMats.length; i++) {
+            postInst.setMatrixAt(i, postMats[i]);
+            reflInst.setMatrixAt(i, postMats[i]);
+          }
+          postInst.instanceMatrix.needsUpdate = true;
+          reflInst.instanceMatrix.needsUpdate = true;
+          postInst.computeBoundingSphere();
+          reflInst.computeBoundingSphere();
+          chunkGroup.add(postInst, reflInst);
+        }
+
+        chunkGroup.position.set(-worldOrigin.x, 0, -worldOrigin.z);
+        this.group.add(chunkGroup);
+
+        const ch = { idx: chunkIdx, group: chunkGroup, roadGeo, skirtGeo, postInst, reflInst };
+        this.chunks.set(chunkIdx, ch);
+        return ch;
+      },
+
+      disposeRoadChunk(ch) {
+        this.group.remove(ch.group);
+        ch.roadGeo.dispose();
+        ch.skirtGeo.dispose();
+        if (ch.postInst) ch.postInst.dispose();
+        if (ch.reflInst) ch.reflInst.dispose();
+        this.chunks.delete(ch.idx);
+      },
+
+      syncOriginOffset() {
+        for (const ch of this.chunks.values()) {
+          ch.group.position.set(-worldOrigin.x, 0, -worldOrigin.z);
+        }
+      },
+
+      update(carLocalX, carLocalZ, force = false) {
+        const carWX = worldOrigin.x + carLocalX;
+        const carWZ = worldOrigin.z + carLocalZ;
+        const nearest = this.queryNearest(carWX, carWZ);
+        const centerIdx = Math.floor(nearest.s / (ROAD_CHUNK_STEPS * ROAD_STEP));
+
+        if (!force && centerIdx === this.lastCenterIdx) return;
+        this.lastCenterIdx = centerIdx;
+
+        // Build chunks well ahead so distant hills carry a curving ribbon toward the fog
+        for (let i = centerIdx - 2; i <= centerIdx + 4; i++) {
+          this.buildRoadChunk(i);
+        }
+        for (const ch of this.chunks.values()) {
+          if (ch.idx < centerIdx - 3 || ch.idx > centerIdx + 5) {
+            this.disposeRoadChunk(ch);
+          }
+        }
+      }
+    };
+
+    /**
+     * Exact ground/road surface height directly under a wheel or vehicle chassis.
+     */
+    function getDrivableSurfaceHeight(wx, wz) {
+      const nearest = RoadSystem.queryNearest(wx, wz);
+      if (nearest.dist <= ROAD_HALF_WIDTH) {
+        const crownRatio = 1.0 - (nearest.dist / ROAD_HALF_WIDTH) ** 2;
+        return nearest.y + 0.09 + 0.05 * crownRatio;
+      }
+      if (nearest.dist <= ROAD_HALF_WIDTH + 1.05) {
+        const t = (nearest.dist - ROAD_HALF_WIDTH) / 1.05;
+        return nearest.y + lerp(0.09, 0.03, t);
+      }
+      return getTerrainHeight(wx, wz);
+    }
+
+    // =========================================================================
+    // ===== VEHICLE =====
+    // Composite multi-part SUV mesh (classic Japanese boxy SUV proportions),
+    // kinematic driving controller with speed-dependent turn radius, suspension-
+    // like body roll/pitch, per-wheel terrain height raycasting/sampling, and
+    // smoothly lagging chase camera with speed-coupled FOV widening.
+    // =========================================================================
+
+    const SUV_SPECS = {
+      maxForwardSpeed: TOP_SPEED,
+      maxReverseSpeed: 8.5,     // ~30 km/h
+      accelForce: ACCELERATION,
+      brakeForce: DECELERATION,
+      handbrakeForce: DECELERATION * 1.35,
+      coastDrag: 1.65,
+      aeroDrag: 0.0046,
+      wheelBase: 2.75,
+      trackWidth: 1.68,
+      wheelRadius: 0.42,
+      maxSteerAngle: MAX_STEER_ANGLE
+    };
+
+    const VehicleSystem = {
+      root: new THREE.Group(),      // Positioned at car local (x, y, z), rotated by yaw
+      bodyPivot: new THREE.Group(), // Suspended body group (pitch, roll, vertical heave)
+      wheels: [],                   // 4 corner entries: { steerPivot, spinGroup, localX, localZ, restY, curY }
+      taillightMat: null,
+      headlightMat: null,
+      shadowMesh: null,
+
+      state: {
+        localX: 0,
+        localZ: 0,
+        y: 0,
+        heading: 0,          // 0 = facing north (-Z)
+        speed: 0,            // m/s (positive forward)
+        currentSteer: 0,     // Smoothed steering input in [-1, 1]
+        currentThrottle: 0,  // Smoothed forward throttle input in [0, 1]
+        currentBrake: 0,     // Smoothed brake/reverse input in [0, 1]
+        currentHandbrake: 0, // Smoothed handbrake input in [0, 1]
+        steerAngle: 0,       // Current visual/physical steering angle (rad)
+        bodyPitch: 0,        // Acceleration squat / brake dive
+        bodyRoll: 0,         // Cornering lean
+        bodyHeave: 0,        // Soft spring bump travel
+        chassisSlopePitch: 0,
+        chassisSlopeRoll: 0,
+        distanceMeters: 0,
+        peakKmh: 0,
+        wheelSpin: 0,
+        braking: false,
+        offroad: false
+      },
+
+      init(contactShadowTex) {
+        this.buildSuvMesh(contactShadowTex);
+        scene.add(this.root);
+        this.resetToRoadStart();
+      },
+
+      buildSuvMesh(contactShadowTex) {
+        // Distinct PBR material finishes (varied roughness & metalness for realism)
+        const paintMat = new THREE.MeshStandardMaterial({
+          color: 0x3b525c,       // Deep Japanese forest-slate metallic SUV paint
+          metalness: 0.52,
+          roughness: 0.28
+        });
+        const trimMat = new THREE.MeshStandardMaterial({
+          color: 0x20242a,       // Matte dark cladding & bumpers
+          metalness: 0.08,
+          roughness: 0.86
+        });
+        const glassMat = new THREE.MeshStandardMaterial({
+          color: 0x16202a,       // Glossy tinted cabin windows
+          metalness: 0.35,
+          roughness: 0.08
+        });
+        const alloyMat = new THREE.MeshStandardMaterial({
+          color: 0xc2c8cf,       // Brushed alloy trim, roof rails, skid plate
+          metalness: 0.84,
+          roughness: 0.24
+        });
+        const tireMat = new THREE.MeshStandardMaterial({
+          color: 0x1a1c20,
+          metalness: 0.04,
+          roughness: 0.92
+        });
+        this.headlightMat = new THREE.MeshStandardMaterial({
+          color: 0xfff8e6,
+          emissive: 0xffecc0,
+          emissiveIntensity: 1.55,
+          roughness: 0.15,
+          metalness: 0.1
+        });
+        this.taillightMat = new THREE.MeshStandardMaterial({
+          color: 0x8a1814,
+          emissive: 0xe62b1c,
+          emissiveIntensity: 0.95,
+          roughness: 0.22,
+          metalness: 0.15
+        });
+
+        this.bodyPivot.position.y = 0.42; // Pivot near axle/center of gravity
+        this.root.add(this.bodyPivot);
+
+        // 1. Lower protective chassis & rocker cladding
+        const chassisCladding = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.32, 4.48), trimMat);
+        chassisCladding.position.set(0, 0.18, 0.04);
+        chassisCladding.castShadow = true;
+        chassisCladding.receiveShadow = true;
+        this.bodyPivot.add(chassisCladding);
+
+        // 2. Main boxy SUV lower body shell
+        const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.56, 4.34), paintMat);
+        lowerBody.position.set(0, 0.56, 0.05);
+        lowerBody.castShadow = true;
+        lowerBody.receiveShadow = true;
+        this.bodyPivot.add(lowerBody);
+
+        // 3. Sculpted hood/bonnet crown slightly raised
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.12, 1.32), paintMat);
+        hood.position.set(0, 0.85, -1.42);
+        hood.rotation.x = 0.055;
+        hood.castShadow = true;
+        this.bodyPivot.add(hood);
+
+        // 4. Upper cabin greenhouse (proportioned tall like a Prado / Forester)
+        const cabinCore = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.66, 2.66), glassMat);
+        cabinCore.position.set(0, 1.15, 0.60);
+        cabinCore.castShadow = true;
+        this.bodyPivot.add(cabinCore);
+
+        // 5. Roof cap + subtle pillar frames so cabin reads as solid SUV steel
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.13, 2.74), paintMat);
+        roof.position.set(0, 1.50, 0.62);
+        roof.castShadow = true;
+        this.bodyPivot.add(roof);
+
+        // Corner pillars (A, B, D)
+        const pillarPositions = [
+          [-0.81, 1.14, -0.68, 0.24], [0.81, 1.14, -0.68, 0.24], // A-pillars tilted
+          [-0.82, 1.14, 0.56, 0.0],   [0.82, 1.14, 0.56, 0.0],   // B-pillars
+          [-0.81, 1.14, 1.88, -0.06], [0.81, 1.14, 1.88, -0.06]  // D-pillars
+        ];
+        const pillarGeo = new THREE.BoxGeometry(0.08, 0.72, 0.14);
+        for (const [px, py, pz, tilt] of pillarPositions) {
+          const p = new THREE.Mesh(pillarGeo, paintMat);
+          p.position.set(px, py, pz);
+          p.rotation.x = tilt;
+          this.bodyPivot.add(p);
+        }
+
+        // 6. Roof rails + crossbars
+        const railGeo = new THREE.BoxGeometry(0.06, 0.08, 2.25);
+        for (const sx of [-0.66, 0.66]) {
+          const rail = new THREE.Mesh(railGeo, alloyMat);
+          rail.position.set(sx, 1.60, 0.70);
+          this.bodyPivot.add(rail);
+        }
+        const barGeo = new THREE.BoxGeometry(1.36, 0.04, 0.07);
+        for (const bz of [0.05, 1.38]) {
+          const bar = new THREE.Mesh(barGeo, trimMat);
+          bar.position.set(0, 1.63, bz);
+          this.bodyPivot.add(bar);
+        }
+
+        // 7. Front grille, brushed skid plate & headlights (front is -Z)
+        const grille = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.34, 0.12), trimMat);
+        grille.position.set(0, 0.59, -2.14);
+        this.bodyPivot.add(grille);
+
+        const grilleBarGeo = new THREE.BoxGeometry(0.98, 0.04, 0.04);
+        for (const gy of [0.51, 0.59, 0.67]) {
+          const gb = new THREE.Mesh(grilleBarGeo, alloyMat);
+          gb.position.set(0, gy, -2.20);
+          this.bodyPivot.add(gb);
+        }
+
+        const skidPlate = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.14, 0.18), alloyMat);
+        skidPlate.position.set(0, 0.12, -2.20);
+        skidPlate.rotation.x = -0.25;
+        this.bodyPivot.add(skidPlate);
+
+        const hlGeo = new THREE.BoxGeometry(0.32, 0.16, 0.10);
+        for (const sx of [-0.70, 0.70]) {
+          const hl = new THREE.Mesh(hlGeo, this.headlightMat);
+          hl.position.set(sx, 0.62, -2.13);
+          this.bodyPivot.add(hl);
+        }
+
+        // 8. Rear bumper, emissive taillights, license plate & tailgate spare tire
+        const rearSkid = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.12, 0.14), alloyMat);
+        rearSkid.position.set(0, 0.12, 2.26);
+        this.bodyPivot.add(rearSkid);
+
+        const tlGeo = new THREE.BoxGeometry(0.34, 0.22, 0.10);
+        for (const sx of [-0.72, 0.72]) {
+          const tl = new THREE.Mesh(tlGeo, this.taillightMat);
+          tl.position.set(sx, 0.66, 2.22);
+          this.bodyPivot.add(tl);
+        }
+
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.04), new THREE.MeshStandardMaterial({
+          color: 0xe8efe8, roughness: 0.4, metalness: 0.1
+        }));
+        plate.position.set(0, 0.44, 2.26);
+        this.bodyPivot.add(plate);
+
+        // Tailgate mounted spare tire case (classic Japanese off-road SUV silhouette)
+        const spareTire = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.24, 16), tireMat);
+        spareTire.rotation.x = Math.PI / 2;
+        spareTire.position.set(0.28, 0.78, 2.30);
+        spareTire.castShadow = true;
+        this.bodyPivot.add(spareTire);
+
+        const spareCover = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.27, 16), paintMat);
+        spareCover.rotation.x = Math.PI / 2;
+        spareCover.position.set(0.28, 0.78, 2.31);
+        this.bodyPivot.add(spareCover);
+
+        // 9. Side mirrors
+        const mirrorGeo = new THREE.BoxGeometry(0.20, 0.14, 0.16);
+        for (const sx of [-1.03, 1.03]) {
+          const m = new THREE.Mesh(mirrorGeo, trimMat);
+          m.position.set(sx, 0.94, -0.62);
+          this.bodyPivot.add(m);
+        }
+
+        // 10. Fender arch flares
+        const flareGeo = new THREE.BoxGeometry(0.14, 0.16, 0.98);
+        const halfT = SUV_SPECS.trackWidth * 0.5;
+        const halfW = SUV_SPECS.wheelBase * 0.5;
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const flare = new THREE.Mesh(flareGeo, trimMat);
+            flare.position.set(sx * 0.94, 0.34, sz * halfW);
+            this.bodyPivot.add(flare);
+          }
+        }
+
+        // 11. Four independent wheel assemblies (with spokes so rotation is clearly readable)
+        const tireGeo = new THREE.CylinderGeometry(SUV_SPECS.wheelRadius, SUV_SPECS.wheelRadius, 0.29, 18);
+        tireGeo.rotateZ(Math.PI / 2);
+        const rimGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.31, 12);
+        rimGeo.rotateZ(Math.PI / 2);
+        const spokeGeo = new THREE.BoxGeometry(0.32, 0.42, 0.06);
+
+        const corners = [
+          { x: -halfT, z: -halfW, front: true },
+          { x:  halfT, z: -halfW, front: true },
+          { x: -halfT, z:  halfW, front: false },
+          { x:  halfT, z:  halfW, front: false }
+        ];
+
+        this.wheels = corners.map((c) => {
+          const steerPivot = new THREE.Group();
+          steerPivot.position.set(c.x, SUV_SPECS.wheelRadius, c.z);
+
+          const spinGroup = new THREE.Group();
+          const tire = new THREE.Mesh(tireGeo, tireMat);
+          tire.castShadow = true;
+          const rim = new THREE.Mesh(rimGeo, alloyMat);
+          spinGroup.add(tire, rim);
+
+          // 3 crossing spokes give crisp visual wheel spin feedback
+          for (let k = 0; k < 3; k++) {
+            const sp = new THREE.Mesh(spokeGeo, trimMat);
+            sp.rotation.x = (k * Math.PI) / 3;
+            spinGroup.add(sp);
+          }
+
+          steerPivot.add(spinGroup);
+          this.root.add(steerPivot);
+          return { steerPivot, spinGroup, localX: c.x, localZ: c.z, front: c.front, curY: SUV_SPECS.wheelRadius };
+        });
+
+        // 12. Soft radial contact shadow plane directly beneath the SUV
+        const shadowGeo = new THREE.PlaneGeometry(3.2, 5.4);
+        shadowGeo.rotateX(-Math.PI / 2);
+        const shadowMat = new THREE.MeshBasicMaterial({
+          map: contactShadowTex,
+          transparent: true,
+          opacity: 0.50,
+          depthWrite: false
+        });
+        this.shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+        this.shadowMesh.position.y = 0.03;
+        this.root.add(this.shadowMesh);
+      },
+
+      resetToRoadStart() {
+        const s0 = RoadSystem.sampleAtS(0);
+        worldOrigin.x = 0;
+        worldOrigin.z = 0;
+        // Authentic Japan driving side: spawn neatly in the left lane facing north
+        const laneOffset = -2.15;
+        this.state.localX = s0.x + s0.nx * laneOffset;
+        this.state.localZ = s0.z + s0.nz * laneOffset;
+        this.state.y = getDrivableSurfaceHeight(this.state.localX, this.state.localZ);
+        this.state.heading = s0.heading;
+        this.state.speed = 0;
+        this.state.currentSteer = 0;
+        this.state.currentThrottle = 0;
+        this.state.currentBrake = 0;
+        this.state.currentHandbrake = 0;
+        this.state.steerAngle = 0;
+        this.state.bodyPitch = 0;
+        this.state.bodyRoll = 0;
+        this.state.bodyHeave = 0;
+        this.state.chassisSlopePitch = 0;
+        this.state.chassisSlopeRoll = 0;
+        this.state.distanceMeters = 0;
+        this.state.peakKmh = 0;
+        this.state.braking = false;
+        this.syncTransforms();
+      },
+
+      resetToNearestRoad() {
+        const wx = worldOrigin.x + this.state.localX;
+        const wz = worldOrigin.z + this.state.localZ;
+        const nearest = RoadSystem.queryNearest(wx, wz);
+        this.state.localX = nearest.x - worldOrigin.x;
+        this.state.localZ = nearest.z - worldOrigin.z;
+        this.state.y = getDrivableSurfaceHeight(nearest.x, nearest.z);
+        this.state.heading = nearest.heading;
+        this.state.speed = 0;
+        this.state.currentSteer = 0;
+        this.state.currentThrottle = 0;
+        this.state.currentBrake = 0;
+        this.state.currentHandbrake = 0;
+        this.state.steerAngle = 0;
+        this.state.bodyPitch = 0;
+        this.state.bodyRoll = 0;
+        this.syncTransforms();
+      },
+
+      /**
+       * Steps kinematic SUV driving controller, suspension body roll/pitch,
+       * and per-wheel height sampling against terrain/road.
+       */
+      update(dt, input) {
+        const st = this.state;
+
+        // 1. Raw target inputs (-1, 0, or 1) from keyboard state
+        const targetThrottle = input.forward ? 1 : 0;
+        const targetBrake = input.backward ? 1 : 0;
+        const targetHandbrake = input.brake ? 1 : 0;
+        // Compass heading convention: +steer = turn right (+heading clockwise)
+        const targetSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+
+        // 2. Time-based exponential smoothing for weighted SUV pedals & steering
+        const throttleAlpha = 1 - Math.exp(-THROTTLE_SMOOTHING * dt);
+        st.currentThrottle = lerp(st.currentThrottle, targetThrottle, throttleAlpha);
+        st.currentBrake = lerp(st.currentBrake, targetBrake, throttleAlpha);
+        st.currentHandbrake = lerp(st.currentHandbrake, targetHandbrake, throttleAlpha);
+        if (st.currentThrottle < 0.001) st.currentThrottle = 0;
+        if (st.currentBrake < 0.001) st.currentBrake = 0;
+        if (st.currentHandbrake < 0.001) st.currentHandbrake = 0;
+
+        // Slower turn-in rate when steering; moderate return-to-center ease when released
+        const steerRate = targetSteer !== 0 ? STEER_SMOOTHING : STEER_RETURN_SMOOTHING;
+        const steerAlpha = 1 - Math.exp(-steerRate * dt);
+        st.currentSteer = lerp(st.currentSteer, targetSteer, steerAlpha);
+        if (targetSteer === 0 && Math.abs(st.currentSteer) < 0.001) st.currentSteer = 0;
+
+        const prevSpeed = st.speed;
+        const speedAbs = Math.abs(st.speed);
+
+        // 3. Eased acceleration & braking curves driven by smoothed pedal values
+        let accel = 0;
+        let isBraking = false;
+
+        if (st.currentThrottle > 0) {
+          // Punchy low-speed torque that smoothly tapers to 0 at TOP_SPEED
+          const speedRatio = Math.max(0, Math.min(1, st.speed / TOP_SPEED));
+          const accelCurve = 1.0 - Math.pow(speedRatio, 1.65);
+          accel += st.currentThrottle * ACCELERATION * accelCurve;
+        }
+
+        if (st.currentBrake > 0) {
+          if (st.speed > 0.35) {
+            // Progressive braking curve (stronger smoothly at speed, gentle final stop)
+            const brakeCurve = 0.55 + 0.45 * Math.min(1, speedAbs / 18.0);
+            accel -= st.currentBrake * DECELERATION * brakeCurve;
+            isBraking = true;
+          } else {
+            // Gentle reverse acceleration tapering toward maxReverseSpeed
+            const revRatio = Math.max(0, Math.min(1, -st.speed / SUV_SPECS.maxReverseSpeed));
+            const revCurve = 1.0 - revRatio * revRatio;
+            accel -= st.currentBrake * ACCELERATION * 0.55 * revCurve;
+          }
+        }
+
+        if (st.currentHandbrake > 0) {
+          if (speedAbs > 0.15) {
+            const hbCurve = 0.60 + 0.40 * Math.min(1, speedAbs / 16.0);
+            accel -= Math.sign(st.speed) * st.currentHandbrake * SUV_SPECS.handbrakeForce * hbCurve;
+          } else if (st.currentThrottle < 0.1 && st.currentBrake < 0.1) {
+            st.speed *= Math.max(0, 1 - 12 * dt);
+          }
+          isBraking = true;
+        }
+        st.braking = isBraking;
+
+        // Smooth engine-braking / coast resistance + quadratic aero drag
+        const wxNow = worldOrigin.x + st.localX;
+        const wzNow = worldOrigin.z + st.localZ;
+        const nearest = RoadSystem.queryNearest(wxNow, wzNow);
+        st.offroad = nearest.dist > ROAD_HALF_WIDTH + 1.05;
+        const surfaceDrag = st.offroad ? 2.6 : 1.0;
+
+        const engineBrakeBlend = 1.0 - Math.max(st.currentThrottle, st.currentBrake * 0.5) * 0.82;
+        const dragCurve = SUV_SPECS.coastDrag * surfaceDrag * (0.45 + 0.55 * Math.min(1, speedAbs / 14.0))
+          + SUV_SPECS.aeroDrag * st.speed * st.speed;
+        const nextSpeed = st.speed + (accel - dragCurve * engineBrakeBlend * Math.sign(st.speed)) * dt;
+
+        // Prevent pure coast drag from reversing direction past zero
+        if (st.currentThrottle === 0 && st.currentBrake === 0 && st.speed !== 0 && Math.sign(nextSpeed) !== Math.sign(st.speed)) {
+          st.speed = 0;
+        } else {
+          st.speed = nextSpeed;
+        }
+
+        // Soft hillside boundary keeps player within the scenic valley corridor
+        if (nearest.dist > 34) {
+          st.speed *= Math.max(0, 1.0 - 1.8 * dt);
+          const pushX = -nearest.nx * Math.sign(nearest.signedOffset);
+          const pushZ = -nearest.nz * Math.sign(nearest.signedOffset);
+          st.localX += pushX * (nearest.dist - 34) * 2.5 * dt;
+          st.localZ += pushZ * (nearest.dist - 34) * 2.5 * dt;
+        }
+
+        // Clamp speed
+        st.speed = Math.max(-SUV_SPECS.maxReverseSpeed, Math.min(TOP_SPEED, st.speed));
+        if (Math.abs(st.speed) < 0.04 && targetThrottle === 0 && targetBrake === 0 && st.currentThrottle < 0.01 && st.currentBrake < 0.01) {
+          st.speed = 0;
+        }
+
+        // 4. Speed-sensitive steering lock (full lock at low speed, reduced lock at highway speed)
+        const speedSteerScale = 1 - Math.max(0, Math.min(STEER_SPEED_FALLOFF, speedAbs / TOP_SPEED));
+        st.steerAngle = st.currentSteer * MAX_STEER_ANGLE * speedSteerScale;
+
+        // Bicycle-model angular velocity (feels grounded like a real SUV wheelbase)
+        let yawRate = 0;
+        if (speedAbs > 0.05) {
+          yawRate = (st.speed / SUV_SPECS.wheelBase) * Math.tan(st.steerAngle);
+          st.heading += yawRate * dt;
+        }
+
+        // Advance position along heading (-sin/cos so heading 0 points along -Z)
+        const dx = Math.sin(st.heading) * st.speed * dt;
+        const dz = -Math.cos(st.heading) * st.speed * dt;
+        st.localX += dx;
+        st.localZ += dz;
+
+        const stepDist = Math.hypot(dx, dz);
+        if (st.speed >= 0) {
+          st.distanceMeters += stepDist;
+        }
+        st.wheelSpin -= (st.speed * dt) / SUV_SPECS.wheelRadius;
+
+        const kmh = Math.round(Math.abs(st.speed) * 3.6);
+        if (kmh > st.peakKmh) st.peakKmh = kmh;
+
+        // Sample all 4 wheel ground heights so wheels visually conform to bumps & hills
+        const wx = worldOrigin.x + st.localX;
+        const wz = worldOrigin.z + st.localZ;
+        const cosH = Math.cos(st.heading);
+        const sinH = Math.sin(st.heading);
+
+        let sumH = 0;
+        const wheelHeights = [0, 0, 0, 0];
+        for (let i = 0; i < 4; i++) {
+          const w = this.wheels[i];
+          // Rotate wheel local (x, z) by root Y rotation (-heading) into world coords
+          const wWX = wx + w.localX * cosH - w.localZ * sinH;
+          const wWZ = wz + w.localX * sinH + w.localZ * cosH;
+          const h = getDrivableSurfaceHeight(wWX, wWZ);
+          wheelHeights[i] = h;
+          sumH += h;
+        }
+
+        const targetBaseY = sumH * 0.25;
+        st.y = THREE.MathUtils.damp(st.y, targetBaseY, 14.0, dt);
+
+        // Compute chassis terrain slope pitch (front vs rear) and roll (left vs right)
+        const frontH = (wheelHeights[0] + wheelHeights[1]) * 0.5;
+        const rearH = (wheelHeights[2] + wheelHeights[3]) * 0.5;
+        const leftH = (wheelHeights[0] + wheelHeights[2]) * 0.5;
+        const rightH = (wheelHeights[1] + wheelHeights[3]) * 0.5;
+
+        const targetSlopePitch = Math.atan2(frontH - rearH, SUV_SPECS.wheelBase);
+        const targetSlopeRoll = Math.atan2(rightH - leftH, SUV_SPECS.trackWidth);
+        st.chassisSlopePitch = THREE.MathUtils.damp(st.chassisSlopePitch, targetSlopePitch, 10.0, dt);
+        st.chassisSlopeRoll = THREE.MathUtils.damp(st.chassisSlopeRoll, targetSlopeRoll, 10.0, dt);
+
+        // Dynamic suspension body pitch (squat on accel, dive on brake) & cornering roll
+        const longAccel = (st.speed - prevSpeed) / Math.max(dt, 0.001);
+        const latAccel = st.speed * yawRate;
+        const targetBodyPitch = THREE.MathUtils.clamp(longAccel * 0.0065, -0.065, 0.055);
+        const targetBodyRoll = THREE.MathUtils.clamp(latAccel * 0.011, -0.085, 0.085);
+
+        st.bodyPitch = THREE.MathUtils.damp(st.bodyPitch, targetBodyPitch, 7.5, dt);
+        st.bodyRoll = THREE.MathUtils.damp(st.bodyRoll, targetBodyRoll, 6.5, dt);
+
+        // Subtle off-road vibration heave
+        const bumpAmp = st.offroad ? Math.min(1, speedAbs / 12) * 0.032 : Math.min(1, speedAbs / 35) * 0.006;
+        const targetHeave = Math.sin(st.distanceMeters * 2.9) * bumpAmp;
+        st.bodyHeave = THREE.MathUtils.damp(st.bodyHeave, targetHeave, 16.0, dt);
+
+        // Update each wheel's vertical suspension offset relative to vehicle root
+        for (let i = 0; i < 4; i++) {
+          const w = this.wheels[i];
+          const relY = THREE.MathUtils.clamp(wheelHeights[i] - st.y + SUV_SPECS.wheelRadius, SUV_SPECS.wheelRadius - 0.16, SUV_SPECS.wheelRadius + 0.18);
+          w.curY = THREE.MathUtils.damp(w.curY, relY, 18.0, dt);
+        }
+
+        this.syncTransforms();
+      },
+
+      syncTransforms() {
+        const st = this.state;
+        this.root.position.set(st.localX, st.y, st.localZ);
+        // Apply yaw then terrain slope pitch/roll (vehicle forward is -Z)
+        _e1.set(st.chassisSlopePitch, -st.heading, st.chassisSlopeRoll, 'YXZ');
+        this.root.quaternion.setFromEuler(_e1);
+
+        // Apply suspension body tilt & bounce to chassis pivot only
+        this.bodyPivot.position.y = 0.42 + st.bodyHeave;
+        this.bodyPivot.rotation.set(st.bodyPitch, 0, st.bodyRoll);
+
+        for (let i = 0; i < 4; i++) {
+          const w = this.wheels[i];
+          w.steerPivot.position.y = w.curY;
+          w.steerPivot.rotation.y = w.front ? -st.steerAngle : 0;
+          w.spinGroup.rotation.x = st.wheelSpin;
+        }
+
+        // Dynamic emissive brake light glow (catches UnrealBloomPass!)
+        if (this.taillightMat) {
+          this.taillightMat.emissiveIntensity = st.braking ? 3.2 : 0.95;
+        }
+      }
+    };
+
+    /**
+     * Smoothly lagging chase camera with speed-based FOV widening + title orbit tour.
+     */
+    const CameraController = {
+      camera: null,
+      mode: 0, // 0 = Chase, 1 = Scenic Far, 2 = Low Hood/Bumper
+      modeNames: ['Chase', 'Scenic', 'Hood'],
+      pos: new THREE.Vector3(),
+      lookAt: new THREE.Vector3(),
+      tourAngle: 0.42,
+      initialized: false,
+
+      init(camera) {
+        this.camera = camera;
+        this.snapToCar();
+      },
+
+      cycleMode() {
+        this.mode = (this.mode + 1) % this.modeNames.length;
+        return this.modeNames[this.mode];
+      },
+
+      shiftOrigin(shiftX, shiftZ) {
+        this.pos.x -= shiftX;
+        this.pos.z -= shiftZ;
+        this.lookAt.x -= shiftX;
+        this.lookAt.z -= shiftZ;
+        if (this.camera) {
+          this.camera.position.copy(this.pos);
+        }
+      },
+
+      snapToCar() {
+        const st = VehicleSystem.state;
+        const backX = -Math.sin(st.heading);
+        const backZ = Math.cos(st.heading);
+        this.pos.set(st.localX + backX * 9.5, st.y + 4.0, st.localZ + backZ * 9.5);
+        this.lookAt.set(st.localX - backX * 10.0, st.y + 1.8, st.localZ - backZ * 10.0);
+        this.camera.position.copy(this.pos);
+        this.camera.lookAt(this.lookAt);
+        this.initialized = true;
+      },
+
+      updateTitleTour(dt) {
+        const st = VehicleSystem.state;
+        this.tourAngle += dt * 0.14;
+        // Frame the SUV resting on the curving road with the vermilion Torii gate vista ahead
+        const sway = Math.sin(this.tourAngle) * 2.6;
+        const forwardX = Math.sin(st.heading);
+        const forwardZ = -Math.cos(st.heading);
+        const rightX = Math.cos(st.heading);
+        const rightZ = Math.sin(st.heading);
+
+        const targetPos = _v1.set(
+          st.localX - forwardX * 8.4 + rightX * (-2.8 + sway),
+          st.y + 3.25 + Math.sin(this.tourAngle * 0.7) * 0.25,
+          st.localZ - forwardZ * 8.4 + rightZ * (-2.8 + sway)
+        );
+        const targetLook = _v2.set(
+          st.localX + forwardX * 14.0 + rightX * 1.4,
+          st.y + 1.9,
+          st.localZ + forwardZ * 14.0 + rightZ * 1.4
+        );
+
+        const k = this.initialized ? 3.5 : 100.0;
+        this.pos.x = THREE.MathUtils.damp(this.pos.x, targetPos.x, k, dt);
+        this.pos.y = THREE.MathUtils.damp(this.pos.y, targetPos.y, k, dt);
+        this.pos.z = THREE.MathUtils.damp(this.pos.z, targetPos.z, k, dt);
+        this.lookAt.x = THREE.MathUtils.damp(this.lookAt.x, targetLook.x, k, dt);
+        this.lookAt.y = THREE.MathUtils.damp(this.lookAt.y, targetLook.y, k, dt);
+        this.lookAt.z = THREE.MathUtils.damp(this.lookAt.z, targetLook.z, k, dt);
+
+        this.camera.position.copy(this.pos);
+        this.camera.lookAt(this.lookAt);
+        this.camera.fov = THREE.MathUtils.damp(this.camera.fov, 54, 4.0, dt);
+        this.camera.updateProjectionMatrix();
+        this.initialized = true;
+      },
+
+      updateChase(dt) {
+        const st = VehicleSystem.state;
+        const forwardX = Math.sin(st.heading);
+        const forwardZ = -Math.cos(st.heading);
+        const rightX = Math.cos(st.heading);
+        const rightZ = Math.sin(st.heading);
+
+        let backDist = 9.0;
+        let height = 3.85;
+        let lookAhead = 14.0;
+        let baseFov = 56;
+        let followLambda = 6.2;
+
+        if (this.mode === 1) {
+          backDist = 14.2;
+          height = 6.4;
+          lookAhead = 18.0;
+          baseFov = 52;
+          followLambda = 4.6;
+        } else if (this.mode === 2) {
+          backDist = -0.35;
+          height = 2.02;
+          lookAhead = 28.0;
+          baseFov = 60;
+          followLambda = 24.0;
+        }
+
+        // Subtle lag shift to outside of turns adds cinematic weight
+        const turnShift = -st.steerAngle * Math.min(1, Math.abs(st.speed) / 18) * 1.45;
+        const targetPos = _v1.set(
+          st.localX - forwardX * backDist + rightX * (this.mode === 2 ? 0 : turnShift),
+          st.y + height,
+          st.localZ - forwardZ * backDist + rightZ * (this.mode === 2 ? 0 : turnShift)
+        );
+
+        // Keep camera cleanly above terrain even on steep crests
+        const camGround = getTerrainHeight(worldOrigin.x + targetPos.x, worldOrigin.z + targetPos.z);
+        if (targetPos.y < camGround + 1.45) {
+          targetPos.y = camGround + 1.45;
+        }
+
+        const targetLook = _v2.set(
+          st.localX + forwardX * lookAhead,
+          st.y + (this.mode === 2 ? 1.55 : 1.75),
+          st.localZ + forwardZ * lookAhead
+        );
+
+        this.pos.x = THREE.MathUtils.damp(this.pos.x, targetPos.x, followLambda, dt);
+        this.pos.y = THREE.MathUtils.damp(this.pos.y, targetPos.y, followLambda * 0.9, dt);
+        this.pos.z = THREE.MathUtils.damp(this.pos.z, targetPos.z, followLambda, dt);
+        this.lookAt.x = THREE.MathUtils.damp(this.lookAt.x, targetLook.x, followLambda * 1.45, dt);
+        this.lookAt.y = THREE.MathUtils.damp(this.lookAt.y, targetLook.y, followLambda * 1.45, dt);
+        this.lookAt.z = THREE.MathUtils.damp(this.lookAt.z, targetLook.z, followLambda * 1.45, dt);
+
+        this.camera.position.copy(this.pos);
+        this.camera.lookAt(this.lookAt);
+
+        // Speed-based FOV widening (up to +12° at highway speed)
+        const speedNorm = Math.min(1, Math.abs(st.speed) / SUV_SPECS.maxForwardSpeed);
+        const targetFov = baseFov + speedNorm * 11.5;
+        this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 4.5, dt);
+        this.camera.updateProjectionMatrix();
+      }
+    };
+
+    // =========================================================================
+    // ===== SCATTER =====
+    // Climate/season definitions (Spring/Sakura & Autumn/Koyo), non-repetitive
+    // InstancedMesh scattering per chunk (pines, seasonal sakura/maple trees,
+    // clustered village houses, torii gates, rare shrine clearings, rocks), and
+    // zero-GC drifting petals/leaves particle ring buffer.
+    // =========================================================================
+
+    const CLIMATES = {
+      spring: {
+        id: 'spring',
+        label: 'Spring',
+        fullName: 'Spring (Sakura)',
+        sky: {
+          turbidity: 2.1,
+          rayleigh: 2.35,
+          mieCoefficient: 0.0028,
+          mieDirectionalG: 0.80,
+          elevation: 28,
+          azimuth: 148
+        },
+        fogColor: 0xb9d3e8,
+        fogDensity: 0.0033,
+        sunColor: 0xfff3dc,
+        sunIntensity: 3.15,
+        hemiSky: 0x9fc9ef,
+        hemiGround: 0x3f4d2d,
+        hemiIntensity: 0.82,
+        exposure: 0.68,
+        grade: {
+          contrast: 1.08,
+          saturation: 1.12,
+          tint: [1.01, 1.00, 1.04],
+          vignette: 0.20
+        },
+        terrainColors: {
+          verge: 0x766e5e,
+          grassLow: 0x426130,
+          grassHigh: 0x2c4722,
+          rock: 0x5c6066
+        },
+        pinePalette: [0x1f3e27, 0x284e30, 0x193420, 0x335c36],
+        seasonalPalette: [0xf0a6ba, 0xf7c5d4, 0xe58fa9, 0xfbe0e8, 0xe89bb4],
+        petalColors: [0xf7bccd, 0xfde2ea, 0xee9cb6]
+      },
+      autumn: {
+        id: 'autumn',
+        label: 'Autumn',
+        fullName: 'Autumn (Koyo)',
+        sky: {
+          turbidity: 8.8,
+          rayleigh: 3.45,
+          mieCoefficient: 0.0062,
+          mieDirectionalG: 0.88,
+          elevation: 9.5,
+          azimuth: 122
+        },
+        fogColor: 0xdeba92,
+        fogDensity: 0.0038,
+        sunColor: 0xffc67d,
+        sunIntensity: 3.45,
+        hemiSky: 0xe6b585,
+        hemiGround: 0x543422,
+        hemiIntensity: 0.72,
+        exposure: 0.72,
+        grade: {
+          contrast: 1.14,
+          saturation: 1.22,
+          tint: [1.08, 0.98, 0.86],
+          vignette: 0.26
+        },
+        terrainColors: {
+          verge: 0x6f5e48,
+          grassLow: 0x6e6032,
+          grassHigh: 0x4e4222,
+          rock: 0x5c524b
+        },
+        pinePalette: [0x1c3424, 0x25412d, 0x162b1e, 0x324d31],
+        seasonalPalette: [0xc43618, 0xde641c, 0xe69c1e, 0x922318, 0xcf4a16],
+        petalColors: [0xd4401e, 0xe68420, 0xad2618]
+      }
+    };
+
+    const ScatterSystem = {
+      geoms: {},
+      mats: {},
+      currentClimateId: 'spring',
+      activeSeasonalMeshes: new Set(), // Track active seasonal canopy meshes for instant climate tint updates
+      activePineMeshes: new Set(),
+      heroShrineGroup: null,
+      particleSystem: null,
+
+      init(initialClimate) {
+        this.currentClimateId = initialClimate.id;
+        this.buildSharedGeometries();
+        this.buildSharedMaterials();
+        this.buildHeroSpawnShrine();
+        this.particleSystem = createSeasonalParticles(initialClimate);
+        scene.add(this.particleSystem.mesh);
+      },
+
+      normalizeForMerge(g) {
+        const nonIdx = g.index ? g.toNonIndexed() : g.clone();
+        if (!nonIdx.attributes.normal) nonIdx.computeVertexNormals();
+        if (!nonIdx.attributes.uv) {
+          const count = nonIdx.attributes.position.count;
+          nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+        }
+        return nonIdx;
+      },
+
+      buildSharedGeometries() {
+        // 1. Pine trunk & 3-tiered cedar canopy
+        const pineTrunk = new THREE.CylinderGeometry(0.14, 0.28, 3.0, 6);
+        pineTrunk.translate(0, 1.5, 0);
+        this.geoms.pineTrunk = pineTrunk;
+
+        const c1 = new THREE.ConeGeometry(2.25, 3.6, 7);
+        c1.translate(0, 3.8, 0);
+        const c2 = new THREE.ConeGeometry(1.75, 3.2, 7);
+        c2.translate(0, 5.7, 0);
+        const c3 = new THREE.ConeGeometry(1.18, 2.7, 7);
+        c3.translate(0, 7.4, 0);
+        this.geoms.pineCanopy = mergeGeometries([
+          this.normalizeForMerge(c1),
+          this.normalizeForMerge(c2),
+          this.normalizeForMerge(c3)
+        ], false);
+        c1.dispose(); c2.dispose(); c3.dispose();
+
+        // 2. Seasonal broadleaf tree (Sakura / Koyo Maple) — trunk + multi-lobe crown
+        const bTrunkMain = new THREE.CylinderGeometry(0.18, 0.34, 3.4, 6);
+        bTrunkMain.translate(0, 1.7, 0);
+        const bBranchA = new THREE.CylinderGeometry(0.08, 0.14, 1.7, 5);
+        bBranchA.rotateZ(0.55);
+        bBranchA.translate(-0.55, 3.0, 0.15);
+        const bBranchB = new THREE.CylinderGeometry(0.08, 0.14, 1.6, 5);
+        bBranchB.rotateZ(-0.52);
+        bBranchB.rotateY(0.6);
+        bBranchB.translate(0.52, 2.9, -0.2);
+        this.geoms.broadTrunk = mergeGeometries([
+          this.normalizeForMerge(bTrunkMain),
+          this.normalizeForMerge(bBranchA),
+          this.normalizeForMerge(bBranchB)
+        ], false);
+        bTrunkMain.dispose(); bBranchA.dispose(); bBranchB.dispose();
+
+        const lobeDefs = [
+          [0, 4.4, 0, 2.05, 1.38, 1.95],
+          [-1.35, 3.9, 0.45, 1.45, 1.05, 1.38],
+          [1.25, 4.05, -0.45, 1.52, 1.10, 1.45],
+          [0.25, 5.2, 0.35, 1.35, 0.96, 1.25]
+        ];
+        const lobes = lobeDefs.map(([lx, ly, lz, sx, sy, sz]) => {
+          const g = new THREE.IcosahedronGeometry(1, 1);
+          g.scale(sx, sy, sz);
+          g.translate(lx, ly, lz);
+          const n = this.normalizeForMerge(g);
+          g.dispose();
+          return n;
+        });
+        this.geoms.broadCanopy = mergeGeometries(lobes, false);
+        lobes.forEach((g) => g.dispose());
+
+        // 3. Rural Japanese House (wall body + overhanging kawara pyramid roof + dark timber eaves & warm windows)
+        const plinth = new THREE.BoxGeometry(5.6, 0.65, 4.8);
+        plinth.translate(0, 0.325, 0);
+        const wall = new THREE.BoxGeometry(5.2, 2.95, 4.4);
+        wall.translate(0, 2.12, 0);
+        this.geoms.houseBody = mergeGeometries([
+          this.normalizeForMerge(plinth),
+          this.normalizeForMerge(wall)
+        ], false);
+        plinth.dispose(); wall.dispose();
+
+        const roof = new THREE.ConeGeometry(4.65, 2.45, 4);
+        roof.rotateY(Math.PI / 4);
+        roof.scale(1.16, 1.0, 1.02);
+        roof.translate(0, 4.74, 0);
+        const eavesTrim = new THREE.BoxGeometry(6.1, 0.20, 5.3);
+        eavesTrim.translate(0, 3.62, 0);
+        const ridge = new THREE.BoxGeometry(2.7, 0.28, 0.36);
+        ridge.translate(0, 5.95, 0);
+        const frontDoor = new THREE.BoxGeometry(1.05, 1.85, 0.14);
+        frontDoor.translate(0, 1.55, 2.22);
+        this.geoms.houseRoof = mergeGeometries([
+          this.normalizeForMerge(roof),
+          this.normalizeForMerge(eavesTrim),
+          this.normalizeForMerge(ridge),
+          this.normalizeForMerge(frontDoor)
+        ], false);
+        roof.dispose(); eavesTrim.dispose(); ridge.dispose(); frontDoor.dispose();
+
+        const wFront = new THREE.BoxGeometry(1.15, 0.85, 0.08);
+        wFront.translate(-1.1, 2.25, 2.21);
+        const wFront2 = new THREE.BoxGeometry(1.15, 0.85, 0.08);
+        wFront2.translate(1.1, 2.25, 2.21);
+        const wBack = new THREE.BoxGeometry(1.4, 0.85, 0.08);
+        wBack.translate(0, 2.25, -2.21);
+        this.geoms.houseWin = mergeGeometries([
+          this.normalizeForMerge(wFront),
+          this.normalizeForMerge(wFront2),
+          this.normalizeForMerge(wBack)
+        ], false);
+        wFront.dispose(); wFront2.dispose(); wBack.dispose();
+
+        // 4. Torii Gate (iconic vermilion reddish-orange posts + nuki crossbeam + kasagi lintel + plinths)
+        const postL = new THREE.CylinderGeometry(0.24, 0.30, 5.8, 8);
+        postL.rotateZ(-0.04);
+        postL.translate(-2.05, 2.9, 0);
+        const postR = new THREE.CylinderGeometry(0.24, 0.30, 5.8, 8);
+        postR.rotateZ(0.04);
+        postR.translate(2.05, 2.9, 0);
+        const nuki = new THREE.BoxGeometry(5.85, 0.32, 0.24);
+        nuki.translate(0, 4.42, 0);
+        const shimaki = new THREE.BoxGeometry(6.7, 0.26, 0.44);
+        shimaki.translate(0, 5.58, 0);
+        const kasagiMid = new THREE.BoxGeometry(6.8, 0.32, 0.62);
+        kasagiMid.translate(0, 5.88, 0);
+        // Subtle upturned ends on kasagi top beam
+        const kasagiL = new THREE.BoxGeometry(1.1, 0.32, 0.62);
+        kasagiL.rotateZ(-0.18);
+        kasagiL.translate(-3.8, 6.00, 0);
+        const kasagiR = new THREE.BoxGeometry(1.1, 0.32, 0.62);
+        kasagiR.rotateZ(0.18);
+        kasagiR.translate(3.8, 6.00, 0);
+        const plaque = new THREE.BoxGeometry(0.58, 0.92, 0.28);
+        plaque.translate(0, 5.02, 0);
+        this.geoms.toriiRed = mergeGeometries([
+          this.normalizeForMerge(postL),
+          this.normalizeForMerge(postR),
+          this.normalizeForMerge(nuki),
+          this.normalizeForMerge(shimaki),
+          this.normalizeForMerge(kasagiMid),
+          this.normalizeForMerge(kasagiL),
+          this.normalizeForMerge(kasagiR),
+          this.normalizeForMerge(plaque)
+        ], false);
+        postL.dispose(); postR.dispose(); nuki.dispose(); shimaki.dispose();
+        kasagiMid.dispose(); kasagiL.dispose(); kasagiR.dispose(); plaque.dispose();
+
+        const plinthL = new THREE.CylinderGeometry(0.36, 0.42, 0.92, 8);
+        plinthL.translate(-2.14, 0.46, 0);
+        const plinthR = new THREE.CylinderGeometry(0.36, 0.42, 0.92, 8);
+        plinthR.translate(2.14, 0.46, 0);
+        const capBar = new THREE.BoxGeometry(7.9, 0.14, 0.68);
+        capBar.translate(0, 6.08, 0);
+        this.geoms.toriiDark = mergeGeometries([
+          this.normalizeForMerge(plinthL),
+          this.normalizeForMerge(plinthR),
+          this.normalizeForMerge(capBar)
+        ], false);
+        plinthL.dispose(); plinthR.dispose(); capBar.dispose();
+
+        // 5. Irregular low-poly rock boulder
+        const rockGeo = new THREE.IcosahedronGeometry(1.0, 1);
+        const rPos = rockGeo.attributes.position;
+        for (let i = 0; i < rPos.count; i++) {
+          const vx = rPos.getX(i);
+          const vy = rPos.getY(i);
+          const vz = rPos.getZ(i);
+          const d = 0.72 + noise2D(vx * 2.1 + 5.0, vz * 2.1 + vy * 1.4, WORLD_SEED + 811) * 0.52;
+          rPos.setXYZ(i, vx * d * 1.25, vy * d * 0.78, vz * d);
+        }
+        rockGeo.computeVertexNormals();
+        rockGeo.translate(0, 0.35, 0);
+        this.geoms.rock = rockGeo;
+
+        // 6. Shrine pavilion & stone lantern (for rare clearing landmarks)
+        const sDeck = new THREE.BoxGeometry(5.8, 0.75, 4.8);
+        sDeck.translate(0, 0.375, 0);
+        const sWall = new THREE.BoxGeometry(4.4, 2.8, 3.6);
+        sWall.translate(0, 2.1, 0);
+        this.geoms.shrineBody = mergeGeometries([
+          this.normalizeForMerge(sDeck),
+          this.normalizeForMerge(sWall)
+        ], false);
+        sDeck.dispose(); sWall.dispose();
+
+        const sRoof = new THREE.ConeGeometry(4.3, 2.3, 4);
+        sRoof.rotateY(Math.PI / 4);
+        sRoof.scale(1.18, 1.0, 1.0);
+        sRoof.translate(0, 4.65, 0);
+        this.geoms.shrineRoof = sRoof;
+
+        const lanBase = new THREE.CylinderGeometry(0.32, 0.42, 0.55, 6);
+        lanBase.translate(0, 0.275, 0);
+        const lanShaft = new THREE.CylinderGeometry(0.14, 0.18, 1.15, 6);
+        lanShaft.translate(0, 1.1, 0);
+        const lanCap = new THREE.ConeGeometry(0.54, 0.42, 6);
+        lanCap.translate(0, 2.24, 0);
+        this.geoms.lanternStone = mergeGeometries([
+          this.normalizeForMerge(lanBase),
+          this.normalizeForMerge(lanShaft),
+          this.normalizeForMerge(lanCap)
+        ], false);
+        lanBase.dispose(); lanShaft.dispose(); lanCap.dispose();
+
+        const lanGlow = new THREE.BoxGeometry(0.30, 0.36, 0.30);
+        lanGlow.translate(0, 1.85, 0);
+        this.geoms.lanternGlow = lanGlow;
+      },
+
+      buildSharedMaterials() {
+        this.mats.trunk = new THREE.MeshStandardMaterial({
+          color: 0x5c4636,
+          roughness: 0.92,
+          metalness: 0.02
+        });
+        this.mats.pineCanopy = new THREE.MeshStandardMaterial({
+          color: 0xffffff, // Tinted per-instance via setColorAt
+          roughness: 0.84,
+          metalness: 0.02
+        });
+        this.mats.seasonalCanopy = new THREE.MeshStandardMaterial({
+          color: 0xffffff, // Tinted per-instance via setColorAt
+          roughness: 0.78,
+          metalness: 0.02
+        });
+        this.mats.houseBody = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.88,
+          metalness: 0.02
+        });
+        this.mats.houseRoof = new THREE.MeshStandardMaterial({
+          color: 0x2f3640,
+          roughness: 0.62,
+          metalness: 0.14
+        });
+        this.mats.houseWin = new THREE.MeshStandardMaterial({
+          color: 0xffd584,
+          emissive: 0xf09a2b,
+          emissiveIntensity: 1.15,
+          roughness: 0.3,
+          metalness: 0.05
+        });
+        this.mats.toriiRed = new THREE.MeshStandardMaterial({
+          color: 0xd64022,
+          roughness: 0.56,
+          metalness: 0.06
+        });
+        this.mats.toriiDark = new THREE.MeshStandardMaterial({
+          color: 0x272a2f,
+          roughness: 0.78,
+          metalness: 0.12
+        });
+        this.mats.rock = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.90,
+          metalness: 0.05
+        });
+        this.mats.stone = new THREE.MeshStandardMaterial({
+          color: 0x8a8782,
+          roughness: 0.88,
+          metalness: 0.04
+        });
+        this.mats.lanternGlow = new THREE.MeshStandardMaterial({
+          color: 0xfff0c8,
+          emissive: 0xffa833,
+          emissiveIntensity: 2.1,
+          roughness: 0.25,
+          metalness: 0.05
+        });
+      },
+
+      /**
+       * Places a guaranteed scenic vermilion Torii gate + small shrine clearing
+       * beside the road ~54m ahead of spawn so the opening vista immediately reads as Japan.
+       */
+      buildHeroSpawnShrine() {
+        const sPos = RoadSystem.sampleAtS(54);
+        const sideOffset = ROAD_HALF_WIDTH + 6.8;
+        const wx = sPos.x + sPos.nx * sideOffset;
+        const wz = sPos.z + sPos.nz * sideOffset;
+        const groundY = getTerrainHeight(wx, wz);
+
+        const group = new THREE.Group();
+        group.position.set(wx - worldOrigin.x, groundY, wz - worldOrigin.z);
+        // Face gate squarely toward the road
+        group.rotation.y = Math.atan2(-sPos.nx, -sPos.nz);
+
+        const gateRed = new THREE.Mesh(this.geoms.toriiRed, this.mats.toriiRed);
+        gateRed.castShadow = true;
+        gateRed.receiveShadow = true;
+        const gateDark = new THREE.Mesh(this.geoms.toriiDark, this.mats.toriiDark);
+        gateDark.castShadow = true;
+        group.add(gateRed, gateDark);
+
+        // Two glowing stone toro lanterns framing the shrine path
+        for (const lx of [-2.4, 2.4]) {
+          const lStone = new THREE.Mesh(this.geoms.lanternStone, this.mats.stone);
+          lStone.position.set(lx, -0.05, 3.2);
+          lStone.castShadow = true;
+          const lGlow = new THREE.Mesh(this.geoms.lanternGlow, this.mats.lanternGlow);
+          lGlow.position.set(lx, -0.05, 3.2);
+          group.add(lStone, lGlow);
+        }
+
+        // Small wooden shrine pavilion tucked behind the Torii
+        const shBody = new THREE.Mesh(this.geoms.shrineBody, new THREE.MeshStandardMaterial({
+          color: 0x7b563c, roughness: 0.85, metalness: 0.04
+        }));
+        shBody.position.set(0, -0.1, -6.5);
+        shBody.castShadow = true;
+        const shRoof = new THREE.Mesh(this.geoms.shrineRoof, this.mats.houseRoof);
+        shRoof.position.set(0, -0.1, -6.5);
+        shRoof.castShadow = true;
+        group.add(shBody, shRoof);
+
+        this.heroShrineGroup = { group, wx, wz, y: groundY };
+        scene.add(group);
+      },
+
+      syncHeroShrineOrigin() {
+        if (!this.heroShrineGroup) return;
+        const h = this.heroShrineGroup;
+        h.group.position.set(h.wx - worldOrigin.x, h.y, h.wz - worldOrigin.z);
+      },
+
+      /**
+       * Helper creating an InstancedMesh from an array of placement transforms + color tint seeds.
+       */
+      makeInstanced(geo, mat, items, castShadow = true, receiveShadow = true, colorFn = null) {
+        if (items.length === 0) return null;
+        const mesh = new THREE.InstancedMesh(geo, mat, items.length);
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = receiveShadow;
+        for (let i = 0; i < items.length; i++) {
+          mesh.setMatrixAt(i, items[i].mat);
+          if (colorFn) {
+            colorFn(items[i], _c1);
+            mesh.setColorAt(i, _c1);
+          }
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        return mesh;
+      },
+
+      /**
+       * Populates one terrain chunk with noise-biased, non-overlapping instanced scenery:
+       * pine forests, seasonal sakura/maple trees, occasional village house clusters,
+       * rare torii + shrine clearings, and irregular mountain boulders.
+       */
+      populateChunk(cx, cz, container) {
+        const seed = (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663) ^ WORLD_SEED) >>> 0;
+        const rng = createRng(seed);
+        const climate = CLIMATES[this.currentClimateId];
+
+        const baseWX = cx * CHUNK_SIZE;
+        const baseWZ = cz * CHUNK_SIZE;
+
+        // Avoid cluttering the opening spawn clearing right around the hero Torii shrine
+        const isHeroShrineZone = (wx, wz) => {
+          if (!this.heroShrineGroup) return false;
+          return Math.hypot(wx - this.heroShrineGroup.wx, wz - this.heroShrineGroup.wz) < 16.5;
+        };
+
+        const pines = [];
+        const broads = [];
+        const houses = [];
+        const toriis = [];
+        const shrines = [];
+        const lanterns = [];
+        const rocks = [];
+        const occupied = []; // Track placed props to avoid awkward intersections
+
+        function canPlace(lx, lz, radius) {
+          for (let i = 0; i < occupied.length; i++) {
+            const o = occupied[i];
+            const minD = o.r + radius;
+            const dx = lx - o.x;
+            const dz = lz - o.z;
+            if (dx * dx + dz * dz < minD * minD) return false;
+          }
+          return true;
+        }
+
+        // 1. Occasional rare village cluster (houses on flat-ish ground near the road)
+        const settlementBias = fbm2D(baseWX * 0.005, baseWZ * 0.005, 2, WORLD_SEED + 911);
+        const spawnVillage = settlementBias > 0.56 && (Math.abs(cx) + Math.abs(cz) >= 1);
+        if (spawnVillage) {
+          const targetHouses = 2 + Math.floor(rng() * 3);
+          for (let a = 0; a < 24 && houses.length < targetHouses; a++) {
+            const lx = 8 + rng() * (CHUNK_SIZE - 16);
+            const lz = 8 + rng() * (CHUNK_SIZE - 16);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            if (isHeroShrineZone(wx, wz)) continue;
+            const road = RoadSystem.queryNearest(wx, wz);
+            if (road.dist < ROAD_HALF_WIDTH + 9.0 || road.dist > 34.0) continue;
+            const y = getTerrainHeight(wx, wz);
+            getTerrainNormal(wx, wz, _v1);
+            if (_v1.y < 0.90) continue;
+            if (!canPlace(lx, lz, 7.5)) continue;
+
+            // Orient house roughly parallel to the road
+            const yaw = -road.heading + (rng() > 0.5 ? Math.PI / 2 : -Math.PI / 2) + (rng() - 0.5) * 0.16;
+            const scale = 0.85 + rng() * 0.28;
+            _dummy.position.set(lx, y - 0.12, lz);
+            _dummy.rotation.set(0, yaw, 0);
+            _dummy.scale.set(scale, scale * (0.9 + rng() * 0.22), scale);
+            _dummy.updateMatrix();
+            houses.push({
+              mat: _dummy.matrix.clone(),
+              wallTint: rng() > 0.45 ? 0xc2b69f : 0x6f533a // Warm aged plaster or deep cedar timber
+            });
+            occupied.push({ x: lx, z: lz, r: 6.5 });
+          }
+        }
+
+        // 2. Occasional rare Torii + small shrine landmark clearing
+        const landmarkRoll = hash2D(cx, cz, WORLD_SEED + 1237);
+        if (landmarkRoll > 0.83 && !(cx === 0 && cz === 0)) {
+          for (let a = 0; a < 18; a++) {
+            const lx = 14 + rng() * (CHUNK_SIZE - 28);
+            const lz = 14 + rng() * (CHUNK_SIZE - 28);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            if (isHeroShrineZone(wx, wz)) continue;
+            const road = RoadSystem.queryNearest(wx, wz);
+            if (road.dist < ROAD_HALF_WIDTH + 8.5 || road.dist > 30.0) continue;
+            if (!canPlace(lx, lz, 9.5)) continue;
+
+            const y = getTerrainHeight(wx, wz);
+            const yaw = Math.atan2(road.x - wx, road.z - wz);
+
+            _dummy.position.set(lx, y - 0.08, lz);
+            _dummy.rotation.set(0, yaw, 0);
+            _dummy.scale.setScalar(0.95 + rng() * 0.18);
+            _dummy.updateMatrix();
+            toriis.push({ mat: _dummy.matrix.clone() });
+
+            // Place small shrine pavilion slightly behind torii
+            const backX = -Math.sin(yaw);
+            const backZ = -Math.cos(yaw);
+            const sx = lx + backX * 7.2;
+            const sz = lz + backZ * 7.2;
+            if (sx > 4 && sx < CHUNK_SIZE - 4 && sz > 4 && sz < CHUNK_SIZE - 4) {
+              const sy = getTerrainHeight(baseWX + sx, baseWZ + sz);
+              _dummy.position.set(sx, sy - 0.15, sz);
+              _dummy.rotation.set(0, yaw, 0);
+              _dummy.scale.setScalar(0.9 + rng() * 0.15);
+              _dummy.updateMatrix();
+              shrines.push({ mat: _dummy.matrix.clone() });
+
+              // Flanking stone lanterns
+              const rx = Math.cos(yaw);
+              const rz = -Math.sin(yaw);
+              for (const side of [-2.4, 2.4]) {
+                const lx2 = lx + backX * 3.0 + rx * side;
+                const lz2 = lz + backZ * 3.0 + rz * side;
+                if (lx2 > 2 && lx2 < CHUNK_SIZE - 2 && lz2 > 2 && lz2 < CHUNK_SIZE - 2) {
+                  const ly2 = getTerrainHeight(baseWX + lx2, baseWZ + lz2);
+                  _dummy.position.set(lx2, ly2 - 0.05, lz2);
+                  _dummy.rotation.set(0, yaw, 0);
+                  _dummy.scale.setScalar(1);
+                  _dummy.updateMatrix();
+                  lanterns.push({ mat: _dummy.matrix.clone() });
+                }
+              }
+            }
+            occupied.push({ x: lx, z: lz, r: 9.0 });
+            break;
+          }
+        }
+
+        // 3. Jittered grid scatter for pine trees + seasonal sakura/maple trees (keeps 60fps crisp)
+        const cell = 12.5;
+        const cells = Math.floor(CHUNK_SIZE / cell);
+        for (let gz = 0; gz < cells; gz++) {
+          for (let gx = 0; gx < cells; gx++) {
+            // Skip randomly so groves breathe naturally instead of looking like a grid
+            if (rng() > 0.62) continue;
+            const lx = (gx + 0.15 + rng() * 0.70) * cell;
+            const lz = (gz + 0.15 + rng() * 0.70) * cell;
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            if (isHeroShrineZone(wx, wz)) continue;
+
+            const road = RoadSystem.queryNearest(wx, wz);
+            if (road.dist < ROAD_HALF_WIDTH + 5.6) continue;
+            if (!canPlace(lx, lz, 3.0)) continue;
+
+            const y = getTerrainHeight(wx, wz);
+            const scale = 0.78 + rng() * 0.64;
+            _dummy.position.set(lx, y - 0.18, lz);
+            _dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
+            _dummy.scale.set(scale * (0.9 + rng() * 0.2), scale * (0.9 + rng() * 0.28), scale * (0.9 + rng() * 0.2));
+            _dummy.updateMatrix();
+
+            // Bias seasonal sakura/maple trees closer to the road and villages for gorgeous framing!
+            const nearRoadBoost = road.dist < 24.0 ? 0.55 : 0.26;
+            const seasonalPick = rng() < nearRoadBoost;
+            const item = {
+              mat: _dummy.matrix.clone(),
+              colorIdx: Math.floor(rng() * 5),
+              jitter: (rng() - 0.5) * 0.12
+            };
+            if (seasonalPick) broads.push(item);
+            else pines.push(item);
+
+            occupied.push({ x: lx, z: lz, r: 2.6 });
+          }
+        }
+
+        // 4. Rocks / boulders along verges and steeper hillside outcrops
+        for (let r = 0; r < 14; r++) {
+          const lx = 3 + rng() * (CHUNK_SIZE - 6);
+          const lz = 3 + rng() * (CHUNK_SIZE - 6);
+          const wx = baseWX + lx;
+          const wz = baseWZ + lz;
+          if (isHeroShrineZone(wx, wz)) continue;
+          const road = RoadSystem.queryNearest(wx, wz);
+          if (road.dist < ROAD_HALF_WIDTH + 3.8) continue;
+          if (!canPlace(lx, lz, 1.8)) continue;
+
+          const y = getTerrainHeight(wx, wz);
+          const sx = 0.65 + rng() * 1.45;
+          const sy = 0.55 + rng() * 1.05;
+          const sz = 0.65 + rng() * 1.45;
+          _dummy.position.set(lx, y - 0.22, lz);
+          _dummy.rotation.set(rng() * 0.4, rng() * Math.PI * 2, rng() * 0.4);
+          _dummy.scale.set(sx, sy, sz);
+          _dummy.updateMatrix();
+          rocks.push({ mat: _dummy.matrix.clone(), shade: 0.42 + rng() * 0.22 });
+          occupied.push({ x: lx, z: lz, r: 1.5 });
+        }
+
+        // Build InstancedMeshes for this chunk
+        const group = new THREE.Group();
+        const meshes = [];
+        const trackedSeasonal = [];
+        const trackedPine = [];
+
+        const pineTrunkMesh = this.makeInstanced(this.geoms.pineTrunk, this.mats.trunk, pines, false, true);
+        const pineCanopyMesh = this.makeInstanced(
+          this.geoms.pineCanopy, this.mats.pineCanopy, pines, true, true,
+          (item, col) => {
+            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+            col.offsetHSL(item.jitter * 0.15, item.jitter * 0.2, item.jitter * 0.35);
+          }
+        );
+        if (pineTrunkMesh) { group.add(pineTrunkMesh); meshes.push(pineTrunkMesh); }
+        if (pineCanopyMesh) {
+          pineCanopyMesh.userData.items = pines;
+          group.add(pineCanopyMesh); meshes.push(pineCanopyMesh);
+          trackedPine.push(pineCanopyMesh);
+          this.activePineMeshes.add(pineCanopyMesh);
+        }
+
+        const broadTrunkMesh = this.makeInstanced(this.geoms.broadTrunk, this.mats.trunk, broads, false, true);
+        const broadCanopyMesh = this.makeInstanced(
+          this.geoms.broadCanopy, this.mats.seasonalCanopy, broads, true, true,
+          (item, col) => {
+            col.setHex(climate.seasonalPalette[item.colorIdx % climate.seasonalPalette.length]);
+            col.offsetHSL(item.jitter * 0.12, item.jitter * 0.15, item.jitter * 0.30);
+          }
+        );
+        if (broadTrunkMesh) { group.add(broadTrunkMesh); meshes.push(broadTrunkMesh); }
+        if (broadCanopyMesh) {
+          broadCanopyMesh.userData.items = broads;
+          group.add(broadCanopyMesh); meshes.push(broadCanopyMesh);
+          trackedSeasonal.push(broadCanopyMesh);
+          this.activeSeasonalMeshes.add(broadCanopyMesh);
+        }
+
+        const houseBodyMesh = this.makeInstanced(
+          this.geoms.houseBody, this.mats.houseBody, houses, true, true,
+          (item, col) => col.setHex(item.wallTint)
+        );
+        const houseRoofMesh = this.makeInstanced(this.geoms.houseRoof, this.mats.houseRoof, houses, true, true);
+        const houseWinMesh = this.makeInstanced(this.geoms.houseWin, this.mats.houseWin, houses, false, false);
+        if (houseBodyMesh) { group.add(houseBodyMesh); meshes.push(houseBodyMesh); }
+        if (houseRoofMesh) { group.add(houseRoofMesh); meshes.push(houseRoofMesh); }
+        if (houseWinMesh) { group.add(houseWinMesh); meshes.push(houseWinMesh); }
+
+        const toriiRedMesh = this.makeInstanced(this.geoms.toriiRed, this.mats.toriiRed, toriis, true, true);
+        const toriiDarkMesh = this.makeInstanced(this.geoms.toriiDark, this.mats.toriiDark, toriis, true, true);
+        if (toriiRedMesh) { group.add(toriiRedMesh); meshes.push(toriiRedMesh); }
+        if (toriiDarkMesh) { group.add(toriiDarkMesh); meshes.push(toriiDarkMesh); }
+
+        const shrineBodyMesh = this.makeInstanced(this.geoms.shrineBody, this.mats.trunk, shrines, true, true);
+        const shrineRoofMesh = this.makeInstanced(this.geoms.shrineRoof, this.mats.houseRoof, shrines, true, true);
+        const lanStoneMesh = this.makeInstanced(this.geoms.lanternStone, this.mats.stone, lanterns, true, true);
+        const lanGlowMesh = this.makeInstanced(this.geoms.lanternGlow, this.mats.lanternGlow, lanterns, false, false);
+        if (shrineBodyMesh) { group.add(shrineBodyMesh); meshes.push(shrineBodyMesh); }
+        if (shrineRoofMesh) { group.add(shrineRoofMesh); meshes.push(shrineRoofMesh); }
+        if (lanStoneMesh) { group.add(lanStoneMesh); meshes.push(lanStoneMesh); }
+        if (lanGlowMesh) { group.add(lanGlowMesh); meshes.push(lanGlowMesh); }
+
+        const rockMesh = this.makeInstanced(
+          this.geoms.rock, this.mats.rock, rocks, false, true,
+          (item, col) => col.setRGB(item.shade, item.shade * 0.98, item.shade * 0.94)
+        );
+        if (rockMesh) { group.add(rockMesh); meshes.push(rockMesh); }
+
+        container.add(group);
+        return { group, meshes, trackedSeasonal, trackedPine };
+      },
+
+      disposeChunkScatter(scatter) {
+        for (const m of scatter.trackedSeasonal) this.activeSeasonalMeshes.delete(m);
+        for (const m of scatter.trackedPine) this.activePineMeshes.delete(m);
+        for (const m of scatter.meshes) m.dispose();
+        if (scatter.group.parent) scatter.group.parent.remove(scatter.group);
+      },
+
+      applyClimate(climate) {
+        this.currentClimateId = climate.id;
+        for (const mesh of this.activeSeasonalMeshes) {
+          const items = mesh.userData.items;
+          for (let i = 0; i < items.length; i++) {
+            _c1.setHex(climate.seasonalPalette[items[i].colorIdx % climate.seasonalPalette.length]);
+            _c1.offsetHSL(items[i].jitter * 0.12, items[i].jitter * 0.15, items[i].jitter * 0.30);
+            mesh.setColorAt(i, _c1);
+          }
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }
+        for (const mesh of this.activePineMeshes) {
+          const items = mesh.userData.items;
+          for (let i = 0; i < items.length; i++) {
+            _c1.setHex(climate.pinePalette[items[i].colorIdx % climate.pinePalette.length]);
+            _c1.offsetHSL(items[i].jitter * 0.15, items[i].jitter * 0.2, items[i].jitter * 0.35);
+            mesh.setColorAt(i, _c1);
+          }
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }
+        if (this.particleSystem) this.particleSystem.applyClimate(climate);
+      }
+    };
+
+    /**
+     * Zero-GC drifting cherry-blossom petals (Spring) / maple leaves (Autumn)
+     * rendered as one InstancedMesh wrapping smoothly around the SUV.
+     */
+    function createSeasonalParticles(initialClimate) {
+      const count = 140;
+      const geo = new THREE.PlaneGeometry(0.24, 0.16);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.75,
+        metalness: 0.0,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      mesh.frustumCulled = false;
+
+      const data = [];
+      const rng = createRng(WORLD_SEED + 777);
+      for (let i = 0; i < count; i++) {
+        data.push({
+          x: (rng() - 0.5) * 48,
+          y: 1.0 + rng() * 14,
+          z: (rng() - 0.5) * 48,
+          vy: 0.55 + rng() * 0.65,
+          phase: rng() * Math.PI * 2,
+          spin: (rng() - 0.5) * 2.4,
+          colorIdx: i % 3
+        });
+      }
+
+      const api = {
+        mesh,
+        applyClimate(climate) {
+          for (let i = 0; i < count; i++) {
+            _c1.setHex(climate.petalColors[data[i].colorIdx % climate.petalColors.length]);
+            mesh.setColorAt(i, _c1);
+          }
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        },
+        shiftOrigin(shiftX, shiftZ) {
+          for (let i = 0; i < count; i++) {
+            data[i].x -= shiftX;
+            data[i].z -= shiftZ;
+          }
+        },
+        update(dt, time, carX, carY, carZ) {
+          const span = 48;
+          const half = span * 0.5;
+          for (let i = 0; i < count; i++) {
+            const p = data[i];
+            p.x += Math.sin(time * 0.75 + p.phase) * 0.85 * dt + 0.55 * dt;
+            p.y -= p.vy * dt;
+            p.z += Math.cos(time * 0.6 + p.phase) * 0.55 * dt;
+
+            // Wrap seamlessly around the SUV position
+            if (p.x - carX > half) p.x -= span;
+            if (p.x - carX < -half) p.x += span;
+            if (p.z - carZ > half) p.z -= span;
+            if (p.z - carZ < -half) p.z += span;
+            if (p.y < carY - 0.5) p.y = carY + 13.5;
+
+            _dummy.position.set(p.x, p.y, p.z);
+            _dummy.rotation.set(time * p.spin, time * p.spin * 0.7 + p.phase, p.phase);
+            _dummy.scale.setScalar(1);
+            _dummy.updateMatrix();
+            mesh.setMatrixAt(i, _dummy.matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      };
+      api.applyClimate(initialClimate);
+      return api;
+    }
+
+    // =========================================================================
+    // ===== RENDERING =====
+    // WebGL2 renderer, software-WebGL guard (isSoftwareGl), Sky.js dome,
+    // PMREMGenerator RoomEnvironment IBL, soft PCF shadows, FogExp2,
+    // procedural PBR CanvasTextures, and EffectComposer with UnrealBloomPass
+    // + custom color grading ShaderPass + OutputPass.
+    // =========================================================================
+
+    // Detect software WebGL (SwiftShader/llvmpipe) to scale rendering cost without altering scene content
+    const isSoftwareGl = (() => {
+      try {
+        const probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) return true;
+        const ext = probe.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
+        const gpu = String(probe.getParameter(param) || '');
+        probe.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return true;
+      }
+    })();
+
+    let renderer, scene, camera, composer, bloomPass, colorGradePass;
+    let sky, sunLight, hemiLight, pmremGenerator;
+    const sunDirection = new THREE.Vector3();
+
+    /**
+     * Custom lightweight color grading ShaderPass (contrast, saturation, RGB tint, subtle vignette).
+     */
+    const ColorGradingShader = {
+      uniforms: {
+        tDiffuse: { value: null },
+        contrast: { value: 1.04 },
+        saturation: { value: 1.06 },
+        tint: { value: new THREE.Vector3(1.02, 1.00, 1.03) },
+        vignette: { value: 0.18 }
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D tDiffuse;
+        uniform float contrast;
+        uniform float saturation;
+        uniform vec3 tint;
+        uniform float vignette;
+        varying vec2 vUv;
+
+        void main() {
+          vec4 texel = texture2D(tDiffuse, vUv);
+          vec3 col = max(texel.rgb, vec3(0.0));
+
+          // Per-climate RGB tint
+          col *= tint;
+
+          // Saturation around Rec.709 luminance
+          float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+          col = mix(vec3(luma), col, saturation);
+
+          // Gentle mid-pivot contrast (stays HDR-safe before OutputPass tone mapping)
+          col = max((col - 0.18) * contrast + 0.18, vec3(0.0));
+
+          // Subtle cinematic edge vignette
+          vec2 d = vUv - 0.5;
+          float vig = 1.0 - dot(d, d) * vignette * 1.65;
+          col *= clamp(vig, 0.72, 1.0);
+
+          gl_FragColor = vec4(col, texel.a);
+        }
+      `
+    };
+
+    /**
+     * Procedural weathered Japanese asphalt texture (albedo + lane markings).
+     */
+    function createRoadTextures(maxAniso) {
+      const w = 512;
+      const h = 512;
+
+      const albedoCanvas = document.createElement('canvas');
+      albedoCanvas.width = w;
+      albedoCanvas.height = h;
+      const ctx = albedoCanvas.getContext('2d');
+
+      // Base charcoal asphalt
+      ctx.fillStyle = '#383b41';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle tire wear tracks
+      ctx.fillStyle = 'rgba(26, 28, 32, 0.34)';
+      ctx.fillRect(w * 0.18, 0, w * 0.16, h);
+      ctx.fillRect(w * 0.66, 0, w * 0.16, h);
+
+      // Mineral aggregate speckle grain
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const rng = createRng(9901);
+      for (let i = 0; i < d.length; i += 4) {
+        const g = (rng() - 0.5) * 26;
+        d[i] = Math.max(0, Math.min(255, d[i] + g));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + g));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + g));
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      // Crisp white edge lines
+      ctx.fillStyle = 'rgba(235, 232, 224, 0.86)';
+      ctx.fillRect(16, 0, 12, h);
+      ctx.fillRect(w - 28, 0, 12, h);
+
+      // Japanese-style soft amber dashed centerline
+      ctx.fillStyle = 'rgba(230, 178, 72, 0.88)';
+      ctx.fillRect(w * 0.5 - 6, 40, 12, 220);
+
+      const albedoTex = new THREE.CanvasTexture(albedoCanvas);
+      albedoTex.colorSpace = THREE.SRGBColorSpace;
+      albedoTex.wrapS = THREE.ClampToEdgeWrapping;
+      albedoTex.wrapT = THREE.RepeatWrapping;
+      albedoTex.anisotropy = maxAniso;
+
+      // Grayscale micro-relief bump map
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = 256;
+      bumpCanvas.height = 256;
+      const bctx = bumpCanvas.getContext('2d');
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, 256, 256);
+      const bImg = bctx.getImageData(0, 0, 256, 256);
+      const bd = bImg.data;
+      for (let i = 0; i < bd.length; i += 4) {
+        const v = Math.floor(96 + rng() * 64);
+        bd[i] = bd[i + 1] = bd[i + 2] = v;
+      }
+      bctx.putImageData(bImg, 0, 0);
+
+      const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+      bumpTex.wrapS = THREE.RepeatWrapping;
+      bumpTex.wrapT = THREE.RepeatWrapping;
+      bumpTex.anisotropy = maxAniso;
+
+      return { albedoTex, bumpTex };
+    }
+
+    /**
+     * Procedural subtle terrain bump map so grassy hills feel tactile up close.
+     */
+    function createTerrainBumpTexture(maxAniso) {
+      const size = 256;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(size, size);
+      const rng = createRng(3311);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = Math.floor(105 + rng() * 52);
+        img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+        img.data[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 16);
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    /**
+     * Soft radial contact shadow texture placed beneath the SUV.
+     */
+    function createContactShadowTexture() {
+      const size = 128;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.5);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0.90)');
+      grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.42)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function initRendering(container, initialClimate) {
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl,
+          powerPreference: 'high-performance'
+        });
+      } catch (err) {
+        document.getElementById('webgl-fallback').style.display = 'flex';
+        return false;
+      }
+
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = initialClimate.exposure;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Context loss safety
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+      });
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(initialClimate.fogColor, initialClimate.fogDensity);
+      scene.background = new THREE.Color(initialClimate.fogColor);
+
+      camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.25, 1200);
+
+      // Bake procedural RoomEnvironment via PMREMGenerator so metals & glass reflect authentically
+      pmremGenerator = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmremGenerator.dispose();
+
+      // Physically-based Sky.js atmospheric dome
+      sky = new Sky();
+      sky.scale.setScalar(4000);
+      scene.add(sky);
+
+      // Warm key sunlight with soft PCF shadows + cool sky/ground HemisphereLight fill
+      sunLight = new THREE.DirectionalLight(initialClimate.sunColor, initialClimate.sunIntensity);
+      sunLight.castShadow = !isSoftwareGl;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      const sd = 62;
+      sunLight.shadow.camera.left = -sd;
+      sunLight.shadow.camera.right = sd;
+      sunLight.shadow.camera.top = sd;
+      sunLight.shadow.camera.bottom = -sd;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 260;
+      sunLight.shadow.bias = -0.0005;
+      sunLight.shadow.normalBias = 0.03;
+      scene.add(sunLight);
+      scene.add(sunLight.target);
+
+      hemiLight = new THREE.HemisphereLight(
+        initialClimate.hemiSky,
+        initialClimate.hemiGround,
+        initialClimate.hemiIntensity
+      );
+      scene.add(hemiLight);
+
+      // EffectComposer post-processing stack: RenderPass -> UnrealBloomPass -> ColorGrade -> OutputPass
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.26, // subtle strength so only emissives & bright glints bloom
+        0.34, // smooth glow radius
+        0.94  // high threshold — foliage/sky/asphalt stay crisp and un-washed
+      );
+      composer.addPass(bloomPass);
+
+      colorGradePass = new ShaderPass(ColorGradingShader);
+      composer.addPass(colorGradePass);
+      composer.addPass(new OutputPass());
+
+      applyClimateToRenderer(initialClimate);
+      return true;
+    }
+
+    function applyClimateToRenderer(climate) {
+      if (!sky || !sunLight || !hemiLight) return;
+
+      const uniforms = sky.material.uniforms;
+      uniforms['turbidity'].value = climate.sky.turbidity;
+      uniforms['rayleigh'].value = climate.sky.rayleigh;
+      uniforms['mieCoefficient'].value = climate.sky.mieCoefficient;
+      uniforms['mieDirectionalG'].value = climate.sky.mieDirectionalG;
+
+      const phi = THREE.MathUtils.degToRad(90 - climate.sky.elevation);
+      const theta = THREE.MathUtils.degToRad(climate.sky.azimuth);
+      sunDirection.setFromSphericalCoords(1, phi, theta);
+      uniforms['sunPosition'].value.copy(sunDirection);
+
+      sunLight.color.setHex(climate.sunColor);
+      sunLight.intensity = climate.sunIntensity;
+
+      hemiLight.color.setHex(climate.hemiSky);
+      hemiLight.groundColor.setHex(climate.hemiGround);
+      hemiLight.intensity = climate.hemiIntensity;
+
+      scene.fog.color.setHex(climate.fogColor);
+      scene.fog.density = climate.fogDensity;
+      scene.background.setHex(climate.fogColor);
+      renderer.toneMappingExposure = climate.exposure;
+
+      if (colorGradePass) {
+        colorGradePass.uniforms.contrast.value = climate.grade.contrast;
+        colorGradePass.uniforms.saturation.value = climate.grade.saturation;
+        colorGradePass.uniforms.tint.value.set(
+          climate.grade.tint[0],
+          climate.grade.tint[1],
+          climate.grade.tint[2]
+        );
+        colorGradePass.uniforms.vignette.value = climate.grade.vignette;
+      }
+    }
+
+    function updateSunFollow(carLocalX, carY, carLocalZ) {
+      // Snap shadow target lightly to reduce shadow shimmer while driving
+      const sx = Math.round(carLocalX / 2) * 2;
+      const sz = Math.round(carLocalZ / 2) * 2;
+      sunLight.target.position.set(sx, carY, sz);
+      sunLight.position.set(
+        sx + sunDirection.x * 130,
+        carY + sunDirection.y * 130,
+        sz + sunDirection.z * 130
+      );
+      sunLight.target.updateMatrixWorld();
+    }
+
+    function renderFrame() {
+      if (isSoftwareGl) {
+        // Software WebGL fallback renders directly to keep frame pacing responsive
+        renderer.render(scene, camera);
+      } else {
+        composer.render();
+      }
+    }
+
+    function handleResize() {
+      if (!renderer || !camera) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (composer) composer.setSize(w, h);
+      if (bloomPass) bloomPass.resolution.set(w, h);
+    }
+
+    // =========================================================================
+    // ===== AUDIO =====
+    // Web Audio API mixer graph:
+    //   Local Music (<audio> via MediaElementSource) -> musicGain ─┐
+    //   Synthesized Nature (wind + birds) -> lowpass -> natureGain ─┼─> masterGain -> destination
+    //   Subtle SUV Engine hum (oscillators) -> engineGain ─────────┘
+    // Audio strictly initializes/resumes on explicit user gesture ("Start Driving").
+    // =========================================================================
+
+    const AudioSystem = {
+      ctx: null,
+      masterGain: null,
+      musicGain: null,
+      natureGain: null,
+      engineGain: null,
+      windFilter: null,
+      windGain: null,
+      engineOsc1: null,
+      engineOsc2: null,
+      mediaSource: null,
+      audioEl: null,
+      playlist: [],      // Array<{ name: string, url: string }>
+      trackIdx: 0,
+      musicPlaying: false,
+      muted: false,
+      musicVol: 0.70,
+      natureVol: 0.60,
+      initialized: false,
+      birdTimer: 2.0,
+      onTrackChange: null,
+
+      bindElement(audioEl) {
+        this.audioEl = audioEl;
+        this.audioEl.addEventListener('ended', () => this.nextTrack());
+        this.audioEl.addEventListener('play', () => {
+          this.musicPlaying = true;
+          if (this.onTrackChange) this.onTrackChange();
+        });
+        this.audioEl.addEventListener('pause', () => {
+          this.musicPlaying = false;
+          if (this.onTrackChange) this.onTrackChange();
+        });
+      },
+
+      initFromGesture() {
+        if (this.initialized) {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.92;
+        this.masterGain.connect(this.ctx.destination);
+
+        // Music bus
+        this.musicGain = this.ctx.createGain();
+        this.musicGain.gain.value = this.musicVol;
+        this.musicGain.connect(this.masterGain);
+
+        if (this.audioEl && !this.mediaSource) {
+          try {
+            this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
+            this.mediaSource.connect(this.musicGain);
+          } catch {
+            // Gracefully ignore if media element already attached
+          }
+        }
+
+        // Nature bus with gentle low-pass filter so ambience sits softly behind music
+        const natureLP = this.ctx.createBiquadFilter();
+        natureLP.type = 'lowpass';
+        natureLP.frequency.value = 2400;
+        natureLP.Q.value = 0.7;
+
+        this.natureGain = this.ctx.createGain();
+        this.natureGain.gain.value = this.natureVol;
+        natureLP.connect(this.natureGain);
+        this.natureGain.connect(this.masterGain);
+
+        // Looping synthesized stereo pink/brown noise wind bed
+        this.buildWindBed(natureLP);
+
+        // Subtle speed-coupled SUV engine hum
+        this.buildEngineHum();
+
+        this.initialized = true;
+
+        // If user already picked a track on the Start screen, start playing it now
+        if (this.playlist.length > 0 && this.audioEl.paused) {
+          this.audioEl.play().catch(() => {});
+        }
+      },
+
+      buildWindBed(targetNode) {
+        const sr = this.ctx.sampleRate;
+        const len = sr * 4;
+        const buf = this.ctx.createBuffer(2, len, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const out = buf.getChannelData(ch);
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < len; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + white * 0.029;
+            b1 = 0.985 * b1 + white * 0.032;
+            b2 = 0.950 * b2 + white * 0.048;
+            out[i] = (b0 + b1 + b2 + white * 0.015) * 1.9;
+          }
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+
+        this.windFilter = this.ctx.createBiquadFilter();
+        this.windFilter.type = 'bandpass';
+        this.windFilter.frequency.value = 360;
+        this.windFilter.Q.value = 0.55;
+
+        this.windGain = this.ctx.createGain();
+        this.windGain.gain.value = 0.24;
+
+        src.connect(this.windFilter);
+        this.windFilter.connect(this.windGain);
+        this.windGain.connect(targetNode);
+        src.start();
+      },
+
+      buildEngineHum() {
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 185;
+        lp.Q.value = 1.2;
+
+        this.engineGain = this.ctx.createGain();
+        this.engineGain.gain.value = 0.022;
+
+        this.engineOsc1 = this.ctx.createOscillator();
+        this.engineOsc1.type = 'triangle';
+        this.engineOsc1.frequency.value = 54;
+
+        this.engineOsc2 = this.ctx.createOscillator();
+        this.engineOsc2.type = 'sawtooth';
+        this.engineOsc2.frequency.value = 108;
+        const g2 = this.ctx.createGain();
+        g2.gain.value = 0.22;
+
+        this.engineOsc1.connect(lp);
+        this.engineOsc2.connect(g2);
+        g2.connect(lp);
+        lp.connect(this.engineGain);
+        this.engineGain.connect(this.natureGain);
+
+        this.engineOsc1.start();
+        this.engineOsc2.start();
+      },
+
+      /**
+       * Synthesizes a delicate pentatonic birdsong chirp for ambient countryside depth.
+       */
+      triggerBirdChirp(isAutumn) {
+        if (!this.ctx || !this.natureGain || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        const baseFreq = isAutumn
+          ? 1650 + Math.random() * 550
+          : 2200 + Math.random() * 900;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * (1.18 + Math.random() * 0.24), now + 0.09);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.19);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.028, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+
+        osc.connect(gain);
+        gain.connect(this.natureGain);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      },
+
+      loadFiles(fileList) {
+        // Revoke old URLs before replacing playlist
+        for (const t of this.playlist) {
+          URL.revokeObjectURL(t.url);
+        }
+        this.playlist = [];
+        for (const file of fileList) {
+          const cleanName = file.name.replace(/\.[^/.]+$/, '');
+          this.playlist.push({ name: cleanName || file.name, url: URL.createObjectURL(file) });
+        }
+        this.trackIdx = 0;
+        if (this.playlist.length > 0) {
+          this.audioEl.src = this.playlist[0].url;
+          this.audioEl.load();
+          if (this.initialized) {
+            this.audioEl.play().catch(() => {});
+          }
+        }
+        if (this.onTrackChange) this.onTrackChange();
+      },
+
+      togglePlayPause() {
+        if (this.playlist.length === 0) return;
+        this.initFromGesture();
+        if (this.audioEl.paused) {
+          this.audioEl.play().catch(() => {});
+        } else {
+          this.audioEl.pause();
+        }
+      },
+
+      nextTrack() {
+        if (this.playlist.length === 0) return;
+        this.trackIdx = (this.trackIdx + 1) % this.playlist.length;
+        this.audioEl.src = this.playlist[this.trackIdx].url;
+        this.audioEl.load();
+        if (this.initialized) {
+          this.audioEl.play().catch(() => {});
+        }
+        if (this.onTrackChange) this.onTrackChange();
+      },
+
+      setMusicVolume(v) {
+        this.musicVol = Math.max(0, Math.min(1, v));
+        if (this.musicGain && this.ctx) {
+          this.musicGain.gain.setTargetAtTime(this.musicVol, this.ctx.currentTime, 0.04);
+        }
+      },
+
+      setNatureVolume(v) {
+        this.natureVol = Math.max(0, Math.min(1, v));
+        if (this.natureGain && this.ctx) {
+          this.natureGain.gain.setTargetAtTime(this.natureVol, this.ctx.currentTime, 0.04);
+        }
+      },
+
+      setMuted(flag) {
+        this.muted = !!flag;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.92, this.ctx.currentTime, 0.05);
+        }
+      },
+
+      setPaused(paused) {
+        if (!this.ctx) return;
+        if (paused) {
+          if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+        } else {
+          if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        }
+      },
+
+      update(dt, speedMs, climateId) {
+        if (!this.initialized || !this.ctx || this.ctx.state !== 'running') return;
+        const speedNorm = Math.min(1, Math.abs(speedMs) / SUV_SPECS.maxForwardSpeed);
+        const now = this.ctx.currentTime;
+
+        // Wind grows fuller and brighter as speed rises
+        if (this.windFilter && this.windGain) {
+          this.windFilter.frequency.setTargetAtTime(310 + speedNorm * 680, now, 0.08);
+          this.windGain.gain.setTargetAtTime(0.18 + speedNorm * 0.28, now, 0.08);
+        }
+
+        // Gentle engine RPM pitch coupled to vehicle speed
+        if (this.engineOsc1 && this.engineOsc2 && this.engineGain) {
+          const baseHz = 52 + speedNorm * 78 + (Math.sin(now * 6) * 0.6);
+          this.engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.06);
+          this.engineOsc2.frequency.setTargetAtTime(baseHz * 2.0, now, 0.06);
+          this.engineGain.gain.setTargetAtTime(0.018 + speedNorm * 0.036, now, 0.08);
+        }
+
+        // Occasional birdsong (more active when cruising slowly or stopped)
+        this.birdTimer -= dt;
+        if (this.birdTimer <= 0) {
+          if (Math.random() < (0.82 - speedNorm * 0.55)) {
+            this.triggerBirdChirp(climateId === 'autumn');
+          }
+          this.birdTimer = 2.4 + Math.random() * 4.2;
+        }
+      },
+
+      getCurrentTrackLabel() {
+        if (this.playlist.length === 0) return 'No music loaded';
+        return this.playlist[this.trackIdx].name;
+      }
+    };
+
+    // =========================================================================
+    // ===== UI =====
+    // Start screen handshake (?autostart=1, Enter/Space, data-start), minimal
+    // HUD readout updates (throttled ~10Hz via DOM refs), keyboard hygiene,
+    // audio mixer bindings, climate dropdown toggle, and pause modal.
+    // =========================================================================
+
+    const gameState = {
+      phase: 'title', // 'title' | 'playing' | 'paused'
+      climateId: 'spring',
+      input: { forward: false, backward: false, left: false, right: false, brake: false },
+      lastHudUpdate: 0
+    };
+
+    const dom = {
+      body: document.body,
+      canvasContainer: document.getElementById('canvas-container'),
+      btnStart: document.getElementById('btn-start'),
+      startClimate: document.getElementById('start-climate-select'),
+      hudClimate: document.getElementById('hud-climate-select'),
+      fileInput: document.getElementById('music-file-input'),
+      audioEl: document.getElementById('local-audio-el'),
+      startTrackStatus: document.getElementById('start-track-status'),
+      hudTrackName: document.getElementById('hud-track-name'),
+      btnPlayPause: document.getElementById('btn-play-pause'),
+      btnSkip: document.getElementById('btn-skip'),
+      iconPlay: document.getElementById('icon-play'),
+      iconPauseSm: document.getElementById('icon-pause-sm'),
+      sliderMusic: document.getElementById('slider-music'),
+      sliderNature: document.getElementById('slider-nature'),
+      valMusic: document.getElementById('val-music'),
+      valNature: document.getElementById('val-nature'),
+      hudSpeed: document.getElementById('hud-speed-value'),
+      hudDistance: document.getElementById('hud-distance'),
+      hudSeason: document.getElementById('hud-season-label'),
+      btnMute: document.getElementById('btn-mute'),
+      iconVolOn: document.getElementById('icon-vol-on'),
+      iconVolOff: document.getElementById('icon-vol-off'),
+      btnCamera: document.getElementById('btn-camera'),
+      btnReset: document.getElementById('btn-reset'),
+      btnPause: document.getElementById('btn-pause'),
+      btnResume: document.getElementById('btn-resume'),
+      btnPauseRestart: document.getElementById('btn-pause-restart'),
+      btnPauseTitle: document.getElementById('btn-pause-title'),
+      pauseDistance: document.getElementById('pause-distance'),
+      pauseSeason: document.getElementById('pause-season'),
+      pausePeak: document.getElementById('pause-peak')
+    };
+
+    function clearHeldInputs() {
+      gameState.input.forward = false;
+      gameState.input.backward = false;
+      gameState.input.left = false;
+      gameState.input.right = false;
+      gameState.input.brake = false;
+    }
+
+    function setPhase(next) {
+      gameState.phase = next;
+      dom.body.dataset.state = next;
+      if (next === 'playing') {
+        clearHeldInputs();
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+        AudioSystem.setPaused(false);
+      } else if (next === 'paused') {
+        clearHeldInputs();
+        AudioSystem.setPaused(true);
+        dom.pauseDistance.textContent = `${(VehicleSystem.state.distanceMeters / 1000).toFixed(1)} km`;
+        dom.pauseSeason.textContent = CLIMATES[gameState.climateId].label;
+        dom.pausePeak.textContent = `${VehicleSystem.state.peakKmh} km/h`;
+      } else if (next === 'title') {
+        clearHeldInputs();
+      }
+    }
+
+    function setClimate(climateId) {
+      if (!CLIMATES[climateId]) return;
+      gameState.climateId = climateId;
+      const climate = CLIMATES[climateId];
+      dom.startClimate.value = climateId;
+      dom.hudClimate.value = climateId;
+      dom.hudSeason.textContent = climate.label;
+      applyClimateToRenderer(climate);
+      TerrainSystem.applyClimate(climate);
+      ScatterSystem.applyClimate(climate);
+    }
+
+    function toggleClimate() {
+      setClimate(gameState.climateId === 'spring' ? 'autumn' : 'spring');
+    }
+
+    function startDriving() {
+      AudioSystem.initFromGesture();
+      setPhase('playing');
+      updateHudReadout(true);
+    }
+
+    function restartDrive() {
+      VehicleSystem.resetToRoadStart();
+      RoadSystem.reset();
+      TerrainSystem.reset();
+      RoadSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ, true);
+      TerrainSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ, true);
+      ScatterSystem.syncHeroShrineOrigin();
+      CameraController.snapToCar();
+      setPhase('playing');
+      updateHudReadout(true);
+    }
+
+    function syncAudioUI() {
+      const count = AudioSystem.playlist.length;
+      if (count === 0) {
+        dom.startTrackStatus.textContent = 'No local track selected — ambient nature ready';
+        dom.hudTrackName.textContent = 'No music loaded';
+      } else {
+        const label = AudioSystem.getCurrentTrackLabel();
+        dom.startTrackStatus.textContent = `${count} track${count > 1 ? 's' : ''} ready: ${label}`;
+        dom.hudTrackName.textContent = label;
+        dom.hudTrackName.title = label;
+      }
+      dom.iconPlay.style.display = AudioSystem.musicPlaying ? 'none' : 'block';
+      dom.iconPauseSm.style.display = AudioSystem.musicPlaying ? 'block' : 'none';
+    }
+
+    function syncMuteUI() {
+      dom.btnMute.setAttribute('aria-pressed', String(AudioSystem.muted));
+      dom.iconVolOn.style.display = AudioSystem.muted ? 'none' : 'block';
+      dom.iconVolOff.style.display = AudioSystem.muted ? 'block' : 'none';
+    }
+
+    function updateHudReadout(force = false) {
+      const now = performance.now();
+      if (!force && now - gameState.lastHudUpdate < 100) return;
+      gameState.lastHudUpdate = now;
+
+      const kmh = Math.round(Math.abs(VehicleSystem.state.speed) * 3.6);
+      dom.hudSpeed.textContent = String(kmh);
+      dom.hudDistance.textContent = `${(VehicleSystem.state.distanceMeters / 1000).toFixed(1)} km`;
+    }
+
+    function bindUIEvents() {
+      AudioSystem.bindElement(dom.audioEl);
+      AudioSystem.onTrackChange = syncAudioUI;
+
+      dom.btnStart.addEventListener('click', startDriving);
+
+      dom.startClimate.addEventListener('change', (e) => {
+        setClimate(e.target.value);
+      });
+
+      dom.hudClimate.addEventListener('change', (e) => {
+        setClimate(e.target.value);
+        e.target.blur();
+      });
+
+      dom.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          AudioSystem.loadFiles(e.target.files);
+        }
+        e.target.value = '';
+      });
+
+      dom.btnPlayPause.addEventListener('click', (e) => {
+        AudioSystem.togglePlayPause();
+        e.currentTarget.blur();
+      });
+
+      dom.btnSkip.addEventListener('click', (e) => {
+        AudioSystem.nextTrack();
+        e.currentTarget.blur();
+      });
+
+      dom.sliderMusic.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        dom.valMusic.textContent = `${val}%`;
+        AudioSystem.setMusicVolume(val / 100);
+      });
+
+      dom.sliderNature.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        dom.valNature.textContent = `${val}%`;
+        AudioSystem.setNatureVolume(val / 100);
+      });
+
+      dom.btnMute.addEventListener('click', (e) => {
+        AudioSystem.setMuted(!AudioSystem.muted);
+        syncMuteUI();
+        e.currentTarget.blur();
+      });
+
+      dom.btnCamera.addEventListener('click', (e) => {
+        CameraController.cycleMode();
+        e.currentTarget.blur();
+      });
+
+      dom.btnReset.addEventListener('click', (e) => {
+        VehicleSystem.resetToNearestRoad();
+        CameraController.snapToCar();
+        e.currentTarget.blur();
+      });
+
+      dom.btnPause.addEventListener('click', (e) => {
+        setPhase('paused');
+        e.currentTarget.blur();
+      });
+
+      dom.btnResume.addEventListener('click', () => setPhase('playing'));
+      dom.btnPauseRestart.addEventListener('click', restartDrive);
+      dom.btnPauseTitle.addEventListener('click', () => {
+        VehicleSystem.resetToRoadStart();
+        RoadSystem.reset();
+        TerrainSystem.reset();
+        RoadSystem.update(0, 0, true);
+        TerrainSystem.update(0, 0, true);
+        ScatterSystem.syncHeroShrineOrigin();
+        setPhase('title');
+      });
+
+      // Keyboard controls + focus hygiene
+      window.addEventListener('keydown', (e) => {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'SELECT' || tag === 'INPUT') {
+          if (e.code === 'Escape') e.target.blur();
+          return;
+        }
+
+        if (gameState.phase === 'title') {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            startDriving();
+          }
+          return;
+        }
+
+        if (e.code === 'Escape' || e.code === 'KeyP') {
+          e.preventDefault();
+          setPhase(gameState.phase === 'paused' ? 'playing' : 'paused');
+          return;
+        }
+
+        if (e.code === 'KeyM') {
+          AudioSystem.setMuted(!AudioSystem.muted);
+          syncMuteUI();
+          return;
+        }
+
+        if (e.code === 'KeyT' || e.code === 'KeyQ') {
+          toggleClimate();
+          return;
+        }
+
+        if (gameState.phase !== 'playing') return;
+
+        switch (e.code) {
+          case 'KeyW':
+          case 'ArrowUp':
+            e.preventDefault();
+            gameState.input.forward = true;
+            break;
+          case 'KeyS':
+          case 'ArrowDown':
+            e.preventDefault();
+            gameState.input.backward = true;
+            break;
+          case 'KeyA':
+          case 'ArrowLeft':
+            e.preventDefault();
+            gameState.input.left = true;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            e.preventDefault();
+            gameState.input.right = true;
+            break;
+          case 'Space':
+            e.preventDefault();
+            gameState.input.brake = true;
+            break;
+          case 'KeyC':
+            CameraController.cycleMode();
+            break;
+          case 'KeyR':
+            VehicleSystem.resetToNearestRoad();
+            CameraController.snapToCar();
+            break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.code) {
+          case 'KeyW':
+          case 'ArrowUp':
+            gameState.input.forward = false;
+            break;
+          case 'KeyS':
+          case 'ArrowDown':
+            gameState.input.backward = false;
+            break;
+          case 'KeyA':
+          case 'ArrowLeft':
+            gameState.input.left = false;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            gameState.input.right = false;
+            break;
+          case 'Space':
+            gameState.input.brake = false;
+            break;
+        }
+      });
+
+      window.addEventListener('blur', clearHeldInputs);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearHeldInputs();
+      });
+      window.addEventListener('resize', handleResize);
+    }
+
+    // =========================================================================
+    // ===== INIT & MAIN LOOP =====
+    // Wires all modules together and runs a software-WebGL-safe animation loop.
+    // =========================================================================
+
+    let frameId = 0;
+    let lastTime = performance.now();
+    let elapsedTime = 0;
+
+    function afterDraw(cb) {
+      const gl = renderer.getContext();
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
+
+    function tick() {
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (gameState.phase !== 'paused') {
+        elapsedTime += dt;
+
+        if (gameState.phase === 'title') {
+          CameraController.updateTitleTour(dt);
+        } else {
+          VehicleSystem.update(dt, gameState.input);
+          rebaseWorldIfNeeded(VehicleSystem.state, CameraController, ScatterSystem.particleSystem);
+          ScatterSystem.syncHeroShrineOrigin();
+          RoadSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ);
+          TerrainSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ);
+          CameraController.updateChase(dt);
+          updateHudReadout();
+        }
+
+        const st = VehicleSystem.state;
+        updateSunFollow(st.localX, st.y, st.localZ);
+        if (ScatterSystem.particleSystem) {
+          ScatterSystem.particleSystem.update(dt, elapsedTime, st.localX, st.y, st.localZ);
+        }
+        AudioSystem.update(dt, st.speed, gameState.climateId);
+      }
+
+      renderFrame();
+
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+
+    function boot() {
+      const initialClimate = CLIMATES[gameState.climateId];
+      if (!initRendering(dom.canvasContainer, initialClimate)) return;
+
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      const { albedoTex, bumpTex } = createRoadTextures(maxAniso);
+      const terrainBumpTex = createTerrainBumpTexture(maxAniso);
+      const contactShadowTex = createContactShadowTexture();
+
+      const roadMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: albedoTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.04,
+        roughness: 0.86,
+        metalness: 0.05,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const shoulderMaterial = new THREE.MeshStandardMaterial({
+        color: 0x6f7276,
+        roughness: 0.92,
+        metalness: 0.04
+      });
+      const terrainMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        bumpMap: terrainBumpTex,
+        bumpScale: 0.14,
+        roughness: 0.95,
+        metalness: 0.02
+      });
+
+      // Initialize systems in clean dependency order
+      RoadSystem.init(roadMaterial, shoulderMaterial);
+      ScatterSystem.init(initialClimate);
+      TerrainSystem.init(terrainMaterial, initialClimate);
+      RoadSystem.update(0, 0, true);
+      TerrainSystem.update(0, 0, true);
+      VehicleSystem.init(contactShadowTex);
+      CameraController.init(camera);
+      bindUIEvents();
+
+      // Pre-warm GPU shaders once on real hardware
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+
+      // Support ?autostart=1 to jump directly into driving mode
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') {
+        setPhase('playing');
+        CameraController.snapToCar();
+      } else {
+        CameraController.updateTitleTour(0.016);
+      }
+
+      // Start animation loop
+      lastTime = performance.now();
+      tick();
+    }
+
+    boot();
+  </script>
+</body>
+</html>
