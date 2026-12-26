@@ -698,6 +698,7 @@
     </div>
 
     <div class="start-hint-bar">WASD / Arrows Drive · Space Brake · C Camera · T Time · Q Season · M Mute · P Pause</div>
+    <div style="position:fixed;bottom:8px;left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:0.02em;color:rgba(244,240,233,0.44);pointer-events:none;white-space:nowrap;">SUV model credit: Land Rover Range Rover Defender by ROH3D, via Sketchfab</div>
   </div>
 
   <!-- Shared hidden local audio file input -->
@@ -856,6 +857,8 @@
     import { Sky } from 'three/addons/objects/Sky.js';
     import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
     // Shared scratch math helpers to avoid garbage collection in the render loop
     const _v1 = new THREE.Vector3();
@@ -1705,11 +1708,31 @@
       maxSteerAngle: MAX_STEER_ANGLE
     };
 
+    // =========================================================================
+    // GLTF SUV LOADER CONFIGURATION
+    // Model attribution: "Land Rover Range Rover Defender by ROH3D, via Sketchfab"
+    // Upload extracted Sketchfab files (scene.gltf, scene.bin, textures/*) into
+    // public/assets/aistudio/ and set autoLoad: true to replace the placeholder SUV.
+    // =========================================================================
+    const SUV_GLTF_CONFIG = {
+      url: './assets/aistudio/scene.gltf',
+      autoLoad: false, // Set true once scene.gltf + scene.bin + textures/ are in public/assets/aistudio/
+      dracoDecoderPath: 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/',
+      targetLength: 4.48, // Matches placeholder SUV chassis length (meters)
+      rotationY: 0,       // Set to Math.PI if imported front faces +Z instead of -Z
+      // After inspecting the logged hierarchy, pin exact mesh/node names here if needed:
+      // wheelNames: { fl: 'Wheel_FL', fr: 'Wheel_FR', rl: 'Wheel_RL', rr: 'Wheel_RR' }
+      wheelNames: null
+    };
+
     const VehicleSystem = {
       root: new THREE.Group(),      // Positioned at car local (x, y, z), rotated by yaw
       bodyPivot: new THREE.Group(), // Suspended body group (pitch, roll, vertical heave)
       hoodMount: new THREE.Object3D(), // Empty camera mount at windshield base facing forward (-Z)
       wheels: [],                   // 4 corner entries: { steerPivot, spinGroup, localX, localZ, restY, curY }
+      placeholderBodyParts: [],     // Hidden cleanly once an imported glTF SUV finishes loading
+      gltfModelRoot: null,          // Normalized imported glTF body root (attached to bodyPivot)
+      usingGltf: false,
       taillightMat: null,
       headlightMat: null,
       headlightSpot: null,          // Forward road-beam light active during Dawn/Dusk/Night
@@ -1742,6 +1765,11 @@
         this.buildSuvMesh(contactShadowTex);
         scene.add(this.root);
         this.resetToRoadStart();
+        // Expose loader hook globally so models can also be tested from DevTools console
+        window.loadSuvGltf = (url = SUV_GLTF_CONFIG.url, opts = {}) => this.loadSuvGltf(url, opts);
+        if (SUV_GLTF_CONFIG.autoLoad) {
+          this.loadSuvGltf(SUV_GLTF_CONFIG.url, SUV_GLTF_CONFIG);
+        }
       },
 
       buildSuvMesh(contactShadowTex) {
@@ -1988,6 +2016,11 @@
         this.headlightSpot.target = beamTarget;
         this.bodyPivot.add(this.headlightSpot);
 
+        // Record placeholder body meshes so loadSuvGltf() can hide them cleanly after swap
+        this.placeholderBodyParts = this.bodyPivot.children.filter(
+          (ch) => ch !== this.hoodMount && ch !== this.headlightSpot && ch !== beamTarget
+        );
+
         // 15. Put every car body/cabin/wheel mesh on layer 1 so the Hood camera (layer 0 only)
         // never renders the SUV's own geometry while Chase/Scenic cameras (layers 0 + 1) see it.
         const assignCarLayer = (obj) => {
@@ -2001,6 +2034,274 @@
         for (let i = 0; i < this.wheels.length; i++) {
           assignCarLayer(this.wheels[i].steerPivot);
         }
+      },
+
+      /**
+       * Load an external Sketchfab/glTF SUV (with DRACOLoader support), log every mesh/object
+       * name for wheel verification, normalize scale/orientation/grounding, detach the 4 wheels
+       * into the existing steerPivot/spinGroup hierarchy, preserve MeshStandardMaterials on layer 1,
+       * and re-position hoodMount + headlightSpot without touching any vehicle physics code.
+       */
+      loadSuvGltf(url, opts = {}) {
+        const cfg = { ...SUV_GLTF_CONFIG, ...opts };
+        const dracoLoader = new DRACOLoader();
+        dracoLoader.setDecoderPath(cfg.dracoDecoderPath);
+        dracoLoader.preload();
+
+        const loader = new GLTFLoader();
+        loader.setDRACOLoader(dracoLoader);
+
+        return new Promise((resolve, reject) => {
+          loader.load(
+            url,
+            (gltf) => {
+              const rawScene = gltf.scene;
+              rawScene.updateMatrixWorld(true);
+
+              // 1. Traverse & log every mesh/object name + polygon/material metrics
+              const hierarchy = [];
+              const allMeshes = [];
+              const uniqueMats = new Set();
+              let totalTris = 0;
+
+              rawScene.traverse((obj) => {
+                const pathParts = [];
+                let cur = obj;
+                while (cur && cur !== rawScene) {
+                  pathParts.unshift(cur.name || `(${cur.type})`);
+                  cur = cur.parent;
+                }
+                const entry = {
+                  path: pathParts.join('/') || '(root)',
+                  name: obj.name || '(unnamed)',
+                  type: obj.type,
+                  tris: 0,
+                  material: ''
+                };
+                if (obj.isMesh) {
+                  allMeshes.push(obj);
+                  const g = obj.geometry;
+                  const triCount = g
+                    ? Math.round((g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0)) / 3)
+                    : 0;
+                  entry.tris = triCount;
+                  totalTris += triCount;
+                  const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                  entry.material = mats.filter(Boolean).map((m) => m.type).join(',');
+                  mats.filter(Boolean).forEach((m) => {
+                    uniqueMats.add(m);
+                    // Preserve PBR MeshStandardMaterial so lighting/climate/TOD/PMREM work natively
+                    if (m.isMeshStandardMaterial && typeof m.envMapIntensity === 'number') {
+                      m.envMapIntensity = 1.0;
+                    }
+                  });
+                  obj.castShadow = !isSoftwareGl;
+                  obj.receiveShadow = true;
+                }
+                hierarchy.push(entry);
+              });
+
+              console.groupCollapsed(`[SUV GLTF] Loaded ${url} (${allMeshes.length} meshes, ${totalTris.toLocaleString()} tris, ${uniqueMats.size} materials)`);
+              console.table(hierarchy);
+              console.groupEnd();
+
+              if (totalTris > 60000) {
+                console.warn(`[SUV GLTF] High polygon count (${totalTris.toLocaleString()} tris). Consider exporting a decimated low-poly variant (< 40k tris) for smooth 60fps.`);
+              }
+
+              // 2. Normalize orientation & scale so length matches placeholder SUV and wheels rest at y=0
+              const modelWrap = new THREE.Group();
+              modelWrap.add(rawScene);
+              modelWrap.updateMatrixWorld(true);
+
+              const rawBox = new THREE.Box3().setFromObject(modelWrap);
+              const rawSize = rawBox.getSize(new THREE.Vector3());
+
+              // Align longest horizontal dimension along local Z (vehicle forward axis is -Z)
+              let autoYaw = 0;
+              if (rawSize.x > rawSize.z * 1.15) {
+                autoYaw = Math.PI / 2;
+              }
+              rawScene.rotation.y += autoYaw + (cfg.rotationY || 0);
+              modelWrap.updateMatrixWorld(true);
+
+              const orientedBox = new THREE.Box3().setFromObject(modelWrap);
+              const orientedSize = orientedBox.getSize(new THREE.Vector3());
+              const orientedCenter = orientedBox.getCenter(new THREE.Vector3());
+              const scaleFactor = orientedSize.z > 0.001 ? cfg.targetLength / orientedSize.z : 1;
+
+              rawScene.scale.multiplyScalar(scaleFactor);
+              rawScene.position.sub(orientedCenter.multiplyScalar(scaleFactor));
+              // Ground lowest point flush at y = 0 in root space (bodyPivot sits at y = 0.42)
+              modelWrap.updateMatrixWorld(true);
+              const normBox = new THREE.Box3().setFromObject(modelWrap);
+              rawScene.position.y -= normBox.min.y;
+              modelWrap.updateMatrixWorld(true);
+
+              const finalBox = new THREE.Box3().setFromObject(modelWrap);
+              const finalSize = finalBox.getSize(new THREE.Vector3());
+              console.log(`[SUV GLTF] Normalized size (W×H×L): ${finalSize.x.toFixed(2)}m × ${finalSize.y.toFixed(2)}m × ${finalSize.z.toFixed(2)}m`);
+
+              // 3. Mount body inside bodyPivot FIRST with neutral pose so wheel detachment via
+              // spinGroup.attach() works identically regardless of where the SUV is spawned/facing.
+              if (this.gltfModelRoot) {
+                this.bodyPivot.remove(this.gltfModelRoot);
+              }
+              const savedBodyY = this.bodyPivot.position.y;
+              const savedBodyRotX = this.bodyPivot.rotation.x;
+              const savedBodyRotZ = this.bodyPivot.rotation.z;
+              this.bodyPivot.position.y = 0.42;
+              this.bodyPivot.rotation.set(0, 0, 0);
+              modelWrap.position.y = -0.42;
+              this.gltfModelRoot = modelWrap;
+              this.bodyPivot.add(modelWrap);
+              this.root.updateMatrixWorld(true);
+
+              const rootWorldInv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
+
+              // 4. Identify & detach the 4 wheel objects into existing steerPivot/spinGroup hierarchy
+              const findWheelCandidates = () => {
+                if (cfg.wheelNames && cfg.wheelNames.fl && cfg.wheelNames.fr && cfg.wheelNames.rl && cfg.wheelNames.rr) {
+                  return [
+                    { key: 'fl', obj: rawScene.getObjectByName(cfg.wheelNames.fl) },
+                    { key: 'fr', obj: rawScene.getObjectByName(cfg.wheelNames.fr) },
+                    { key: 'rl', obj: rawScene.getObjectByName(cfg.wheelNames.rl) },
+                    { key: 'rr', obj: rawScene.getObjectByName(cfg.wheelNames.rr) }
+                  ].filter((item) => item.obj);
+                }
+
+                // Name-based heuristic (picks highest-level matching nodes so tire+rim stay together)
+                const wheelRegex = /(?:^|[_.\-\s])(wheel|tire|tyre|rim|tyres|wheels)(?:[_.\-\s\d]|$)/i;
+                const matches = [];
+                rawScene.traverse((obj) => {
+                  if (obj === rawScene || !wheelRegex.test(obj.name || '')) return;
+                  if (obj.parent && matches.includes(obj.parent)) return;
+                  const b = new THREE.Box3().setFromObject(obj).applyMatrix4(rootWorldInv);
+                  if (b.isEmpty()) return;
+                  const c = b.getCenter(new THREE.Vector3());
+                  // Ignore spare tires high on tailgate when picking rolling corner wheels
+                  if (c.y > finalSize.y * 0.55) return;
+                  matches.push(obj);
+                });
+
+                if (matches.length >= 4) {
+                  const withCenters = matches.map((obj) => {
+                    const b = new THREE.Box3().setFromObject(obj).applyMatrix4(rootWorldInv);
+                    return { obj, center: b.getCenter(new THREE.Vector3()), size: b.getSize(new THREE.Vector3()) };
+                  });
+                  const cornerTargets = [
+                    { key: 'fl', sx: -1, sz: -1 },
+                    { key: 'fr', sx:  1, sz: -1 },
+                    { key: 'rl', sx: -1, sz:  1 },
+                    { key: 'rr', sx:  1, sz:  1 }
+                  ];
+                  const used = new Set();
+                  return cornerTargets.map((ct) => {
+                    let best = null;
+                    let bestScore = Infinity;
+                    for (const cand of withCenters) {
+                      if (used.has(cand.obj)) continue;
+                      const dx = cand.center.x - ct.sx * (finalSize.x * 0.40);
+                      const dz = cand.center.z - ct.sz * (finalSize.z * 0.31);
+                      const score = dx * dx + dz * dz;
+                      if (score < bestScore) {
+                        bestScore = score;
+                        best = cand;
+                      }
+                    }
+                    if (best) used.add(best.obj);
+                    return best ? { key: ct.key, obj: best.obj, center: best.center, size: best.size } : null;
+                  }).filter(Boolean);
+                }
+                return [];
+              };
+
+              const matchedWheels = findWheelCandidates();
+              const wheelKeyOrder = { fl: 0, fr: 1, rl: 2, rr: 3 }; // Matches this.wheels[] corner order
+
+              // Hide placeholder body now that the glTF is mounted
+              for (const part of this.placeholderBodyParts) {
+                part.visible = false;
+              }
+              if (matchedWheels.length === 4) {
+                for (let i = 0; i < 4; i++) {
+                  this.wheels[i].spinGroup.children.forEach((ch) => { ch.visible = false; });
+                }
+                for (const mw of matchedWheels) {
+                  const idx = wheelKeyOrder[mw.key];
+                  const wEntry = this.wheels[idx];
+                  const wb = new THREE.Box3().setFromObject(mw.obj).applyMatrix4(rootWorldInv);
+                  const wCenter = wb.getCenter(new THREE.Vector3());
+                  const wSize = wb.getSize(new THREE.Vector3());
+                  const radius = Math.max(0.28, wSize.y * 0.5);
+
+                  // Place steerPivot at exact wheel axle center in root space, then attach() so
+                  // spinGroup.rotation.x rolls the wheel cleanly around its true axle center.
+                  wEntry.steerPivot.position.set(wCenter.x, radius, wCenter.z);
+                  wEntry.steerPivot.rotation.set(0, 0, 0);
+                  wEntry.spinGroup.rotation.set(0, 0, 0);
+                  wEntry.localX = wCenter.x;
+                  wEntry.localZ = wCenter.z;
+                  wEntry.curY = radius;
+                  wEntry.steerPivot.updateMatrixWorld(true);
+
+                  wEntry.spinGroup.attach(mw.obj);
+                  console.log(`[SUV GLTF] Detached wheel ${mw.key.toUpperCase()} -> "${mw.obj.name}" (radius ${radius.toFixed(2)}m)`);
+                }
+              } else {
+                console.warn(`[SUV GLTF] Auto-detected ${matchedWheels.length}/4 wheels. Leaving placeholder wheels active until wheelNames are pinned in SUV_GLTF_CONFIG.`);
+              }
+
+              // Restore suspended bodyPivot pose
+              this.bodyPivot.position.y = savedBodyY;
+              this.bodyPivot.rotation.set(savedBodyRotX, 0, savedBodyRotZ);
+
+              // 5. Put every imported body & wheel mesh on layer 1 so Hood camera stays completely clear
+              modelWrap.traverse((ch) => {
+                if (ch.isMesh) ch.layers.set(1);
+              });
+              for (let i = 0; i < this.wheels.length; i++) {
+                this.wheels[i].steerPivot.traverse((ch) => {
+                  if (ch.isMesh) ch.layers.set(1);
+                });
+              }
+
+              // 6. Re-position hoodMount (windshield base) and headlightSpot from normalized bounds
+              this.hoodMount.position.set(0, finalSize.y * 0.68 - 0.42, -finalSize.z * 0.22);
+              this.hoodMount.rotation.set(0, 0, 0);
+              if (this.headlightSpot) {
+                this.headlightSpot.position.set(0, finalSize.y * 0.42 - 0.42, -finalSize.z * 0.49);
+              }
+
+              this.usingGltf = true;
+              dracoLoader.dispose();
+              console.log(`[SUV GLTF] Ready. Attribution: Land Rover Range Rover Defender by ROH3D, via Sketchfab`);
+
+              // Quick 2-second frame-rate check after loading
+              let frames = 0;
+              const tStart = performance.now();
+              const measureFps = () => {
+                frames++;
+                const elapsed = performance.now() - tStart;
+                if (elapsed >= 2000) {
+                  const fps = (frames * 1000) / elapsed;
+                  console.log(`[SUV GLTF] Post-load avg FPS: ${fps.toFixed(1)} (${isSoftwareGl ? 'software WebGL' : 'hardware GPU'})`);
+                } else {
+                  requestAnimationFrame(measureFps);
+                }
+              };
+              requestAnimationFrame(measureFps);
+
+              resolve({ meshes: allMeshes.length, tris: totalTris, materials: uniqueMats.size, wheelsMatched: matchedWheels.length });
+            },
+            undefined,
+            (err) => {
+              dracoLoader.dispose();
+              console.warn(`[SUV GLTF] Could not load ${url}; keeping placeholder SUV.`, err);
+              reject(err);
+            }
+          );
+        });
       },
 
       resetToRoadStart() {
