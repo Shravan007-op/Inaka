@@ -697,7 +697,7 @@
       </div>
     </div>
 
-    <div class="start-hint-bar">WASD / Arrows Drive · Space Brake · C Camera · T Season · M Mute · P Pause</div>
+    <div class="start-hint-bar">WASD / Arrows Drive · Space Brake · C Camera · T Time · Q Season · M Mute · P Pause</div>
   </div>
 
   <!-- Shared hidden local audio file input -->
@@ -748,6 +748,8 @@
         <span id="hud-distance">0.0 km</span>
         <span aria-hidden="true">·</span>
         <span id="hud-season-label">Spring</span>
+        <span aria-hidden="true">·</span>
+        <span id="hud-time-label">Day</span>
       </div>
     </div>
 
@@ -789,9 +791,20 @@
         <input id="slider-nature" class="ui-slider" type="range" min="0" max="100" value="60" aria-label="Nature Volume" />
         <span id="val-nature" class="slider-val">60%</span>
       </div>
+      <div class="slider-row">
+        <label class="slider-label" for="slider-engine">Engine</label>
+        <input id="slider-engine" class="ui-slider" type="range" min="0" max="100" value="55" aria-label="Engine Volume" />
+        <span id="val-engine" class="slider-val">55%</span>
+      </div>
 
       <div class="dash-bottom-row">
-        <span class="slider-label">Season</span>
+        <button id="btn-time" type="button" class="btn-file" style="min-height:28px;padding:3px 10px;font-size:12px;" tabindex="-1" aria-label="Cycle Time of Day (T)" title="Time of Day (T)">
+          <svg id="btn-time-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <span id="btn-time-label">Day</span>
+        </button>
         <select id="hud-climate-select" class="ui-select" aria-label="Switch season climate">
           <option value="spring">Spring (Sakura)</option>
           <option value="autumn">Autumn (Koyo)</option>
@@ -1695,9 +1708,11 @@
     const VehicleSystem = {
       root: new THREE.Group(),      // Positioned at car local (x, y, z), rotated by yaw
       bodyPivot: new THREE.Group(), // Suspended body group (pitch, roll, vertical heave)
+      hoodMount: new THREE.Object3D(), // Empty camera mount at windshield base facing forward (-Z)
       wheels: [],                   // 4 corner entries: { steerPivot, spinGroup, localX, localZ, restY, curY }
       taillightMat: null,
       headlightMat: null,
+      headlightSpot: null,          // Forward road-beam light active during Dawn/Dusk/Night
       shadowMesh: null,
 
       state: {
@@ -1945,7 +1960,7 @@
           return { steerPivot, spinGroup, localX: c.x, localZ: c.z, front: c.front, curY: SUV_SPECS.wheelRadius };
         });
 
-        // 12. Soft radial contact shadow plane directly beneath the SUV
+        // 12. Soft radial contact shadow plane directly beneath the SUV (stays on layer 0)
         const shadowGeo = new THREE.PlaneGeometry(3.2, 5.4);
         shadowGeo.rotateX(-Math.PI / 2);
         const shadowMat = new THREE.MeshBasicMaterial({
@@ -1957,6 +1972,35 @@
         this.shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
         this.shadowMesh.position.y = 0.03;
         this.root.add(this.shadowMesh);
+
+        // 13. Hood/first-person camera mount parented to bodyPivot (windshield base, forward -Z)
+        this.hoodMount.position.set(0, 1.12, -1.10);
+        this.hoodMount.rotation.set(0, 0, 0);
+        this.bodyPivot.add(this.hoodMount);
+
+        // 14. Forward headlight SpotLight illuminating asphalt & roadside at Dusk/Night
+        this.headlightSpot = new THREE.SpotLight(0xfff0cc, 0, 82, Math.PI / 4.8, 0.58, 1.25);
+        this.headlightSpot.position.set(0, 0.66, -2.18);
+        this.headlightSpot.castShadow = false;
+        const beamTarget = new THREE.Object3D();
+        beamTarget.position.set(0, -0.75, -26);
+        this.bodyPivot.add(beamTarget);
+        this.headlightSpot.target = beamTarget;
+        this.bodyPivot.add(this.headlightSpot);
+
+        // 15. Put every car body/cabin/wheel mesh on layer 1 so the Hood camera (layer 0 only)
+        // never renders the SUV's own geometry while Chase/Scenic cameras (layers 0 + 1) see it.
+        const assignCarLayer = (obj) => {
+          obj.traverse((child) => {
+            if (child.isMesh) {
+              child.layers.set(1);
+            }
+          });
+        };
+        assignCarLayer(this.bodyPivot);
+        for (let i = 0; i < this.wheels.length; i++) {
+          assignCarLayer(this.wheels[i].steerPivot);
+        }
       },
 
       resetToRoadStart() {
@@ -2207,19 +2251,27 @@
           w.spinGroup.rotation.x = st.wheelSpin;
         }
 
-        // Dynamic emissive brake light glow (catches UnrealBloomPass!)
+        // Dynamic emissive brake light & headlight glow (scales up automatically at Dusk/Night)
         if (this.taillightMat) {
-          this.taillightMat.emissiveIntensity = st.braking ? 3.2 : 0.95;
+          const baseTail = typeof todCurrent !== 'undefined' ? todCurrent.taillightBase : 0.95;
+          this.taillightMat.emissiveIntensity = st.braking ? Math.max(3.2, baseTail + 2.0) : baseTail;
+        }
+        if (this.headlightMat && typeof todCurrent !== 'undefined') {
+          this.headlightMat.emissiveIntensity = todCurrent.headlightEmissive;
+        }
+        if (this.headlightSpot && typeof todCurrent !== 'undefined') {
+          this.headlightSpot.intensity = todCurrent.headlightSpot;
         }
       }
     };
 
     /**
-     * Smoothly lagging chase camera with speed-based FOV widening + title orbit tour.
+     * Smoothly lagging chase camera with speed-based FOV widening + instant layer-0 Hood camera
+     * + title orbit tour.
      */
     const CameraController = {
       camera: null,
-      mode: 0, // 0 = Chase, 1 = Scenic Far, 2 = Low Hood/Bumper
+      mode: 0, // 0 = Chase, 1 = Scenic Far, 2 = Hood (layer 0 only)
       modeNames: ['Chase', 'Scenic', 'Hood'],
       pos: new THREE.Vector3(),
       lookAt: new THREE.Vector3(),
@@ -2228,11 +2280,31 @@
 
       init(camera) {
         this.camera = camera;
+        this.applyLayers();
         this.snapToCar();
+      },
+
+      applyLayers() {
+        if (!this.camera) return;
+        if (this.mode === 2) {
+          // Hood camera sees ONLY layer 0 (world) so SUV body/cabin/wheels never occlude view
+          this.camera.layers.set(0);
+        } else {
+          // Chase/Scenic cameras see both layer 0 (world) and layer 1 (SUV)
+          this.camera.layers.set(0);
+          this.camera.layers.enable(1);
+        }
       },
 
       cycleMode() {
         this.mode = (this.mode + 1) % this.modeNames.length;
+        this.applyLayers();
+        // Instant camera transition between modes (no smoothing lag)
+        if (this.mode === 2) {
+          this.snapToHood();
+        } else {
+          this.snapToCar();
+        }
         return this.modeNames[this.mode];
       },
 
@@ -2241,23 +2313,40 @@
         this.pos.z -= shiftZ;
         this.lookAt.x -= shiftX;
         this.lookAt.z -= shiftZ;
-        if (this.camera) {
+        if (this.camera && this.mode !== 2) {
           this.camera.position.copy(this.pos);
         }
+      },
+
+      snapToHood() {
+        if (!this.camera) return;
+        VehicleSystem.root.updateMatrixWorld(true);
+        VehicleSystem.hoodMount.getWorldPosition(this.camera.position);
+        VehicleSystem.hoodMount.getWorldQuaternion(this.camera.quaternion);
+        this.camera.fov = 64;
+        this.camera.updateProjectionMatrix();
+        this.initialized = true;
       },
 
       snapToCar() {
         const st = VehicleSystem.state;
         const backX = -Math.sin(st.heading);
         const backZ = Math.cos(st.heading);
-        this.pos.set(st.localX + backX * 9.5, st.y + 4.0, st.localZ + backZ * 9.5);
-        this.lookAt.set(st.localX - backX * 10.0, st.y + 1.8, st.localZ - backZ * 10.0);
+        const backDist = this.mode === 1 ? 14.2 : 9.5;
+        const height = this.mode === 1 ? 6.4 : 4.0;
+        this.pos.set(st.localX + backX * backDist, st.y + height, st.localZ + backZ * backDist);
+        this.lookAt.set(st.localX - backX * 12.0, st.y + 1.8, st.localZ - backZ * 12.0);
         this.camera.position.copy(this.pos);
         this.camera.lookAt(this.lookAt);
         this.initialized = true;
       },
 
       updateTitleTour(dt) {
+        // Ensure SUV is always visible on the start screen
+        if (this.camera) {
+          this.camera.layers.set(0);
+          this.camera.layers.enable(1);
+        }
         const st = VehicleSystem.state;
         this.tourAngle += dt * 0.14;
         // Frame the SUV resting on the curving road with the vermilion Torii gate vista ahead
@@ -2295,6 +2384,19 @@
 
       updateChase(dt) {
         const st = VehicleSystem.state;
+
+        // First-person / Hood camera: locks directly to hoodMount with car hidden via layer 0
+        if (this.mode === 2) {
+          VehicleSystem.root.updateMatrixWorld(true);
+          VehicleSystem.hoodMount.getWorldPosition(this.camera.position);
+          VehicleSystem.hoodMount.getWorldQuaternion(this.camera.quaternion);
+          const speedNorm = Math.min(1, Math.abs(st.speed) / SUV_SPECS.maxForwardSpeed);
+          const targetFov = 64 + speedNorm * 8.0;
+          this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 4.5, dt);
+          this.camera.updateProjectionMatrix();
+          return;
+        }
+
         const forwardX = Math.sin(st.heading);
         const forwardZ = -Math.cos(st.heading);
         const rightX = Math.cos(st.heading);
@@ -2312,20 +2414,14 @@
           lookAhead = 18.0;
           baseFov = 52;
           followLambda = 4.6;
-        } else if (this.mode === 2) {
-          backDist = -0.35;
-          height = 2.02;
-          lookAhead = 28.0;
-          baseFov = 60;
-          followLambda = 24.0;
         }
 
         // Subtle lag shift to outside of turns adds cinematic weight
         const turnShift = -st.steerAngle * Math.min(1, Math.abs(st.speed) / 18) * 1.45;
         const targetPos = _v1.set(
-          st.localX - forwardX * backDist + rightX * (this.mode === 2 ? 0 : turnShift),
+          st.localX - forwardX * backDist + rightX * turnShift,
           st.y + height,
-          st.localZ - forwardZ * backDist + rightZ * (this.mode === 2 ? 0 : turnShift)
+          st.localZ - forwardZ * backDist + rightZ * turnShift
         );
 
         // Keep camera cleanly above terrain even on steep crests
@@ -2336,7 +2432,7 @@
 
         const targetLook = _v2.set(
           st.localX + forwardX * lookAhead,
-          st.y + (this.mode === 2 ? 1.55 : 1.75),
+          st.y + 1.75,
           st.localZ + forwardZ * lookAhead
         );
 
@@ -3394,10 +3490,27 @@
       scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
       pmremGenerator.dispose();
 
-      // Physically-based Sky.js atmospheric dome
+      // Physically-based Sky.js atmospheric dome (patched for smooth alpha fade into Night)
       sky = new Sky();
       sky.scale.setScalar(4000);
+      sky.renderOrder = -20;
+      if (sky.material && typeof sky.material.fragmentShader === 'string') {
+        const patchedFrag = sky.material.fragmentShader.replace(
+          /gl_FragColor\s*=\s*vec4\(\s*([^,]+),\s*1\.0\s*\)\s*;/,
+          'gl_FragColor = vec4( $1, uSkyAlpha );'
+        );
+        if (patchedFrag !== sky.material.fragmentShader) {
+          sky.material.transparent = true;
+          sky.material.depthWrite = false;
+          sky.material.uniforms.uSkyAlpha = { value: 1.0 };
+          sky.material.fragmentShader = 'uniform float uSkyAlpha;\n' + patchedFrag;
+          sky.material.needsUpdate = true;
+        }
+      }
       scene.add(sky);
+
+      // Starfield & Moon for Dusk/Night skies (follow camera position so they stay at infinity)
+      initNightSkyObjects();
 
       // Warm key sunlight with soft PCF shadows + cool sky/ground HemisphereLight fill
       sunLight = new THREE.DirectionalLight(initialClimate.sunColor, initialClimate.sunIntensity);
@@ -3438,35 +3551,347 @@
       composer.addPass(colorGradePass);
       composer.addPass(new OutputPass());
 
-      applyClimateToRenderer(initialClimate);
+      // Initialize time-of-day blend state to 'day' using current season colors
+      syncTodTargetState(initialClimate, 'day', true);
+      applyTimeOfDayToScene(initialClimate);
       return true;
     }
 
-    function applyClimateToRenderer(climate) {
-      if (!sky || !sunLight || !hemiLight) return;
+    // ---- TIME OF DAY SYSTEM (Independent of Season, smooth ~1.6s blend) ----
+    const TIME_ORDER = ['dawn', 'day', 'dusk', 'night'];
+    const TIME_LABELS = { dawn: 'Dawn', day: 'Day', dusk: 'Dusk', night: 'Night' };
+    const TOD_BLEND_DURATION = 1.6; // seconds
 
+    let starField = null;
+    let moonGroup = null;
+    let moonCoreMat = null;
+    let moonHaloMat = null;
+
+    const todPresets = {
+      dawn: {
+        elevation: 8.0,
+        azimuth: 102,
+        turbidity: 5.0,
+        rayleigh: 2.85,
+        mieCoefficient: 0.0068,
+        mieDirectionalG: 0.85,
+        sunColor: 0xffb376,
+        sunIntensity: 2.3,
+        hemiSky: 0xdfb2aa,
+        hemiGround: 0x40322b,
+        hemiIntensity: 0.68,
+        envIntensity: 0.58,
+        fogColor: 0xd4a492,
+        fogDensity: 0.0040,
+        exposure: 0.72,
+        skyOpacity: 1.0,
+        starsOpacity: 0.14,
+        moonOpacity: 0.25,
+        houseWinEmissive: 1.65,
+        lanternEmissive: 2.3,
+        headlightEmissive: 2.4,
+        taillightBase: 1.4,
+        headlightSpot: 22.0,
+        birdsLevel: 1.0,
+        cricketsLevel: 0.10
+      },
+      day: null, // Derived dynamically from active Season climate so Spring/Autumn day looks stay intact
+      dusk: {
+        elevation: 3.5,
+        azimuth: 242,
+        turbidity: 4.8,
+        rayleigh: 3.4,
+        mieCoefficient: 0.009,
+        mieDirectionalG: 0.88,
+        sunColor: 0xff7e3e,
+        sunIntensity: 2.35,
+        hemiSky: 0xb96a6d,
+        hemiGround: 0x261d24,
+        hemiIntensity: 0.54,
+        envIntensity: 0.40,
+        fogColor: 0x825861,
+        fogDensity: 0.0044,
+        exposure: 0.72,
+        skyOpacity: 1.0,
+        starsOpacity: 0.46,
+        moonOpacity: 0.70,
+        houseWinEmissive: 2.5,
+        lanternEmissive: 2.9,
+        headlightEmissive: 3.2,
+        taillightBase: 1.9,
+        headlightSpot: 48.0,
+        birdsLevel: 0.30,
+        cricketsLevel: 0.48
+      },
+      night: {
+        elevation: -16.0,
+        azimuth: 260,
+        turbidity: 6.0,
+        rayleigh: 0.35,
+        mieCoefficient: 0.002,
+        mieDirectionalG: 0.72,
+        sunColor: 0x9bbcff, // Cool moonlight tint once sun drops below horizon
+        sunIntensity: 0.55,
+        hemiSky: 0x1b2e5a,
+        hemiGround: 0x080c16,
+        hemiIntensity: 0.42,
+        envIntensity: 0.09,
+        fogColor: 0x070d1a,
+        fogDensity: 0.0046,
+        exposure: 0.96,
+        skyOpacity: 0.0,
+        starsOpacity: 0.98,
+        moonOpacity: 1.0,
+        houseWinEmissive: 3.8,
+        lanternEmissive: 4.0,
+        headlightEmissive: 4.2,
+        taillightBase: 2.3,
+        headlightSpot: 140.0,
+        birdsLevel: 0.0,
+        cricketsLevel: 1.0
+      }
+    };
+
+    function getTodPresetForClimate(climate, todId) {
+      if (todId !== 'day') return todPresets[todId];
+      return {
+        elevation: climate.sky.elevation,
+        azimuth: climate.sky.azimuth,
+        turbidity: climate.sky.turbidity,
+        rayleigh: climate.sky.rayleigh,
+        mieCoefficient: climate.sky.mieCoefficient,
+        mieDirectionalG: climate.sky.mieDirectionalG,
+        sunColor: climate.sunColor,
+        sunIntensity: climate.sunIntensity,
+        hemiSky: climate.hemiSky,
+        hemiGround: climate.hemiGround,
+        hemiIntensity: climate.hemiIntensity,
+        envIntensity: 1.0,
+        fogColor: climate.fogColor,
+        fogDensity: climate.fogDensity,
+        exposure: climate.exposure,
+        skyOpacity: 1.0,
+        starsOpacity: 0.0,
+        moonOpacity: 0.0,
+        houseWinEmissive: 0.65,
+        lanternEmissive: 1.2,
+        headlightEmissive: 1.1,
+        taillightBase: 0.85,
+        headlightSpot: 0.0,
+        birdsLevel: 0.92,
+        cricketsLevel: 0.0
+      };
+    }
+
+    function cloneTodValues(p) {
+      return {
+        elevation: p.elevation,
+        azimuth: p.azimuth,
+        turbidity: p.turbidity,
+        rayleigh: p.rayleigh,
+        mieCoefficient: p.mieCoefficient,
+        mieDirectionalG: p.mieDirectionalG,
+        sunColor: new THREE.Color(p.sunColor),
+        sunIntensity: p.sunIntensity,
+        hemiSky: new THREE.Color(p.hemiSky),
+        hemiGround: new THREE.Color(p.hemiGround),
+        hemiIntensity: p.hemiIntensity,
+        envIntensity: p.envIntensity,
+        fogColor: new THREE.Color(p.fogColor),
+        fogDensity: p.fogDensity,
+        exposure: p.exposure,
+        skyOpacity: p.skyOpacity,
+        starsOpacity: p.starsOpacity,
+        moonOpacity: p.moonOpacity,
+        houseWinEmissive: p.houseWinEmissive,
+        lanternEmissive: p.lanternEmissive,
+        headlightEmissive: p.headlightEmissive,
+        taillightBase: p.taillightBase,
+        headlightSpot: p.headlightSpot,
+        birdsLevel: p.birdsLevel,
+        cricketsLevel: p.cricketsLevel
+      };
+    }
+
+    let todFrom = null;
+    let todTo = null;
+    let todCurrent = null;
+    let todBlendProgress = 1.0;
+
+    function initNightSkyObjects() {
+      // Starfield (THREE.Points cloud of crisp white/cool-blue stars on upper sky dome)
+      const starCount = 950;
+      const pos = new Float32Array(starCount * 3);
+      const cols = new Float32Array(starCount * 3);
+      const rng = createRng(WORLD_SEED + 5511);
+      for (let i = 0; i < starCount; i++) {
+        const u = rng();
+        const v = rng();
+        const theta = u * Math.PI * 2;
+        const phi = Math.acos(0.06 + v * 0.94); // Upper hemisphere only
+        const r = 900;
+        pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        pos[i * 3 + 1] = r * Math.cos(phi);
+        pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+        const tint = rng();
+        if (tint < 0.2) {
+          cols[i * 3] = 0.82; cols[i * 3 + 1] = 0.90; cols[i * 3 + 2] = 1.0;
+        } else if (tint < 0.35) {
+          cols[i * 3] = 1.0; cols[i * 3 + 1] = 0.94; cols[i * 3 + 2] = 0.84;
+        } else {
+          const b = 0.72 + rng() * 0.28;
+          cols[i * 3] = b; cols[i * 3 + 1] = b; cols[i * 3 + 2] = b;
+        }
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      const starMat = new THREE.PointsMaterial({
+        size: 2.2,
+        sizeAttenuation: false,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.0,
+        fog: false,
+        depthWrite: false
+      });
+      starField = new THREE.Points(starGeo, starMat);
+      starField.frustumCulled = false;
+      starField.renderOrder = -15;
+      scene.add(starField);
+
+      // Moon (glowing sphere + soft radial halo framed above the road horizon)
+      moonGroup = new THREE.Group();
+      const moonDir = new THREE.Vector3(-0.28, 0.23, -0.93).normalize().multiplyScalar(820);
+      moonCoreMat = new THREE.MeshBasicMaterial({
+        color: 0xfff5dc,
+        transparent: true,
+        opacity: 0.0,
+        fog: false,
+        depthWrite: false
+      });
+      const moonSphere = new THREE.Mesh(new THREE.SphereGeometry(22, 20, 20), moonCoreMat);
+      moonSphere.position.copy(moonDir);
+      moonSphere.renderOrder = -11;
+      moonGroup.add(moonSphere);
+
+      const haloCanvas = document.createElement('canvas');
+      haloCanvas.width = 128;
+      haloCanvas.height = 128;
+      const hctx = haloCanvas.getContext('2d');
+      const hg = hctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+      hg.addColorStop(0, 'rgba(220, 232, 255, 0.72)');
+      hg.addColorStop(0.35, 'rgba(180, 204, 245, 0.26)');
+      hg.addColorStop(1, 'rgba(150, 180, 240, 0.0)');
+      hctx.fillStyle = hg;
+      hctx.fillRect(0, 0, 128, 128);
+      const haloTex = new THREE.CanvasTexture(haloCanvas);
+      haloTex.colorSpace = THREE.SRGBColorSpace;
+      moonHaloMat = new THREE.SpriteMaterial({
+        map: haloTex,
+        transparent: true,
+        opacity: 0.0,
+        fog: false,
+        depthWrite: false
+      });
+      const haloSprite = new THREE.Sprite(moonHaloMat);
+      haloSprite.position.copy(moonDir);
+      haloSprite.scale.set(145, 145, 1);
+      haloSprite.renderOrder = -10;
+      moonGroup.add(haloSprite);
+
+      scene.add(moonGroup);
+    }
+
+    function syncTodTargetState(climate, todId, instant = false) {
+      const target = cloneTodValues(getTodPresetForClimate(climate, todId));
+      if (instant || !todCurrent) {
+        todFrom = cloneTodValues(target);
+        todTo = cloneTodValues(target);
+        todCurrent = cloneTodValues(target);
+        todBlendProgress = 1.0;
+      } else {
+        todFrom = cloneTodValues(todCurrent);
+        todTo = target;
+        todBlendProgress = 0.0;
+      }
+    }
+
+    function updateTimeOfDayBlend(dt, climate) {
+      if (!todCurrent || todBlendProgress >= 1.0) return;
+      todBlendProgress = Math.min(1.0, todBlendProgress + dt / TOD_BLEND_DURATION);
+      const t = todBlendProgress * todBlendProgress * (3 - 2 * todBlendProgress);
+
+      todCurrent.elevation = lerp(todFrom.elevation, todTo.elevation, t);
+      todCurrent.azimuth = lerp(todFrom.azimuth, todTo.azimuth, t);
+      todCurrent.turbidity = lerp(todFrom.turbidity, todTo.turbidity, t);
+      todCurrent.rayleigh = lerp(todFrom.rayleigh, todTo.rayleigh, t);
+      todCurrent.mieCoefficient = lerp(todFrom.mieCoefficient, todTo.mieCoefficient, t);
+      todCurrent.mieDirectionalG = lerp(todFrom.mieDirectionalG, todTo.mieDirectionalG, t);
+      todCurrent.sunColor.copy(todFrom.sunColor).lerp(todTo.sunColor, t);
+      todCurrent.sunIntensity = lerp(todFrom.sunIntensity, todTo.sunIntensity, t);
+      todCurrent.hemiSky.copy(todFrom.hemiSky).lerp(todTo.hemiSky, t);
+      todCurrent.hemiGround.copy(todFrom.hemiGround).lerp(todTo.hemiGround, t);
+      todCurrent.hemiIntensity = lerp(todFrom.hemiIntensity, todTo.hemiIntensity, t);
+      todCurrent.envIntensity = lerp(todFrom.envIntensity, todTo.envIntensity, t);
+      todCurrent.fogColor.copy(todFrom.fogColor).lerp(todTo.fogColor, t);
+      todCurrent.fogDensity = lerp(todFrom.fogDensity, todTo.fogDensity, t);
+      todCurrent.exposure = lerp(todFrom.exposure, todTo.exposure, t);
+      todCurrent.skyOpacity = lerp(todFrom.skyOpacity, todTo.skyOpacity, t);
+      todCurrent.starsOpacity = lerp(todFrom.starsOpacity, todTo.starsOpacity, t);
+      todCurrent.moonOpacity = lerp(todFrom.moonOpacity, todTo.moonOpacity, t);
+      todCurrent.houseWinEmissive = lerp(todFrom.houseWinEmissive, todTo.houseWinEmissive, t);
+      todCurrent.lanternEmissive = lerp(todFrom.lanternEmissive, todTo.lanternEmissive, t);
+      todCurrent.headlightEmissive = lerp(todFrom.headlightEmissive, todTo.headlightEmissive, t);
+      todCurrent.taillightBase = lerp(todFrom.taillightBase, todTo.taillightBase, t);
+      todCurrent.headlightSpot = lerp(todFrom.headlightSpot, todTo.headlightSpot, t);
+      todCurrent.birdsLevel = lerp(todFrom.birdsLevel, todTo.birdsLevel, t);
+      todCurrent.cricketsLevel = lerp(todFrom.cricketsLevel, todTo.cricketsLevel, t);
+
+      applyTimeOfDayToScene(climate);
+    }
+
+    function applyTimeOfDayToScene(climate) {
+      if (!sky || !sunLight || !hemiLight || !todCurrent) return;
+
+      // Sky dome smoothly fades alpha into dark blue-black background + stars at Night
+      sky.visible = todCurrent.skyOpacity > 0.01;
       const uniforms = sky.material.uniforms;
-      uniforms['turbidity'].value = climate.sky.turbidity;
-      uniforms['rayleigh'].value = climate.sky.rayleigh;
-      uniforms['mieCoefficient'].value = climate.sky.mieCoefficient;
-      uniforms['mieDirectionalG'].value = climate.sky.mieDirectionalG;
+      uniforms['turbidity'].value = todCurrent.turbidity;
+      uniforms['rayleigh'].value = todCurrent.rayleigh;
+      uniforms['mieCoefficient'].value = todCurrent.mieCoefficient;
+      uniforms['mieDirectionalG'].value = todCurrent.mieDirectionalG;
+      if (uniforms['uSkyAlpha']) {
+        uniforms['uSkyAlpha'].value = todCurrent.skyOpacity;
+      }
 
-      const phi = THREE.MathUtils.degToRad(90 - climate.sky.elevation);
-      const theta = THREE.MathUtils.degToRad(climate.sky.azimuth);
+      const phi = THREE.MathUtils.degToRad(90 - Math.max(-5, todCurrent.elevation));
+      const theta = THREE.MathUtils.degToRad(todCurrent.azimuth);
       sunDirection.setFromSphericalCoords(1, phi, theta);
       uniforms['sunPosition'].value.copy(sunDirection);
 
-      sunLight.color.setHex(climate.sunColor);
-      sunLight.intensity = climate.sunIntensity;
+      // At Night when sun dips below horizon, cast cool moonlight from high on the moon's azimuth
+      if (todCurrent.elevation < 0) {
+        sunDirection.set(-0.28, 0.40, -0.87).normalize();
+      }
 
-      hemiLight.color.setHex(climate.hemiSky);
-      hemiLight.groundColor.setHex(climate.hemiGround);
-      hemiLight.intensity = climate.hemiIntensity;
+      sunLight.color.copy(todCurrent.sunColor);
+      sunLight.intensity = todCurrent.sunIntensity;
 
-      scene.fog.color.setHex(climate.fogColor);
-      scene.fog.density = climate.fogDensity;
-      scene.background.setHex(climate.fogColor);
-      renderer.toneMappingExposure = climate.exposure;
+      hemiLight.color.copy(todCurrent.hemiSky);
+      hemiLight.groundColor.copy(todCurrent.hemiGround);
+      hemiLight.intensity = todCurrent.hemiIntensity;
+
+      // Scale PMREM environment lighting so Night actually turns dark & moody instead of daylight-lit
+      if ('environmentIntensity' in scene) {
+        scene.environmentIntensity = todCurrent.envIntensity;
+      }
+
+      scene.fog.color.copy(todCurrent.fogColor);
+      scene.fog.density = todCurrent.fogDensity;
+      scene.background.copy(todCurrent.fogColor);
+      renderer.toneMappingExposure = todCurrent.exposure;
 
       if (colorGradePass) {
         colorGradePass.uniforms.contrast.value = climate.grade.contrast;
@@ -3478,6 +3903,31 @@
         );
         colorGradePass.uniforms.vignette.value = climate.grade.vignette;
       }
+
+      if (starField) {
+        starField.visible = todCurrent.starsOpacity > 0.01;
+        starField.material.opacity = todCurrent.starsOpacity;
+      }
+      if (moonGroup && moonCoreMat && moonHaloMat) {
+        moonGroup.visible = todCurrent.moonOpacity > 0.01;
+        moonCoreMat.opacity = todCurrent.moonOpacity;
+        moonHaloMat.opacity = todCurrent.moonOpacity * 0.72;
+      }
+
+      // House windows & shrine lanterns glow strongly at Dusk/Night (reuses UnrealBloomPass)
+      if (ScatterSystem.mats.houseWin) {
+        ScatterSystem.mats.houseWin.emissiveIntensity = todCurrent.houseWinEmissive;
+      }
+      if (ScatterSystem.mats.lanternGlow) {
+        ScatterSystem.mats.lanternGlow.emissiveIntensity = todCurrent.lanternEmissive;
+      }
+    }
+
+    function applyClimateToRenderer(climate) {
+      // Preserve active Time of Day while updating season-driven Day defaults & grade tint
+      const activeTod = typeof gameState !== 'undefined' ? gameState.timeOfDay : 'day';
+      syncTodTargetState(climate, activeTod, activeTod !== 'day');
+      applyTimeOfDayToScene(climate);
     }
 
     function updateSunFollow(carLocalX, carY, carLocalZ) {
@@ -3491,6 +3941,14 @@
         sz + sunDirection.z * 130
       );
       sunLight.target.updateMatrixWorld();
+
+      // Anchor stars & moon to camera position so they never drift closer while driving
+      if (starField && camera) {
+        starField.position.copy(camera.position);
+      }
+      if (moonGroup && camera) {
+        moonGroup.position.copy(camera.position);
+      }
     }
 
     function renderFrame() {
@@ -3528,8 +3986,12 @@
       musicGain: null,
       natureGain: null,
       engineGain: null,
+      engineFilter: null,
+      engineCoreGain: null,
       windFilter: null,
       windGain: null,
+      rustleGain: null,
+      cricketGain: null,
       engineOsc1: null,
       engineOsc2: null,
       mediaSource: null,
@@ -3540,8 +4002,9 @@
       muted: false,
       musicVol: 0.70,
       natureVol: 0.60,
+      engineVol: 0.55,
       initialized: false,
-      birdTimer: 2.0,
+      birdTimer: 1.6,
       onTrackChange: null,
 
       bindElement(audioEl) {
@@ -3597,10 +4060,11 @@
         natureLP.connect(this.natureGain);
         this.natureGain.connect(this.masterGain);
 
-        // Looping synthesized stereo pink/brown noise wind bed
+        // Looping synthesized stereo pink/brown noise wind bed + gentle leaves rustling
         this.buildWindBed(natureLP);
+        this.buildCricketsBed(this.natureGain);
 
-        // Subtle speed-coupled SUV engine hum
+        // Separate SUV engine drone bus wired directly into masterGain (independent Engine slider)
         this.buildEngineHum();
 
         this.initialized = true;
@@ -3642,32 +4106,82 @@
         this.windFilter.connect(this.windGain);
         this.windGain.connect(targetNode);
         src.start();
+
+        // Subtle higher-frequency leaves rustling layer routed into Nature bus
+        const rustleFilter = this.ctx.createBiquadFilter();
+        rustleFilter.type = 'bandpass';
+        rustleFilter.frequency.value = 1750;
+        rustleFilter.Q.value = 0.85;
+        this.rustleGain = this.ctx.createGain();
+        this.rustleGain.gain.value = 0.04;
+        src.connect(rustleFilter);
+        rustleFilter.connect(this.rustleGain);
+        this.rustleGain.connect(targetNode);
+      },
+
+      /**
+       * Synthesizes a looping stereo cricket chorus (only audible at Dusk/Night).
+       * Routes directly into the existing Nature GainNode.
+       */
+      buildCricketsBed(targetNode) {
+        const sr = this.ctx.sampleRate;
+        const len = sr * 3;
+        const buf = this.ctx.createBuffer(2, len, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const out = buf.getChannelData(ch);
+          const f1 = ch === 0 ? 4120 : 4260;
+          const f2 = ch === 0 ? 4480 : 4390;
+          const phaseOffset = ch * 0.45;
+          for (let i = 0; i < len; i++) {
+            const t = i / sr + phaseOffset;
+            // Rhythmic pulse groups mimicking distant countryside crickets
+            const chirpGroup = (Math.sin(t * Math.PI * 2 * 1.45) > 0.2) ? 1.0 : 0.0;
+            const pulse = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2 * 24.0)), 2.5);
+            const tone = Math.sin(t * Math.PI * 2 * f1) * 0.6 + Math.sin(t * Math.PI * 2 * f2) * 0.4;
+            const noise = (Math.random() * 2 - 1) * 0.08;
+            out[i] = (tone + noise) * pulse * chirpGroup * 0.045;
+          }
+        }
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+
+        this.cricketGain = this.ctx.createGain();
+        this.cricketGain.gain.value = 0.0; // Starts silent in Day; fades in smoothly at Dusk/Night
+        src.connect(this.cricketGain);
+        this.cricketGain.connect(targetNode);
+        src.start();
       },
 
       buildEngineHum() {
-        const lp = this.ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 185;
-        lp.Q.value = 1.2;
+        this.engineFilter = this.ctx.createBiquadFilter();
+        this.engineFilter.type = 'lowpass';
+        this.engineFilter.frequency.value = 195;
+        this.engineFilter.Q.value = 1.4;
+
+        // Dynamic speed-scaled gain inside dedicated user-controlled engineGain bus
+        this.engineCoreGain = this.ctx.createGain();
+        this.engineCoreGain.gain.value = 0.08;
 
         this.engineGain = this.ctx.createGain();
-        this.engineGain.gain.value = 0.022;
+        this.engineGain.gain.value = this.engineVol;
 
         this.engineOsc1 = this.ctx.createOscillator();
         this.engineOsc1.type = 'triangle';
-        this.engineOsc1.frequency.value = 54;
+        this.engineOsc1.frequency.value = 46;
 
         this.engineOsc2 = this.ctx.createOscillator();
         this.engineOsc2.type = 'sawtooth';
-        this.engineOsc2.frequency.value = 108;
+        this.engineOsc2.frequency.value = 92;
         const g2 = this.ctx.createGain();
-        g2.gain.value = 0.22;
+        g2.gain.value = 0.24;
 
-        this.engineOsc1.connect(lp);
+        this.engineOsc1.connect(this.engineFilter);
         this.engineOsc2.connect(g2);
-        g2.connect(lp);
-        lp.connect(this.engineGain);
-        this.engineGain.connect(this.natureGain);
+        g2.connect(this.engineFilter);
+        this.engineFilter.connect(this.engineCoreGain);
+        this.engineCoreGain.connect(this.engineGain);
+        this.engineGain.connect(this.masterGain);
 
         this.engineOsc1.start();
         this.engineOsc2.start();
@@ -3676,8 +4190,8 @@
       /**
        * Synthesizes a delicate pentatonic birdsong chirp for ambient countryside depth.
        */
-      triggerBirdChirp(isAutumn) {
-        if (!this.ctx || !this.natureGain || this.ctx.state !== 'running') return;
+      triggerBirdChirp(isAutumn, level = 1.0) {
+        if (!this.ctx || !this.natureGain || this.ctx.state !== 'running' || level <= 0.03) return;
         const now = this.ctx.currentTime;
         const baseFreq = isAutumn
           ? 1650 + Math.random() * 550
@@ -3691,7 +4205,7 @@
         osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.19);
 
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.028, now + 0.025);
+        gain.gain.linearRampToValueAtTime(0.032 * level, now + 0.025);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
 
         osc.connect(gain);
@@ -3756,6 +4270,13 @@
         }
       },
 
+      setEngineVolume(v) {
+        this.engineVol = Math.max(0, Math.min(1, v));
+        if (this.engineGain && this.ctx) {
+          this.engineGain.gain.setTargetAtTime(this.engineVol, this.ctx.currentTime, 0.04);
+        }
+      },
+
       setMuted(flag) {
         this.muted = !!flag;
         if (this.masterGain && this.ctx) {
@@ -3777,27 +4298,41 @@
         const speedNorm = Math.min(1, Math.abs(speedMs) / SUV_SPECS.maxForwardSpeed);
         const now = this.ctx.currentTime;
 
-        // Wind grows fuller and brighter as speed rises
+        const birdsLevel = (typeof todCurrent !== 'undefined' && todCurrent) ? todCurrent.birdsLevel : 0.9;
+        const cricketsLevel = (typeof todCurrent !== 'undefined' && todCurrent) ? todCurrent.cricketsLevel : 0.0;
+
+        // Wind & leaves rustling grow fuller and brighter as speed rises
         if (this.windFilter && this.windGain) {
           this.windFilter.frequency.setTargetAtTime(310 + speedNorm * 680, now, 0.08);
           this.windGain.gain.setTargetAtTime(0.18 + speedNorm * 0.28, now, 0.08);
         }
-
-        // Gentle engine RPM pitch coupled to vehicle speed
-        if (this.engineOsc1 && this.engineOsc2 && this.engineGain) {
-          const baseHz = 52 + speedNorm * 78 + (Math.sin(now * 6) * 0.6);
-          this.engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.06);
-          this.engineOsc2.frequency.setTargetAtTime(baseHz * 2.0, now, 0.06);
-          this.engineGain.gain.setTargetAtTime(0.018 + speedNorm * 0.036, now, 0.08);
+        if (this.rustleGain) {
+          this.rustleGain.gain.setTargetAtTime(0.035 + speedNorm * 0.085, now, 0.12);
         }
 
-        // Occasional birdsong (more active when cruising slowly or stopped)
-        this.birdTimer -= dt;
-        if (this.birdTimer <= 0) {
-          if (Math.random() < (0.82 - speedNorm * 0.55)) {
-            this.triggerBirdChirp(climateId === 'autumn');
+        // Crossfade crickets chorus smoothly in at Dusk/Night
+        if (this.cricketGain) {
+          this.cricketGain.gain.setTargetAtTime(cricketsLevel * 0.85, now, 0.18);
+        }
+
+        // Dedicated SUV engine rumble/drone scaled smoothly with speed
+        if (this.engineOsc1 && this.engineOsc2 && this.engineFilter && this.engineCoreGain) {
+          const baseHz = 46 + speedNorm * 108 + Math.sin(now * 7.5) * 0.5;
+          this.engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.06);
+          this.engineOsc2.frequency.setTargetAtTime(baseHz * 2.0, now, 0.06);
+          this.engineFilter.frequency.setTargetAtTime(175 + speedNorm * 290, now, 0.08);
+          this.engineCoreGain.gain.setTargetAtTime(0.07 + speedNorm * 0.12, now, 0.08);
+        }
+
+        // Birds chirping: prominent at Dawn/Day, fades out completely at Night
+        if (birdsLevel > 0.04) {
+          this.birdTimer -= dt;
+          if (this.birdTimer <= 0) {
+            if (Math.random() < (0.85 * birdsLevel - speedNorm * 0.35)) {
+              this.triggerBirdChirp(climateId === 'autumn', birdsLevel);
+            }
+            this.birdTimer = (1.8 + Math.random() * 3.4) / Math.max(0.35, birdsLevel);
           }
-          this.birdTimer = 2.4 + Math.random() * 4.2;
         }
       },
 
@@ -3817,6 +4352,7 @@
     const gameState = {
       phase: 'title', // 'title' | 'playing' | 'paused'
       climateId: 'spring',
+      timeOfDay: 'day', // 'dawn' | 'day' | 'dusk' | 'night'
       input: { forward: false, backward: false, left: false, right: false, brake: false },
       lastHudUpdate: 0
     };
@@ -3837,11 +4373,17 @@
       iconPauseSm: document.getElementById('icon-pause-sm'),
       sliderMusic: document.getElementById('slider-music'),
       sliderNature: document.getElementById('slider-nature'),
+      sliderEngine: document.getElementById('slider-engine'),
       valMusic: document.getElementById('val-music'),
       valNature: document.getElementById('val-nature'),
+      valEngine: document.getElementById('val-engine'),
+      btnTime: document.getElementById('btn-time'),
+      btnTimeIcon: document.getElementById('btn-time-icon'),
+      btnTimeLabel: document.getElementById('btn-time-label'),
       hudSpeed: document.getElementById('hud-speed-value'),
       hudDistance: document.getElementById('hud-distance'),
       hudSeason: document.getElementById('hud-season-label'),
+      hudTime: document.getElementById('hud-time-label'),
       btnMute: document.getElementById('btn-mute'),
       iconVolOn: document.getElementById('icon-vol-on'),
       iconVolOff: document.getElementById('icon-vol-off'),
@@ -3898,6 +4440,33 @@
 
     function toggleClimate() {
       setClimate(gameState.climateId === 'spring' ? 'autumn' : 'spring');
+    }
+
+    const TIME_ICON_MARKUP = {
+      dawn: '<path d="M12 2v2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0"/>',
+      day: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+      dusk: '<path d="M12 10V2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M16 6l-4 4-4-4M16 18a4 4 0 0 0-8 0"/>',
+      night: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
+    };
+
+    function setTimeOfDay(todId, instant = false) {
+      if (!TIME_LABELS[todId]) return;
+      gameState.timeOfDay = todId;
+      dom.btnTimeLabel.textContent = TIME_LABELS[todId];
+      dom.hudTime.textContent = TIME_LABELS[todId];
+      if (dom.btnTimeIcon && TIME_ICON_MARKUP[todId]) {
+        dom.btnTimeIcon.innerHTML = TIME_ICON_MARKUP[todId];
+      }
+      syncTodTargetState(CLIMATES[gameState.climateId], todId, instant);
+      if (instant) {
+        applyTimeOfDayToScene(CLIMATES[gameState.climateId]);
+      }
+    }
+
+    function cycleTimeOfDay() {
+      const idx = TIME_ORDER.indexOf(gameState.timeOfDay);
+      const next = TIME_ORDER[(idx + 1) % TIME_ORDER.length];
+      setTimeOfDay(next, false);
     }
 
     function startDriving() {
@@ -3993,6 +4562,17 @@
         AudioSystem.setNatureVolume(val / 100);
       });
 
+      dom.sliderEngine.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        dom.valEngine.textContent = `${val}%`;
+        AudioSystem.setEngineVolume(val / 100);
+      });
+
+      dom.btnTime.addEventListener('click', (e) => {
+        cycleTimeOfDay();
+        e.currentTarget.blur();
+      });
+
       dom.btnMute.addEventListener('click', (e) => {
         AudioSystem.setMuted(!AudioSystem.muted);
         syncMuteUI();
@@ -4055,7 +4635,12 @@
           return;
         }
 
-        if (e.code === 'KeyT' || e.code === 'KeyQ') {
+        if (e.code === 'KeyT') {
+          cycleTimeOfDay();
+          return;
+        }
+
+        if (e.code === 'KeyQ') {
           toggleClimate();
           return;
         }
@@ -4174,6 +4759,7 @@
         }
 
         const st = VehicleSystem.state;
+        updateTimeOfDayBlend(dt, CLIMATES[gameState.climateId]);
         updateSunFollow(st.localX, st.y, st.localZ);
         if (ScatterSystem.particleSystem) {
           ScatterSystem.particleSystem.update(dt, elapsedTime, st.localX, st.y, st.localZ);
