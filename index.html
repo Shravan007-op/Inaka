@@ -1279,7 +1279,78 @@
       postGeo: null,
       reflectorGeo: null,
       reflectorMat: null,
+      studGeo: null,
+      studAmberMat: null,
+      studWhiteMat: null,
+      reflUniforms: {
+        uHeadlightPos: { value: new THREE.Vector3(0, 1.0, 0) },
+        uHeadlightDir: { value: new THREE.Vector3(0, -0.05, -1).normalize() },
+        uReflStrength: { value: 0.0 }
+      },
       lastCenterIdx: null,
+
+      createRetroReflectorMaterial(colorHex, flareColorHex, baseEmissiveIntensity, flareGain) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          emissive: flareColorHex,
+          emissiveIntensity: 0.0, // Driven per-fragment via uReflStrength (strictly 0 in Day/Dawn)
+          metalness: 0.92,
+          roughness: 0.12
+        });
+        const uniforms = this.reflUniforms;
+        const baseVec = new THREE.Color(flareColorHex).multiplyScalar(baseEmissiveIntensity);
+        const flareVec = new THREE.Color(flareColorHex).multiplyScalar(flareGain);
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.uHeadlightPos = uniforms.uHeadlightPos;
+          shader.uniforms.uHeadlightDir = uniforms.uHeadlightDir;
+          shader.uniforms.uReflStrength = uniforms.uReflStrength;
+          shader.uniforms.uReflBase = { value: baseVec };
+          shader.uniforms.uReflFlare = { value: flareVec };
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+              varying vec3 vReflWorldPos;`
+            )
+            .replace(
+              '#include <project_vertex>',
+              `vec4 reflPos = vec4( transformed, 1.0 );
+              #ifdef USE_INSTANCING
+                reflPos = instanceMatrix * reflPos;
+              #endif
+              reflPos = modelMatrix * reflPos;
+              vReflWorldPos = reflPos.xyz;
+              #include <project_vertex>`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+              uniform vec3 uHeadlightPos;
+              uniform vec3 uHeadlightDir;
+              uniform float uReflStrength;
+              uniform vec3 uReflBase;
+              uniform vec3 uReflFlare;
+              varying vec3 vReflWorldPos;`
+            )
+            .replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+              if (uReflStrength > 0.001) {
+                vec3 toRefl = vReflWorldPos - uHeadlightPos;
+                float reflDist = length(toRefl);
+                vec3 toReflDir = toRefl / max(reflDist, 0.001);
+                float aimDot = max(0.0, dot(toReflDir, uHeadlightDir));
+                // Tight headlight-aim cone + distance falloff mimics real retroreflectors
+                float aimCurve = pow(aimDot, 22.0);
+                float distCurve = pow(clamp(1.0 - reflDist / 95.0, 0.0, 1.0), 1.8);
+                totalEmissiveRadiance += uReflBase * uReflStrength + uReflFlare * (aimCurve * distCurve * uReflStrength);
+              }`
+            );
+        };
+        mat.customProgramCacheKey = () => `retro-${colorHex}-${flareColorHex}-${flareGain}`;
+        return mat;
+      },
 
       init(roadMat, shoulderMat) {
         this.roadMaterial = roadMat;
@@ -1294,15 +1365,16 @@
           metalness: 0.1
         });
 
-        this.reflectorGeo = new THREE.BoxGeometry(0.08, 0.20, 0.05);
-        this.reflectorGeo.translate(0, 0.88, 0);
-        this.reflectorMat = new THREE.MeshStandardMaterial({
-          color: 0xffaa22,
-          emissive: 0xff8800,
-          emissiveIntensity: 0.85,
-          roughness: 0.3,
-          metalness: 0.2
-        });
+        // Wrap-around amber reflector band cleanly outside the post cylinder (visible from front & rear)
+        this.reflectorGeo = new THREE.CylinderGeometry(0.070, 0.070, 0.20, 6);
+        this.reflectorGeo.translate(0, 0.86, 0);
+        this.reflectorMat = this.createRetroReflectorMaterial(0xffaa22, 0xff8c12, 0.22, 10.5);
+
+        // Low-profile embedded cat's-eye road studs (amber centerline + white edge studs)
+        this.studGeo = new THREE.BoxGeometry(0.15, 0.032, 0.17);
+        this.studGeo.translate(0, 0.016, 0);
+        this.studAmberMat = this.createRetroReflectorMaterial(0xf5b025, 0xff9c18, 0.14, 8.2);
+        this.studWhiteMat = this.createRetroReflectorMaterial(0xeef2f7, 0xfff5dc, 0.12, 7.6);
 
         this.reset();
         scene.add(this.group);
@@ -1609,6 +1681,32 @@
           }
         }
 
+        // Embedded retroreflective road studs along amber centerline & white edge lines
+        const amberStudMats = [];
+        const whiteStudMats = [];
+        const edgeLat = ROAD_HALF_WIDTH - 0.34;
+        const edgeLift = baseLift + crown * (1.0 - (edgeLat / ROAD_HALF_WIDTH) ** 2);
+        for (let i = 0; i < ROAD_CHUNK_STEPS; i += 3) {
+          const p = pts[i];
+          // Centerline amber stud
+          _dummy.position.set(p.x, p.y + baseLift + crown + 0.002, p.z);
+          _dummy.rotation.set(0, -p.heading, 0);
+          _dummy.scale.setScalar(1);
+          _dummy.updateMatrix();
+          amberStudMats.push(_dummy.matrix.clone());
+
+          // Left & right white edge studs
+          for (let side = -1; side <= 1; side += 2) {
+            const ex = p.x + p.nx * side * edgeLat;
+            const ez = p.z + p.nz * side * edgeLat;
+            _dummy.position.set(ex, p.y + edgeLift + 0.002, ez);
+            _dummy.rotation.set(0, -p.heading, 0);
+            _dummy.scale.setScalar(1);
+            _dummy.updateMatrix();
+            whiteStudMats.push(_dummy.matrix.clone());
+          }
+        }
+
         const chunkGroup = new THREE.Group();
         chunkGroup.add(roadMesh);
         chunkGroup.add(skirtMesh);
@@ -1629,10 +1727,32 @@
           chunkGroup.add(postInst, reflInst);
         }
 
+        let studAmberInst = null;
+        if (amberStudMats.length > 0) {
+          studAmberInst = new THREE.InstancedMesh(this.studGeo, this.studAmberMat, amberStudMats.length);
+          for (let i = 0; i < amberStudMats.length; i++) {
+            studAmberInst.setMatrixAt(i, amberStudMats[i]);
+          }
+          studAmberInst.instanceMatrix.needsUpdate = true;
+          studAmberInst.computeBoundingSphere();
+          chunkGroup.add(studAmberInst);
+        }
+
+        let studWhiteInst = null;
+        if (whiteStudMats.length > 0) {
+          studWhiteInst = new THREE.InstancedMesh(this.studGeo, this.studWhiteMat, whiteStudMats.length);
+          for (let i = 0; i < whiteStudMats.length; i++) {
+            studWhiteInst.setMatrixAt(i, whiteStudMats[i]);
+          }
+          studWhiteInst.instanceMatrix.needsUpdate = true;
+          studWhiteInst.computeBoundingSphere();
+          chunkGroup.add(studWhiteInst);
+        }
+
         chunkGroup.position.set(-worldOrigin.x, 0, -worldOrigin.z);
         this.group.add(chunkGroup);
 
-        const ch = { idx: chunkIdx, group: chunkGroup, roadGeo, skirtGeo, postInst, reflInst };
+        const ch = { idx: chunkIdx, group: chunkGroup, roadGeo, skirtGeo, postInst, reflInst, studAmberInst, studWhiteInst };
         this.chunks.set(chunkIdx, ch);
         return ch;
       },
@@ -1643,6 +1763,8 @@
         ch.skirtGeo.dispose();
         if (ch.postInst) ch.postInst.dispose();
         if (ch.reflInst) ch.reflInst.dispose();
+        if (ch.studAmberInst) ch.studAmberInst.dispose();
+        if (ch.studWhiteInst) ch.studWhiteInst.dispose();
         this.chunks.delete(ch.idx);
       },
 
@@ -1736,6 +1858,8 @@
       gltfModelRoot: null,          // Normalized imported glTF body root (attached to bodyPivot)
       usingGltf: false,
       taillightMat: null,
+      gltfTailMats: [],             // Rear LED taillight materials on imported glTF SUV
+      gltfBrakeMats: [],            // Center high-mount brake lamp materials on imported glTF SUV
       headlightMat: null,
       headlightSpot: null,          // Forward road-beam light active during Dawn/Dusk/Night
       shadowMesh: null,
@@ -1760,6 +1884,7 @@
         peakKmh: 0,
         wheelSpin: 0,
         braking: false,
+        brakeGlow: 0,        // Fast ~0.1s ease for crisp automotive brake-light snap
         offroad: false
       },
 
@@ -2103,6 +2228,32 @@
                 }
                 hierarchy.push(entry);
               });
+
+              // Collect real rear brake & taillight materials on the imported SUV GLB
+              const tailSet = new Set();
+              const brakeSet = new Set();
+              allMeshes.forEach((mObj) => {
+                const mats = Array.isArray(mObj.material) ? mObj.material : [mObj.material];
+                mats.filter((m) => m && m.isMeshStandardMaterial).forEach((m) => {
+                  const mName = (m.name || '').trim();
+                  const oName = (mObj.name || '').trim();
+                  if (/^break_light$/i.test(mName) || /^break_light$/i.test(oName)) {
+                    m.emissive = new THREE.Color(0xe60016);
+                    m.emissiveIntensity = 0.0;
+                    brakeSet.add(m);
+                  } else if (
+                    /^red_part/i.test(mName) || /^inner_light_tex/i.test(mName) ||
+                    /^red_part/i.test(oName) || /^inner_light_tex/i.test(oName)
+                  ) {
+                    m.emissive = new THREE.Color(0xe60016);
+                    m.emissiveIntensity = 0.0;
+                    tailSet.add(m);
+                  }
+                });
+              });
+              this.gltfTailMats = Array.from(tailSet);
+              this.gltfBrakeMats = Array.from(brakeSet);
+              console.log(`[SUV GLTF] Wired ${this.gltfTailMats.length} tail + ${this.gltfBrakeMats.length} brake light materials`);
 
               console.groupCollapsed(`[SUV GLTF] Loaded ${url} (${allMeshes.length} meshes, ${totalTris.toLocaleString()} tris, ${uniqueMats.size} materials)`);
               console.table(hierarchy);
@@ -2572,6 +2723,7 @@
         let isBraking = false;
 
         if (st.currentThrottle > 0) {
+          if (targetThrottle > 0 && st.speed < -0.35) isBraking = true; // Active braking while reversing
           // Punchy low-speed torque that smoothly tapers to 0 at TOP_SPEED
           const speedRatio = Math.max(0, Math.min(1, st.speed / TOP_SPEED));
           const accelCurve = 1.0 - Math.pow(speedRatio, 1.65);
@@ -2583,7 +2735,7 @@
             // Progressive braking curve (stronger smoothly at speed, gentle final stop)
             const brakeCurve = 0.55 + 0.45 * Math.min(1, speedAbs / 18.0);
             accel -= st.currentBrake * DECELERATION * brakeCurve;
-            isBraking = true;
+            if (targetBrake > 0) isBraking = true;
           } else {
             // Gentle reverse acceleration tapering toward maxReverseSpeed
             const revRatio = Math.max(0, Math.min(1, -st.speed / SUV_SPECS.maxReverseSpeed));
@@ -2599,9 +2751,13 @@
           } else if (st.currentThrottle < 0.1 && st.currentBrake < 0.1) {
             st.speed *= Math.max(0, 1 - 12 * dt);
           }
-          isBraking = true;
+          if (targetHandbrake > 0) isBraking = true;
         }
         st.braking = isBraking;
+        // Near-instant automotive LED brake-light snap (~0.1s ease)
+        st.brakeGlow = lerp(st.brakeGlow, isBraking ? 1 : 0, 1 - Math.exp(-32.0 * dt));
+        if (st.brakeGlow < 0.005) st.brakeGlow = 0;
+        if (st.brakeGlow > 0.995) st.brakeGlow = 1;
 
         // Smooth engine-braking / coast resistance + quadratic aero drag
         const wxNow = worldOrigin.x + st.localX;
@@ -2738,10 +2894,18 @@
           w.spinGroup.rotation.x = st.wheelSpin;
         }
 
-        // Dynamic emissive brake light & headlight glow (scales up automatically at Dusk/Night)
+        // Dynamic emissive brake light & headlight glow (0 in Day, dim at Dusk/Night, vivid ruby-red snap when braking)
+        const baseTail = typeof todCurrent !== 'undefined' ? todCurrent.taillightBase : 0.0;
+        const tailIntensity = lerp(baseTail, 2.75, st.brakeGlow);
+        const chmslIntensity = lerp(0.0, 3.15, st.brakeGlow);
         if (this.taillightMat) {
-          const baseTail = typeof todCurrent !== 'undefined' ? todCurrent.taillightBase : 0.95;
-          this.taillightMat.emissiveIntensity = st.braking ? Math.max(3.2, baseTail + 2.0) : baseTail;
+          this.taillightMat.emissiveIntensity = tailIntensity;
+        }
+        for (let i = 0; i < this.gltfTailMats.length; i++) {
+          this.gltfTailMats[i].emissiveIntensity = tailIntensity;
+        }
+        for (let i = 0; i < this.gltfBrakeMats.length; i++) {
+          this.gltfBrakeMats[i].emissiveIntensity = chmslIntensity;
         }
         if (this.headlightMat && typeof todCurrent !== 'undefined') {
           this.headlightMat.emissiveIntensity = todCurrent.headlightEmissive;
@@ -3755,6 +3919,9 @@
     // ---- ROADSIDE LEAVES KICKED UP BY THE CAR (fixed pool, 1 InstancedMesh) ----
     const ROADSIDE_LEAF_COUNT = 56;
     const ROADSIDE_LEAF_TRIGGER_RADIUS = 5.4;
+    const LEAF_LIFT_FORCE = 3.8;   // Upward impulse base (m/s) -> ~0.55–0.95m knee-to-waist hop
+    const LEAF_GRAVITY = 12.5;     // Downward gravity (m/s^2) for quick, grounded settling
+    const LEAF_DRAG = 3.2;         // Horizontal air drag rate (1/s) so sideways drift dominates
 
     function createLeafAlphaTexture() {
       const c = document.createElement('canvas');
@@ -3927,16 +4094,16 @@
                   // Side relative to SUV centerline (+1 right, -1 left)
                   const latDot = dx * rightX + dz * rightZ;
                   const sideSign = latDot >= 0 ? 1 : -1;
-                  const outSpeed = (2.1 + rng() * 2.8) + speedNorm * 4.2;
-                  const upSpeed = (2.4 + rng() * 2.4) + speedNorm * 3.1;
-                  const wakeFwd = carSpeed * (0.18 + rng() * 0.14);
+                  const outSpeed = (3.4 + rng() * 2.8) + speedNorm * 4.8;
+                  const upSpeed = LEAF_LIFT_FORCE * (0.72 + rng() * 0.36) + speedNorm * (LEAF_LIFT_FORCE * 0.30);
+                  const wakeFwd = carSpeed * (0.14 + rng() * 0.12);
 
                   p.vx = rightX * sideSign * outSpeed + fwdX * wakeFwd;
                   p.vz = rightZ * sideSign * outSpeed + fwdZ * wakeFwd;
                   p.vy = upSpeed;
-                  p.angX = (rng() - 0.5) * 9.0;
-                  p.angY = (rng() - 0.5) * 8.0;
-                  p.angZ = (rng() - 0.5) * 9.0;
+                  p.angX = (rng() - 0.5) * 7.0;
+                  p.angY = (rng() - 0.5) * 6.5;
+                  p.angZ = (rng() - 0.5) * 7.0;
                   p.state = 'disturbed';
                 }
               }
@@ -3945,12 +4112,12 @@
             if (p.state === 'disturbed') {
               disturbedCount++;
               // Gravity, horizontal air drag, and gentle lateral breeze flutter
-              p.vy -= 6.8 * dt;
-              const drag = Math.exp(-1.85 * dt);
+              p.vy -= LEAF_GRAVITY * dt;
+              const drag = Math.exp(-LEAF_DRAG * dt);
               p.vx *= drag;
               p.vz *= drag;
-              p.vx += Math.sin(time * 2.4 + p.phase) * 0.9 * dt;
-              p.vz += Math.cos(time * 2.1 + p.phase) * 0.6 * dt;
+              p.vx += Math.sin(time * 2.4 + p.phase) * 0.65 * dt;
+              p.vz += Math.cos(time * 2.1 + p.phase) * 0.45 * dt;
 
               p.x += p.vx * dt;
               p.y += p.vy * dt;
@@ -4321,8 +4488,9 @@
         houseWinEmissive: 1.65,
         lanternEmissive: 2.3,
         headlightEmissive: 2.4,
-        taillightBase: 1.4,
+        taillightBase: 0.35,
         headlightSpot: 22.0,
+        reflStrength: 0.0,
         birdsLevel: 1.0,
         cricketsLevel: 0.10
       },
@@ -4349,8 +4517,9 @@
         houseWinEmissive: 2.5,
         lanternEmissive: 2.9,
         headlightEmissive: 3.2,
-        taillightBase: 1.9,
+        taillightBase: 0.58,
         headlightSpot: 48.0,
+        reflStrength: 0.55,
         birdsLevel: 0.30,
         cricketsLevel: 0.48
       },
@@ -4376,8 +4545,9 @@
         houseWinEmissive: 3.8,
         lanternEmissive: 4.0,
         headlightEmissive: 4.2,
-        taillightBase: 2.3,
+        taillightBase: 0.85,
         headlightSpot: 140.0,
+        reflStrength: 1.0,
         birdsLevel: 0.0,
         cricketsLevel: 1.0
       }
@@ -4407,8 +4577,9 @@
         houseWinEmissive: 0.65,
         lanternEmissive: 1.2,
         headlightEmissive: 1.1,
-        taillightBase: 0.85,
+        taillightBase: 0.0,
         headlightSpot: 0.0,
+        reflStrength: 0.0,
         birdsLevel: 0.92,
         cricketsLevel: 0.0
       };
@@ -4439,6 +4610,7 @@
         headlightEmissive: p.headlightEmissive,
         taillightBase: p.taillightBase,
         headlightSpot: p.headlightSpot,
+        reflStrength: p.reflStrength,
         birdsLevel: p.birdsLevel,
         cricketsLevel: p.cricketsLevel
       };
@@ -4577,6 +4749,7 @@
       todCurrent.headlightEmissive = lerp(todFrom.headlightEmissive, todTo.headlightEmissive, t);
       todCurrent.taillightBase = lerp(todFrom.taillightBase, todTo.taillightBase, t);
       todCurrent.headlightSpot = lerp(todFrom.headlightSpot, todTo.headlightSpot, t);
+      todCurrent.reflStrength = lerp(todFrom.reflStrength, todTo.reflStrength, t);
       todCurrent.birdsLevel = lerp(todFrom.birdsLevel, todTo.birdsLevel, t);
       todCurrent.cricketsLevel = lerp(todFrom.cricketsLevel, todTo.cricketsLevel, t);
 
@@ -4651,6 +4824,9 @@
       }
       if (ScatterSystem.mats.lanternGlow) {
         ScatterSystem.mats.lanternGlow.emissiveIntensity = todCurrent.lanternEmissive;
+      }
+      if (RoadSystem.reflUniforms) {
+        RoadSystem.reflUniforms.uReflStrength.value = todCurrent.reflStrength;
       }
     }
 
@@ -5491,6 +5667,19 @@
 
         const st = VehicleSystem.state;
         updateTimeOfDayBlend(dt, CLIMATES[gameState.climateId]);
+        if (RoadSystem.reflUniforms) {
+          const fwdX = Math.sin(st.heading);
+          const fwdZ = -Math.cos(st.heading);
+          RoadSystem.reflUniforms.uHeadlightPos.value.set(
+            st.localX + fwdX * 2.95,
+            st.y + 1.05,
+            st.localZ + fwdZ * 2.95
+          );
+          RoadSystem.reflUniforms.uHeadlightDir.value.set(fwdX, -0.05, fwdZ).normalize();
+          if (todCurrent) {
+            RoadSystem.reflUniforms.uReflStrength.value = todCurrent.reflStrength;
+          }
+        }
         updateSunFollow(st.localX, st.y, st.localZ);
         if (ScatterSystem.particleSystem) {
           ScatterSystem.particleSystem.update(dt, elapsedTime, st.localX, st.y, st.localZ);
