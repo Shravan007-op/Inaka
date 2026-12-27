@@ -5192,10 +5192,10 @@
             const ridge = Math.sin((x / size) * Math.PI * 2 * 10 + n1 * 3.8 + n2 * 1.4) * 0.5 + 0.5;
             const fissure = Math.pow(ridge, 0.72) * 0.7 + n2 * 0.2 + n3 * 0.1;
             hh = fissure;
-            rr = 72 + fissure * 44;
-            gg = 54 + fissure * 34;
-            bb = 42 + fissure * 24;
-            rough = 0.96 - fissure * 0.10;
+            rr = 116 + fissure * 68;
+            gg = 108 + fissure * 62;
+            bb = 98 + fissure * 54;
+            rough = 0.95 - fissure * 0.10;
           } else if (kind === 'wood') {
             const plank = ((y * 6) / size) % 1;
             const seam = (plank < 0.06 || plank > 0.94) ? 0.42 : 1.0;
@@ -5487,6 +5487,65 @@
           ctx.beginPath();
           ctx.ellipse(lx, ly, lr, lr * 0.72, rng() * Math.PI, 0, Math.PI * 2);
           ctx.fill();
+        }
+      } else if (kind === 'vine') {
+        // Sinuous hanging vine stem with alternating heart-shaped jungle leaves
+        ctx.strokeStyle = 'rgb(76, 98, 52)';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(size * 0.5, 0);
+        for (let y = 16; y <= size; y += 16) {
+          const t = y / size;
+          const sx = size * 0.5 + Math.sin(t * Math.PI * 2.5) * size * 0.08;
+          ctx.lineTo(sx, y);
+        }
+        ctx.stroke();
+        const leafCount = 18;
+        for (let i = 0; i < leafCount; i++) {
+          const t = 0.05 + (i / leafCount) * 0.92;
+          const sy = t * size;
+          const sx = size * 0.5 + Math.sin(t * Math.PI * 2.5) * size * 0.08;
+          const side = i % 2 === 0 ? 1 : -1;
+          const lSize = (18 + rng() * 18) * (1.0 - t * 0.35);
+          const shade = Math.round(148 + rng() * 98);
+          ctx.fillStyle = `rgb(${Math.max(40, shade - 24)}, ${Math.min(255, shade + 12)}, ${Math.max(30, shade - 38)})`;
+          ctx.save();
+          ctx.translate(sx + side * (6 + rng() * 8), sy);
+          ctx.rotate(side * (0.45 + rng() * 0.55));
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(side * lSize * 0.9, -lSize * 0.45, side * lSize * 1.45, lSize * 0.55);
+          ctx.quadraticCurveTo(side * lSize * 0.35, lSize * 0.95, 0, 0);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (kind === 'palm') {
+        // Graceful pinnate palm / tree-fern frond with slender tapering leaflets
+        ctx.strokeStyle = 'rgb(138, 178, 92)';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(size * 0.5, size * 0.98);
+        ctx.quadraticCurveTo(size * 0.52, size * 0.5, size * 0.5, size * 0.04);
+        ctx.stroke();
+        const pairs = 22;
+        for (let i = 0; i < pairs; i++) {
+          const t = 0.08 + (i / pairs) * 0.86;
+          const sy = size * (1.0 - t);
+          const span = Math.sin(t * Math.PI) * size * 0.44 + size * 0.04;
+          for (const side of [-1, 1]) {
+            const shade = Math.round(158 + rng() * 88);
+            ctx.fillStyle = `rgb(${shade - 14}, ${Math.min(255, shade + 12)}, ${shade - 32})`;
+            ctx.beginPath();
+            ctx.moveTo(size * 0.5, sy);
+            const tipX = size * 0.5 + side * span * (0.86 + rng() * 0.18);
+            const tipY = sy - (12 + t * 24) + rng() * 6;
+            ctx.quadraticCurveTo(size * 0.5 + side * span * 0.5, sy - 10, tipX, tipY);
+            ctx.quadraticCurveTo(size * 0.5 + side * span * 0.42, sy + 6, size * 0.5, sy + 5);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
       }
 
@@ -6307,43 +6366,380 @@
         shaftGeo.translate(0, 12.0, 0);
         this.geoms.lightShaft = shaftGeo;
 
-        // 22. Jungle Forest curving green-tunnel arch tree (rooted outside road edge, canopy meets overhead!)
-        const jaTrunkLow = new THREE.CylinderGeometry(0.32, 0.56, 5.4, 6);
-        jaTrunkLow.translate(0, 2.5, 0);
-        jaTrunkLow.rotateZ(0.14);
-        const jaTrunkMid = new THREE.CylinderGeometry(0.20, 0.34, 5.8, 6);
-        jaTrunkMid.rotateZ(0.66);
-        jaTrunkMid.translate(-2.4, 6.8, 0);
-        const jaLimb = new THREE.CylinderGeometry(0.10, 0.20, 6.2, 5);
-        jaLimb.rotateZ(1.36);
-        jaLimb.translate(-6.2, 9.0, 0);
-        this.geoms.jungleArchTrunk = this.mergeParts([jaTrunkLow, jaTrunkMid, jaLimb]);
+        // 22. 8 DISTINCT FOREST TREE ARCHETYPES (reused across Jungle, Cedar, Shrine & other forest biomes!)
+        const makeTubeBranch = (pts, rStart, rEnd, tubSegs = 7, radSegs = 5) => {
+          const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+          const geo = new THREE.TubeGeometry(curve, tubSegs, 1.0, radSegs, false);
+          const pos = geo.attributes.position;
+          const center = new THREE.Vector3();
+          const v = new THREE.Vector3();
+          for (let i = 0; i <= tubSegs; i++) {
+            const t = i / tubSegs;
+            curve.getPointAt(t, center);
+            const r = lerp(rStart, rEnd, t);
+            for (let j = 0; j <= radSegs; j++) {
+              const idx = i * (radSegs + 1) + j;
+              v.fromBufferAttribute(pos, idx).sub(center).multiplyScalar(r).add(center);
+              pos.setXYZ(idx, v.x, v.y, v.z);
+            }
+          }
+          geo.computeVertexNormals();
+          return geo;
+        };
 
-        const jCanParts = [];
-        for (let b = 0; b < 7; b++) {
-          const p = new THREE.PlaneGeometry(4.8 - b * 0.22, 3.6 - b * 0.16, 2, 1);
-          p.rotateX(-1.18 + (b % 2) * 0.34);
-          p.rotateY((b - 3) * 0.36);
-          p.translate(-2.0 - b * 1.48, 9.8 - b * 0.26, (b % 2 === 0 ? 0.95 : -0.95));
-          jCanParts.push(p);
-        }
-        for (const jc of makeCardCluster(-3.8, 10.6, 0, 5.2, 3.6, 0.9, 6, 5120, 0.22, 0.58)) {
-          jCanParts.push(jc);
-        }
-        for (const jc2 of makeCardCluster(-8.6, 9.4, 0, 4.8, 3.2, 0.8, 5, 5160, 0.22, 0.62)) {
-          jCanParts.push(jc2);
-        }
-        this.geoms.jungleArchCanopy = this.mergeParts(jCanParts);
+        const makeFlatBough = (cx, cy, cz, w, h, yaw, pitch, bend = 0.22) => {
+          const p = new THREE.PlaneGeometry(w, h, 2, 1);
+          const pp = p.attributes.position;
+          for (let vi = 0; vi < pp.count; vi++) {
+            const px = pp.getX(vi);
+            pp.setZ(vi, -(px * px) * bend * 0.22);
+          }
+          p.computeVertexNormals();
+          p.rotateX(pitch);
+          p.rotateY(yaw);
+          p.translate(cx, cy, cz);
+          return p;
+        };
 
-        // 23. Hanging jungle vines draping from overhead edge branches (kept strictly outside car lane!)
-        const vineParts = [];
-        for (let v = 0; v < 4; v++) {
-          const vg = new THREE.PlaneGeometry(0.28 + (v % 2) * 0.12, 3.4 + (v % 3) * 1.1);
-          vg.translate(-1.35 - v * 0.55, 6.2 + (v % 2) * 0.65, (v - 1.5) * 0.85);
-          vg.rotateY((v * 0.8) - 0.5);
-          vineParts.push(vg);
+        this.geoms.forestTypes = [];
+
+        // Archetype 0: Giant Buttress-Root Emergent Tree (flared plank buttresses + tall fluted trunk + broad crown)
+        {
+          const tr = [];
+          const ca = [];
+          const anchors = [];
+          const lrng = createRng(WORLD_SEED + 6101);
+          // 6 dramatic plank buttress fins fanning around root base
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2 + (lrng() - 0.5) * 0.3;
+            const fin = new THREE.BoxGeometry(0.24, 3.8 + lrng() * 1.1, 1.55 + lrng() * 0.55);
+            fin.translate(0, 1.2, 0.82);
+            fin.rotateX(0.32);
+            fin.rotateY(ang);
+            tr.push(fin);
+          }
+          tr.push(makeTubeBranch([[0, -0.5, 0], [0.18, 4.5, -0.1], [-0.15, 9.2, 0.14], [0.1, 13.0, -0.05]], 0.72, 0.34, 8, 7));
+          for (let b = 0; b < 5; b++) {
+            const ang = (b / 5) * Math.PI * 2 + (lrng() - 0.5) * 0.35;
+            const reach = 3.6 + lrng() * 2.1;
+            const startY = 9.4 + lrng() * 2.4;
+            const endY = startY + 2.0 + lrng() * 1.6;
+            const ex = Math.cos(ang) * reach;
+            const ez = Math.sin(ang) * reach;
+            const mx = Math.cos(ang) * reach * 0.52;
+            const mz = Math.sin(ang) * reach * 0.52;
+            tr.push(makeTubeBranch([[0, startY, 0], [mx, startY + 0.9, mz], [ex, endY, ez]], 0.24, 0.08, 6, 5));
+            anchors.push([mx * 1.12, startY + 0.72, mz * 1.12]);
+            anchors.push([ex * 0.82, endY - 0.18, ez * 0.82]);
+            for (const c of makeCardCluster(ex, endY + 0.35, ez, 3.5, 2.5, 0.95, 5, 6120 + b * 29, 0.24, 0.72)) ca.push(c);
+          }
+          for (const c of makeCardCluster(0.1, 14.3, 0, 4.8, 3.2, 1.3, 7, 6199, 0.28, 0.78)) ca.push(c);
+          this.geoms.forestTypes.push({
+            id: 'buttress',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 15.0,
+            isEvergreen: false,
+            isLog: false,
+            canopyMat: 'broad',
+            lodKind: 'broad',
+            branchAnchors: anchors
+          });
         }
-        this.geoms.jungleVine = this.mergeParts(vineParts);
+
+        // Archetype 1: Tall Straight Cedar (crisp spire trunk + layered horizontal drooping needle tiers)
+        {
+          const tr = [];
+          const ca = [];
+          const lrng = createRng(WORLD_SEED + 6201);
+          tr.push(makeBranch(0, -0.5, 0, 0.05, 13.8, -0.04, 0.38, 0.05, 7));
+          const tiers = 7;
+          for (let t = 0; t < tiers; t++) {
+            const frac = 0.34 + (t / (tiers - 1)) * 0.62;
+            const ty = 13.8 * frac;
+            const rad = (1.0 - (t / tiers) * 0.76) * 3.1;
+            const count = Math.max(2, 5 - Math.floor(t / 2));
+            for (let b = 0; b < count; b++) {
+              const ang = (b / count) * Math.PI * 2 + t * 1.1 + (lrng() - 0.5) * 0.4;
+              const bx = Math.cos(ang) * rad * 0.85;
+              const bz = Math.sin(ang) * rad * 0.85;
+              const droop = -0.35 - (1.0 - frac) * 0.55;
+              if (t < tiers - 1) tr.push(makeBranch(0, ty, 0, bx * 0.75, ty + droop * 0.6, bz * 0.75, 0.07, 0.025, 4));
+              ca.push(makeFlatBough(bx * 0.55, ty + droop * 0.4 + 0.15, bz * 0.55, rad * 1.05, 1.85, -ang + Math.PI * 0.5, -1.04 + (lrng() - 0.5) * 0.32, 0.25));
+            }
+          }
+          for (const c of makeCardCluster(0.05, 13.4, -0.04, 1.7, 2.3, 0.25, 4, 6250, 0.12, 0.4)) ca.push(c);
+          this.geoms.forestTypes.push({
+            id: 'straightCedar',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 14.0,
+            isEvergreen: true,
+            isLog: false,
+            canopyMat: 'pine',
+            lodKind: 'pine',
+            branchAnchors: []
+          });
+        }
+
+        // Archetype 2: Thin Young Sapling (slender whippy stem + airy delicate crown)
+        {
+          const tr = [];
+          const ca = [];
+          const lrng = createRng(WORLD_SEED + 6301);
+          tr.push(makeTubeBranch([[0, -0.3, 0], [0.16, 2.4, 0.12], [-0.14, 4.9, -0.08], [0.08, 6.6, 0.06]], 0.13, 0.04, 7, 5));
+          for (let b = 0; b < 3; b++) {
+            const ang = (b / 3) * Math.PI * 2 + 0.6 + (lrng() - 0.5) * 0.5;
+            const sy = 3.8 + b * 0.8;
+            const ex = Math.cos(ang) * (0.95 + lrng() * 0.45);
+            const ez = Math.sin(ang) * (0.95 + lrng() * 0.45);
+            tr.push(makeBranch(0, sy, 0, ex, sy + 1.15, ez, 0.045, 0.018, 4));
+            for (const c of makeCardCluster(ex, sy + 1.25, ez, 1.35, 1.2, 0.45, 3, 6320 + b * 19, 0.25, 0.72)) ca.push(c);
+          }
+          for (const c of makeCardCluster(0.08, 6.9, 0.06, 1.5, 1.4, 0.45, 3, 6399, 0.22, 0.68)) ca.push(c);
+          this.geoms.forestTypes.push({
+            id: 'sapling',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 7.0,
+            isEvergreen: false,
+            isLog: false,
+            canopyMat: 'broad',
+            lodKind: 'broad',
+            branchAnchors: []
+          });
+        }
+
+        // Archetype 3: Twisted Banyan-like Tree (gnarled curved stem + sweeping limbs + REAL hanging aerial roots!)
+        {
+          const tr = [];
+          const ca = [];
+          const anchors = [];
+          const lrng = createRng(WORLD_SEED + 6401);
+          tr.push(makeTubeBranch([[0, -0.5, 0], [0.55, 2.2, 0.28], [-0.45, 4.6, -0.35], [0.22, 6.8, 0.12]], 0.58, 0.34, 8, 6));
+          // Intertwined secondary strangler root stem wrapping trunk
+          tr.push(makeTubeBranch([[0.58, -0.5, -0.38], [-0.28, 1.8, 0.42], [0.35, 4.2, -0.25], [0.1, 6.0, 0.15]], 0.22, 0.12, 7, 5));
+          for (let b = 0; b < 4; b++) {
+            const ang = (b / 4) * Math.PI * 2 + 0.35 + (lrng() - 0.5) * 0.42;
+            const reach = 4.2 + lrng() * 1.8;
+            const startY = 5.4 + (b % 2) * 0.85;
+            const midX = Math.cos(ang) * reach * 0.55;
+            const midZ = Math.sin(ang) * reach * 0.55;
+            const ex = Math.cos(ang) * reach;
+            const ez = Math.sin(ang) * reach;
+            const midY = startY + 1.45 + lrng() * 0.6;
+            const endY = startY + 1.9 + lrng() * 0.9;
+            tr.push(makeTubeBranch([[0.15, startY, 0], [midX, midY, midZ], [ex, endY, ez]], 0.24, 0.09, 7, 5));
+            anchors.push([midX, midY - 0.15, midZ]);
+            anchors.push([ex * 0.84, endY - 0.15, ez * 0.84]);
+            // Hanging aerial prop roots dropping from real horizontal limbs into the ground!
+            const rootCount = b % 2 === 0 ? 2 : 1;
+            for (let r = 0; r < rootCount; r++) {
+              const frac = 0.46 + r * 0.26;
+              const rx = Math.cos(ang) * reach * frac;
+              const rz = Math.sin(ang) * reach * frac;
+              const ry = lerp(midY, endY, r * 0.5) - 0.1;
+              tr.push(makeTubeBranch([
+                [rx, ry, rz],
+                [rx + (lrng() - 0.5) * 0.45, ry * 0.52, rz + (lrng() - 0.5) * 0.45],
+                [rx + (lrng() - 0.5) * 0.65, -0.5, rz + (lrng() - 0.5) * 0.65]
+              ], 0.08 + lrng() * 0.04, 0.055, 6, 4));
+            }
+            for (const c of makeCardCluster(ex * 0.9, endY + 0.55, ez * 0.9, 3.6, 2.3, 1.0, 5, 6420 + b * 31, 0.26, 0.72)) ca.push(c);
+          }
+          for (const c of makeCardCluster(0.1, 8.9, 0.1, 4.4, 2.6, 1.2, 6, 6490, 0.26, 0.76)) ca.push(c);
+          this.geoms.forestTypes.push({
+            id: 'banyan',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 10.2,
+            isEvergreen: false,
+            isLog: false,
+            canopyMat: 'broad',
+            lodKind: 'broad',
+            branchAnchors: anchors
+          });
+        }
+
+        // Archetype 4: Broad Umbrella Canopy Tree (vase trunk -> 5 sweeping arching spokes -> wide flat-topped canopy)
+        {
+          const tr = [];
+          const ca = [];
+          const anchors = [];
+          const lrng = createRng(WORLD_SEED + 6501);
+          tr.push(makeTubeBranch([[0, -0.5, 0], [0.22, 3.8, -0.15], [-0.12, 7.6, 0.1]], 0.46, 0.28, 7, 6));
+          for (let b = 0; b < 5; b++) {
+            const ang = (b / 5) * Math.PI * 2 + (lrng() - 0.5) * 0.28;
+            const reach = 4.6 + lrng() * 1.6;
+            const mx = Math.cos(ang) * reach * 0.55;
+            const mz = Math.sin(ang) * reach * 0.55;
+            const ex = Math.cos(ang) * reach;
+            const ez = Math.sin(ang) * reach;
+            tr.push(makeTubeBranch([[-0.08, 7.2, 0.08], [mx, 9.3, mz], [ex, 10.0 + (lrng() - 0.5) * 0.5, ez]], 0.20, 0.06, 6, 5));
+            anchors.push([mx * 1.15, 9.15, mz * 1.15]);
+            anchors.push([ex * 0.85, 9.85, ez * 0.85]);
+            ca.push(makeFlatBough(ex * 0.82, 10.55 + (lrng() - 0.5) * 0.4, ez * 0.82, 4.8, 3.2, -ang + Math.PI * 0.5, -1.28 + (lrng() - 0.5) * 0.22, 0.22));
+            for (const c of makeCardCluster(ex * 0.9, 10.8, ez * 0.9, 3.2, 1.85, 0.8, 4, 6520 + b * 23, 0.28, 0.72)) ca.push(c);
+          }
+          for (const c of makeCardCluster(0, 11.4, 0, 5.2, 2.2, 1.4, 6, 6590, 0.35, 0.80)) ca.push(c);
+          this.geoms.forestTypes.push({
+            id: 'umbrella',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 12.0,
+            isEvergreen: false,
+            isLog: false,
+            canopyMat: 'broad',
+            lodKind: 'broad',
+            branchAnchors: anchors
+          });
+        }
+
+        // Archetype 5: Forked Trunk Tree (splits clearly at ~3m into asymmetrical twin/triple diverging stems)
+        {
+          const tr = [];
+          const ca = [];
+          const anchors = [];
+          const lrng = createRng(WORLD_SEED + 6601);
+          tr.push(makeBranch(0, -0.5, 0, 0.08, 2.9, 0.05, 0.44, 0.32, 7));
+          const forks = [
+            { x: -2.3, z: 0.9, h: 9.8, rTop: 0.09 },
+            { x: 2.0, z: -1.1, h: 11.2, rTop: 0.10 },
+            { x: 0.3, z: 2.1, h: 8.6, rTop: 0.08 }
+          ];
+          forks.forEach((fk, idx) => {
+            tr.push(makeTubeBranch([
+              [0.08, 2.7, 0.05],
+              [fk.x * 0.55, lerp(2.7, fk.h, 0.5), fk.z * 0.55],
+              [fk.x, fk.h, fk.z]
+            ], 0.24 - idx * 0.02, fk.rTop, 6, 5));
+            anchors.push([fk.x * 0.72, lerp(2.7, fk.h, 0.68), fk.z * 0.72]);
+            // Side limb off each fork
+            const sa = Math.atan2(fk.z, fk.x) + (idx % 2 === 0 ? 0.8 : -0.8);
+            const sx = fk.x + Math.cos(sa) * 1.9;
+            const sz = fk.z + Math.sin(sa) * 1.9;
+            tr.push(makeBranch(fk.x * 0.75, fk.h - 2.0, fk.z * 0.75, sx, fk.h + 0.2, sz, 0.11, 0.04, 4));
+            for (const c of makeCardCluster(fk.x, fk.h + 0.55, fk.z, 3.0, 2.3, 0.85, 5, 6620 + idx * 37, 0.24, 0.74)) ca.push(c);
+            for (const c of makeCardCluster(sx, fk.h + 0.45, sz, 2.1, 1.7, 0.55, 3, 6660 + idx * 17, 0.26, 0.72)) ca.push(c);
+          });
+          this.geoms.forestTypes.push({
+            id: 'forked',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 11.4,
+            isEvergreen: false,
+            isLog: false,
+            canopyMat: 'broad',
+            lodKind: 'broad',
+            branchAnchors: anchors
+          });
+        }
+
+        // Archetype 6: Palm / Tree Fern (curved ringed slender trunk + 10 arched pinnate fronds)
+        {
+          const tr = [];
+          const ca = [];
+          const lrng = createRng(WORLD_SEED + 6701);
+          const h = 7.4;
+          tr.push(makeTubeBranch([[0, -0.4, 0], [0.55, 2.5, 0.2], [0.95, 5.2, 0.05], [0.75, h, -0.15]], 0.24, 0.11, 8, 6));
+          const frondCount = 10;
+          for (let f = 0; f < frondCount; f++) {
+            const ang = (f / frondCount) * Math.PI * 2 + (lrng() - 0.5) * 0.22;
+            const len = 3.2 + lrng() * 1.1;
+            const fg = new THREE.PlaneGeometry(1.45 + lrng() * 0.35, len, 2, 5);
+            fg.translate(0, len * 0.5, 0);
+            const fp = fg.attributes.position;
+            for (let vi = 0; vi < fp.count; vi++) {
+              const fy = fp.getY(vi);
+              const t = fy / len;
+              // Graceful arching droop outward & downward like real fern/palm fronds
+              fp.setZ(vi, fp.getZ(vi) + t * len * 0.72);
+              fp.setY(vi, fy * (1.0 - t * 0.68) - t * t * (f % 2 === 0 ? 1.55 : 1.05));
+            }
+            fg.computeVertexNormals();
+            fg.rotateY(ang);
+            fg.translate(0.75, h - 0.15, -0.15);
+            ca.push(fg);
+          }
+          this.geoms.forestTypes.push({
+            id: 'palm',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 8.0,
+            isEvergreen: true,
+            isLog: false,
+            canopyMat: 'palm',
+            lodKind: 'broad',
+            branchAnchors: []
+          });
+        }
+
+        // Archetype 7: Fallen Mossy Log (weathered horizontal trunk + broken branch stubs + mossy tufts on ridge)
+        {
+          const tr = [];
+          const ca = [];
+          tr.push(makeTubeBranch([[-3.4, 0.24, -0.12], [-1.0, 0.32, 0.10], [1.4, 0.28, -0.06], [3.5, 0.18, 0.08]], 0.48, 0.30, 8, 7));
+          tr.push(makeBranch(-1.2, 0.36, 0.05, -0.8, 1.05, 0.72, 0.12, 0.05, 4));
+          tr.push(makeBranch(1.1, 0.32, -0.04, 1.65, 0.92, -0.62, 0.10, 0.04, 4));
+          for (let m = 0; m < 6; m++) {
+            const mx = -2.6 + m * 1.05;
+            const mz = Math.sin(m * 1.7) * 0.12;
+            const tuft = new THREE.PlaneGeometry(0.95, 0.58);
+            tuft.translate(0, 0.25, 0);
+            tuft.rotateY(m * 1.15);
+            tuft.translate(mx, 0.56 - Math.abs(m - 2.5) * 0.04, mz);
+            ca.push(tuft);
+          }
+          this.geoms.forestTypes.push({
+            id: 'fallenLog',
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 1.2,
+            isEvergreen: true,
+            isLog: true,
+            canopyMat: 'fern',
+            lodKind: null,
+            branchAnchors: []
+          });
+        }
+
+        // 23. 3 curved, leafy hanging vine drape variants (origin y=0 anchors directly INSIDE real branches!)
+        this.geoms.vineVariants = [];
+        const vineLens = [2.6, 3.8, 5.1];
+        for (let vv = 0; vv < 3; vv++) {
+          const vLen = vineLens[vv];
+          const vParts = [];
+          const lrng = createRng(WORLD_SEED + 6900 + vv * 53);
+          const strands = vv === 2 ? 2 : 1;
+          for (let s = 0; s < strands; s++) {
+            const offX = s === 0 ? 0 : (lrng() - 0.5) * 0.48;
+            const offZ = s === 0 ? 0 : (lrng() - 0.5) * 0.48;
+            const sLen = vLen * (s === 0 ? 1.0 : 0.68 + lrng() * 0.22);
+            const curveAmp = 0.24 + lrng() * 0.18;
+            const w = 0.66 + lrng() * 0.24;
+            for (const ang of [0, Math.PI * 0.52]) {
+              const g = new THREE.PlaneGeometry(w, sLen, 1, 7);
+              g.translate(0, -sLen * 0.5, 0);
+              const gp = g.attributes.position;
+              for (let vi = 0; vi < gp.count; vi++) {
+                const vy = gp.getY(vi);
+                const t = -vy / sLen;
+                // Natural sinuous draping curve from locked anchor y=0 down to swinging tip
+                gp.setX(vi, gp.getX(vi) + Math.sin(t * Math.PI * 1.65 + s * 1.4) * curveAmp * t + offX);
+                gp.setZ(vi, gp.getZ(vi) + Math.cos(t * Math.PI * 1.15 + vv) * curveAmp * 0.55 * t + offZ);
+              }
+              g.computeVertexNormals();
+              g.rotateY(ang + vv * 0.7);
+              vParts.push(g);
+            }
+          }
+          this.geoms.vineVariants.push(this.mergeParts(vParts));
+        }
+
+        // Keep legacy aliases pointed at valid archetype parts so nothing else ever references undefined
+        this.geoms.jungleArchTrunk = this.geoms.forestTypes[4].trunk;
+        this.geoms.jungleArchCanopy = this.geoms.forestTypes[4].canopy;
+        this.geoms.jungleVine = this.geoms.vineVariants[0];
 
         // 24. Fallen jungle leaf litter patch resting gently along road shoulders
         const litGeo = new THREE.PlaneGeometry(2.6, 3.4);
@@ -6414,6 +6810,8 @@
         this.foliageTex.grass = createFoliageCardTexture('grass');
         this.foliageTex.flower = createFoliageCardTexture('flower');
         this.foliageTex.bush = createFoliageCardTexture('bush');
+        this.foliageTex.vine = createFoliageCardTexture('vine');
+        this.foliageTex.palm = createFoliageCardTexture('palm');
 
         const attachWindSway = (mat, amp, heightDiv, cacheKey) => {
           mat.onBeforeCompile = (shader) => {
@@ -6612,11 +7010,50 @@
         });
         this.mats.shrub = this.mats.bush;
         this.mats.vine = new THREE.MeshStandardMaterial({
-          color: 0x264c21,
-          roughness: 0.90,
+          color: 0xffffff,
+          map: this.foliageTex.vine,
+          alphaTest: 0.30,
+          roughness: 0.86,
           metalness: 0.0,
           side: THREE.DoubleSide
         });
+        // Keep vine anchor (y=0 inside real branch) stationary while hanging tips gently sway
+        this.mats.vine.onBeforeCompile = (shader) => {
+          shader.uniforms.uWindTime = this.windUniforms.uTime;
+          shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader;
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            float vDrop = clamp(-position.y / 4.2, 0.0, 1.3);
+            float vPhase = 0.0;
+            #ifdef USE_INSTANCING
+              vPhase = instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17;
+            #endif
+            float vGust = sin(uWindTime * 1.1 + vPhase) * 0.65 + sin(uWindTime * 2.0 + vPhase * 1.6) * 0.35;
+            transformed.x += vGust * 0.20 * vDrop * vDrop;
+            transformed.z += cos(uWindTime * 0.9 + vPhase * 1.2) * 0.10 * vDrop * vDrop;`
+          );
+        };
+        this.mats.vine.customProgramCacheKey = () => 'sway-vine-hanging';
+
+        this.mats.palm = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.palm,
+          alphaTest: 0.30,
+          roughness: 0.82,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
+        attachWindSway(this.mats.palm, 0.18, 7.5, 'sway-palm');
+        this.mats.forestLeaf = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.broad,
+          alphaTest: 0.38,
+          side: THREE.DoubleSide,
+          roughness: 0.82,
+          metalness: 0.02
+        });
+        attachWindSway(this.mats.forestLeaf, 0.18, 8.5, 'sway-forest-leaf');
         this.mats.leafLitter = new THREE.MeshStandardMaterial({
           color: 0x624e28,
           map: this.foliageTex.broad,
@@ -6891,6 +7328,8 @@
 
         const pineVariants = [[], [], [], []];
         const broadVariants = [[], [], [], []];
+        const forestTypeItems = [[], [], [], [], [], [], [], []];
+        const vineVariantItems = [[], [], []];
         const rockVariants = [[], [], []];
         const grassTufts = [];
         const wildflowers = [];
@@ -7547,41 +7986,242 @@
           }
         }
 
-        // Jungle Forest biome: narrow road through towering green canopy tunnel with vines, ferns, bushes & fallen leaves!
+        // Shared forest tree helpers: 8 distinct archetypes, bark/leaf variation, real branch-attached curved leafy vines
+        const pickBarkHex = (typeIdx) => {
+          const r = rng();
+          // Brightened multipliers over neutral warm-grey bark texture so brown / grey / mossy stay distinct
+          const browns = [0x825d40, 0x946b48, 0x6f4e36, 0xa27752];
+          const greys = [0xb6b8b6, 0xa0a4a2, 0xc4c0b6, 0x969b99];
+          const mossies = [0x769960, 0x688b54, 0x88a46c, 0x5c7c4a];
+          if (typeIdx === 7 || typeIdx === 0 || typeIdx === 3) {
+            if (r < 0.44) return mossies[Math.floor(rng() * mossies.length)];
+            if (r < 0.78) return browns[Math.floor(rng() * browns.length)];
+            return greys[Math.floor(rng() * greys.length)];
+          }
+          if (typeIdx === 1) {
+            if (r < 0.46) return browns[Math.floor(rng() * browns.length)];
+            if (r < 0.80) return greys[Math.floor(rng() * greys.length)];
+            return mossies[Math.floor(rng() * mossies.length)];
+          }
+          if (r < 0.36) return browns[Math.floor(rng() * browns.length)];
+          if (r < 0.70) return greys[Math.floor(rng() * greys.length)];
+          return mossies[Math.floor(rng() * mossies.length)];
+        };
+
+        const pickLeafHex = (typeIdx, regionId) => {
+          const junglePalette = [0x245622, 0x2f6b28, 0x1e4a1f, 0x3b782e, 0x456e2b, 0x285f30, 0x527d32];
+          const cedarPalette = [0x1f4526, 0x27522c, 0x1b3c22, 0x335d2c, 0x2c4f24, 0x3d6334];
+          const pal = regionId === 'jungle_forest' ? junglePalette : cedarPalette;
+          if (typeIdx === 6) return [0x3b7e2d, 0x4d8c34, 0x2f6a25, 0x5c943c][Math.floor(rng() * 4)];
+          if (typeIdx === 7) return [0x4c7c32, 0x3c6928, 0x628c3a][Math.floor(rng() * 3)];
+          return pal[Math.floor(rng() * pal.length)];
+        };
+
+        const pickForestType = (regionId, forEdge = false, allowLog = true) => {
+          const r = rng();
+          if (regionId === 'jungle_forest') {
+            if (forEdge) {
+              if (r < 0.22) return 4; // Umbrella
+              if (r < 0.42) return 3; // Banyan w/ aerial roots
+              if (r < 0.57) return 0; // Giant buttress
+              if (r < 0.70) return 5; // Forked trunk
+              if (r < 0.83) return 6; // Palm / tree fern
+              if (r < 0.93) return 2; // Thin young sapling
+              return 1;               // Tall straight cedar
+            }
+            if (allowLog && r < 0.08) return 7; // Fallen mossy log
+            if (r < 0.24) return 0; // Buttress
+            if (r < 0.36) return 1; // Straight cedar
+            if (r < 0.49) return 2; // Sapling
+            if (r < 0.63) return 3; // Banyan
+            if (r < 0.76) return 4; // Umbrella
+            if (r < 0.88) return 5; // Forked
+            return 6;               // Palm / tree fern
+          }
+          if (regionId === 'cedar_forest') {
+            if (forEdge) {
+              if (r < 0.34) return 1; // Straight cedar
+              if (r < 0.50) return 5; // Forked
+              if (r < 0.64) return 0; // Buttress
+              if (r < 0.76) return 4; // Umbrella
+              if (r < 0.88) return 2; // Sapling
+              return 6;               // Tree fern / palm
+            }
+            if (allowLog && r < 0.08) return 7;
+            if (r < 0.44) return 1; // Dominant straight cedar
+            if (r < 0.58) return 0; // Giant buttress
+            if (r < 0.70) return 5; // Forked
+            if (r < 0.82) return 2; // Sapling
+            if (r < 0.90) return 4; // Umbrella
+            if (r < 0.95) return 3; // Banyan
+            return 6;               // Tree fern
+          }
+          if (regionId === 'shrine_forest') {
+            if (allowLog && r < 0.06) return 7;
+            if (r < 0.34) return 1; // Straight cedar
+            if (r < 0.52) return 0; // Giant buttress
+            if (r < 0.66) return 5; // Forked
+            if (r < 0.78) return 3; // Banyan
+            if (r < 0.88) return 2; // Sapling
+            if (r < 0.95) return 4; // Umbrella
+            return 6;               // Tree fern
+          }
+          // Mountain pass / river valley / general forest evergreens
+          if (allowLog && r < 0.06) return 7;
+          if (r < 0.42) return 1;
+          if (r < 0.60) return 5;
+          if (r < 0.74) return 2;
+          if (r < 0.86) return 0;
+          if (r < 0.94) return 4;
+          return 6;
+        };
+
+        const targetHeightForType = (typeIdx, regionId) => {
+          const isJungle = regionId === 'jungle_forest';
+          if (typeIdx === 0) return 15.0 + rng() * (isJungle ? 10.0 : 8.5);  // 15–25 m giant buttress
+          if (typeIdx === 1) return 11.5 + rng() * (isJungle ? 13.0 : 12.0); // 11.5–24.5 m tall straight cedar
+          if (typeIdx === 2) return 4.0 + rng() * 5.2;                       // 4–9.2 m thin young sapling
+          if (typeIdx === 3) return 8.8 + rng() * (isJungle ? 7.8 : 6.0);    // 8.8–16.6 m twisted banyan
+          if (typeIdx === 4) return 10.5 + rng() * (isJungle ? 8.5 : 6.5);   // 10.5–19 m broad umbrella
+          if (typeIdx === 5) return 8.2 + rng() * (isJungle ? 8.8 : 7.0);    // 8.2–17 m forked trunk
+          if (typeIdx === 6) return 4.2 + rng() * 6.8;                       // 4.2–11 m palm / tree fern
+          return 1.0;                                                        // Fallen mossy log
+        };
+
+        const _vAnchor = new THREE.Vector3();
+        const addForestTree = (typeIdx, lx, lz, wx, wz, y, ny, regionId, leanPitch, leanRoll, yaw, attachVines = false) => {
+          const arch = this.geoms.forestTypes[typeIdx];
+          if (!arch) return false;
+          if (arch.isLog) {
+            const logScale = 0.75 + rng() * 0.70;
+            const logThick = 0.78 + rng() * 0.48;
+            _dummy.position.set(lx, y - 0.14 - (1.0 - ny) * 0.8, lz);
+            _dummy.rotation.set((rng() - 0.5) * 0.22, yaw, (rng() - 0.5) * 0.22);
+            _dummy.scale.set(logScale, logThick, logThick);
+            _dummy.updateMatrix();
+            forestTypeItems[typeIdx].push({
+              mat: _dummy.matrix.clone(),
+              barkHex: pickBarkHex(typeIdx),
+              leafHex: pickLeafHex(typeIdx, regionId),
+              colorIdx: Math.floor(rng() * 5),
+              jitter: (rng() - 0.5) * 0.16
+            });
+            return true;
+          }
+          const hTarget = targetHeightForType(typeIdx, regionId);
+          const sY = hTarget / arch.baseHeight;
+          const thickness = (typeIdx === 2 ? 0.70 : 0.72) + rng() * (typeIdx === 0 || typeIdx === 3 ? 0.68 : 0.52);
+          const sXZ = sY * thickness * (typeIdx === 1 ? 0.85 : 0.92);
+          const sink = 0.45 + (1.0 - ny) * 3.8 + (typeIdx === 0 ? 0.35 : 0.0);
+          _dummy.position.set(lx, y - sink, lz);
+          _dummy.rotation.set(leanPitch, yaw, leanRoll);
+          _dummy.scale.set(sXZ, sY, sXZ);
+          _dummy.updateMatrix();
+          const matClone = _dummy.matrix.clone();
+          const item = {
+            mat: matClone,
+            barkHex: pickBarkHex(typeIdx),
+            leafHex: pickLeafHex(typeIdx, regionId),
+            colorIdx: Math.floor(rng() * 5),
+            jitter: (rng() - 0.5) * 0.16,
+            isJungle: regionId === 'jungle_forest'
+          };
+          forestTypeItems[typeIdx].push(item);
+
+          // Register overhead jungle foliage positions for falling green leaves
+          if (regionId === 'jungle_forest' && (typeIdx === 0 || typeIdx === 3 || typeIdx === 4 || typeIdx === 5)) {
+            chunkBambooStands.push({ wx, wy: y + hTarget * 0.72, wz, radius: 3.4 * Math.min(1.4, sXZ) });
+          }
+
+          // Attach real curved leafy vines directly inside this tree's overhead branches!
+          if (attachVines && arch.branchAnchors.length > 0 && rng() < (qSetting === 'low' ? 0.55 : 0.86)) {
+            const vinePickCount = qSetting === 'low' ? 1 : (1 + (rng() < 0.62 ? 1 : 0));
+            for (let vi = 0; vi < vinePickCount; vi++) {
+              const a = arch.branchAnchors[Math.floor(rng() * arch.branchAnchors.length)];
+              _vAnchor.set(a[0], a[1], a[2]).applyMatrix4(matClone);
+              const avx = baseWX + _vAnchor.x;
+              const avz = baseWZ + _vAnchor.z;
+              const avy = _vAnchor.y;
+              const roadChk = RoadSystem.queryNearest(avx, avz);
+              const vIdx = Math.floor(rng() * 3);
+              const approxLen = vIdx === 0 ? 2.6 : (vIdx === 1 ? 3.8 : 5.1);
+              const vScale = 0.78 + rng() * 0.45;
+              // Never hang a vine low over the driving lane or camera corridor
+              if (Math.abs(roadChk.signedOffset) < ROAD_HALF_WIDTH + 2.05) {
+                if (avy - approxLen * vScale < roadChk.y + 5.2) continue;
+              }
+              _dummy.position.set(_vAnchor.x, avy + 0.08, _vAnchor.z);
+              _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+              _dummy.scale.set(0.85 + rng() * 0.42, vScale, 0.85 + rng() * 0.42);
+              _dummy.updateMatrix();
+              vineVariantItems[vIdx].push({
+                mat: _dummy.matrix.clone(),
+                leafHex: [0x2f6824, 0x3f7b2c, 0x24551d, 0x4f8434][Math.floor(rng() * 4)]
+              });
+            }
+          }
+          return true;
+        };
+
+        // Jungle Forest biome: irregular jittered clusters arching unevenly over road with light gaps, real leafy vines, ferns, bushes & fallen leaves!
         if (chunkRegion === 'jungle_forest') {
-          // Dense arching canopy trees starting right at road edge (behind any guardrail), meeting overhead!
-          const archStep = qSetting === 'low' ? 9.5 : 6.8;
-          for (let rs = minS; rs <= maxS; rs += archStep) {
+          let rs = minS + rng() * 6.0;
+          while (rs <= maxS) {
+            rs += 5.0 + rng() * 10.5; // Irregular spacing — NO uniform rows!
             if (getRegionAtS(rs).id !== 'jungle_forest') continue;
             if (getBridgeFactorAtS(rs, 8).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
             const sp = RoadSystem.sampleAtS(rs);
-            for (const side of [-1, 1]) {
-              const lat = side * (ROAD_HALF_WIDTH + 2.55 + rng() * 1.25);
-              const wx = sp.x + sp.nx * lat;
-              const wz = sp.z + sp.nz * lat;
-              if (!inChunk(wx, wz, 0.8)) continue;
-              const y = getTerrainHeight(wx, wz);
-              const yaw = side > 0 ? -sp.heading : (-sp.heading + Math.PI);
-              _dummy.position.set(wx - baseWX, y - 0.8, wz - baseWZ);
-              _dummy.rotation.set(0, yaw + (rng() - 0.5) * 0.22, 0);
-              const sc = 0.92 + rng() * 0.28;
-              _dummy.scale.set(sc, sc * (0.95 + rng() * 0.18), sc);
-              _dummy.updateMatrix();
-              jungleArches.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
-              chunkBambooStands.push({ wx, wy: y + 8.6 * sc, wz, radius: 3.4 });
-
-              // Hanging vines framing both road flanks (kept safely outside driving lane)
-              if (rng() < (qSetting === 'low' ? 0.55 : 0.82)) {
-                jungleVines.push({ mat: _dummy.matrix.clone() });
+            const sideMode = rng();
+            const sides = sideMode < 0.34 ? [-1] : (sideMode < 0.68 ? [1] : [-1, 1]);
+            for (const side of sides) {
+              const clusterSize = 1 + (rng() < 0.58 ? 1 : 0) + (rng() < 0.24 ? 1 : 0);
+              for (let ci = 0; ci < clusterSize; ci++) {
+                const subS = rs + (rng() - 0.5) * 6.5;
+                if (getRegionAtS(subS).id !== 'jungle_forest') continue;
+                const spC = RoadSystem.sampleAtS(subS);
+                const tIdx = pickForestType('jungle_forest', true, false);
+                const isWideCanopy = (tIdx === 0 || tIdx === 3 || tIdx === 4 || tIdx === 5);
+                const minLat = isWideCanopy ? (ROAD_HALF_WIDTH + 4.0) : (ROAD_HALF_WIDTH + 3.1);
+                const lat = side * (minLat + rng() * (ci === 0 ? 3.8 : 9.5));
+                const wx = spC.x + spC.nx * lat;
+                const wz = spC.z + spC.nz * lat;
+                if (!inChunk(wx, wz, 0.8)) continue;
+                if (!canPlace(wx - baseWX, wz - baseWZ, isWideCanopy ? 2.4 : 1.5)) continue;
+                const y = getTerrainHeight(wx, wz);
+                getTerrainNormal(wx, wz, _v1);
+                if (_v1.y < 0.36) continue;
+                // Gentle lean toward road so canopy arches unevenly overhead without blocking lane/camera
+                const inwardX = -spC.nx * side;
+                const inwardZ = -spC.nz * side;
+                const leanAmt = isWideCanopy ? (0.09 + rng() * 0.13) : ((rng() - 0.25) * 0.14);
+                const leanPitch = inwardZ * leanAmt + (rng() - 0.5) * 0.06;
+                const leanRoll = -inwardX * leanAmt + (rng() - 0.5) * 0.06;
+                if (addForestTree(tIdx, wx - baseWX, wz - baseWZ, wx, wz, y, _v1.y, 'jungle_forest', leanPitch, leanRoll, rng() * Math.PI * 2, isWideCanopy)) {
+                  occupied.push({ x: wx - baseWX, z: wz - baseWZ, r: isWideCanopy ? 2.2 : 1.4 });
+                }
+              }
+              // Occasional fallen mossy log tucked right outside the jungle verge
+              if (rng() < 0.24) {
+                const lLat = side * (ROAD_HALF_WIDTH + 4.2 + rng() * 7.5);
+                const lwx = sp.x + sp.nx * lLat;
+                const lwz = sp.z + sp.nz * lLat;
+                if (inChunk(lwx, lwz, 1.5) && canPlace(lwx - baseWX, lwz - baseWZ, 2.2)) {
+                  const ly = getTerrainHeight(lwx, lwz);
+                  getTerrainNormal(lwx, lwz, _v1);
+                  if (_v1.y >= 0.62) {
+                    addForestTree(7, lwx - baseWX, lwz - baseWZ, lwx, lwz, ly, _v1.y, 'jungle_forest', 0, 0, rng() * Math.PI * 2, false);
+                    occupied.push({ x: lwx - baseWX, z: lwz - baseWZ, r: 2.0 });
+                  }
+                }
               }
             }
           }
           // Fallen leaf litter resting along road shoulders inside Jungle Forest
           const litStep = qSetting === 'low' ? 12.0 : 7.0;
-          for (let rs = minS; rs <= maxS; rs += litStep) {
-            if (getRegionAtS(rs).id !== 'jungle_forest') continue;
-            if (getBridgeFactorAtS(rs, 6).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
-            const sp = RoadSystem.sampleAtS(rs);
+          for (let lrs = minS; lrs <= maxS; lrs += litStep) {
+            if (getRegionAtS(lrs).id !== 'jungle_forest') continue;
+            if (getBridgeFactorAtS(lrs, 6).factor > 0.25 || getTunnelSpanFactor(lrs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(lrs);
             for (const side of [-1, 1]) {
               const lat = side * (ROAD_HALF_WIDTH - 1.15 + rng() * 1.9);
               const wx = sp.x + sp.nx * lat;
@@ -7594,14 +8234,14 @@
               leafLitters.push({ mat: _dummy.matrix.clone() });
             }
           }
-          // Solid wall of layered roadside shrubs & giant ferns so no bare ground or empty sky peeks through
+          // Dense irregular roadside shrubs & giant ferns framing both verges
           const vergeStep = qSetting === 'low' ? 7.5 : 4.2;
-          for (let rs = minS; rs <= maxS; rs += vergeStep) {
-            if (getRegionAtS(rs).id !== 'jungle_forest') continue;
-            if (getBridgeFactorAtS(rs, 6).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
-            const sp = RoadSystem.sampleAtS(rs);
+          for (let vrs = minS; vrs <= maxS; vrs += vergeStep) {
+            if (getRegionAtS(vrs).id !== 'jungle_forest') continue;
+            if (getBridgeFactorAtS(vrs, 6).factor > 0.25 || getTunnelSpanFactor(vrs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(vrs + (rng() - 0.5) * 2.2);
             for (const side of [-1, 1]) {
-              const lat = side * (ROAD_HALF_WIDTH + 2.1 + rng() * 4.5);
+              const lat = side * (ROAD_HALF_WIDTH + 2.2 + rng() * 5.2);
               const wx = sp.x + sp.nx * lat;
               const wz = sp.z + sp.nz * lat;
               if (!inChunk(wx, wz, 0.8)) continue;
@@ -7612,7 +8252,7 @@
               _dummy.updateMatrix();
               shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
               if (rng() < 0.85) {
-                _dummy.position.set(wx - baseWX + (rng() - 0.5) * 2.2, y - 0.08, wz - baseWZ + (rng() - 0.5) * 2.2);
+                _dummy.position.set(wx - baseWX + (rng() - 0.5) * 2.4, y - 0.08, wz - baseWZ + (rng() - 0.5) * 2.4);
                 _dummy.scale.setScalar(1.15 + rng() * 1.05);
                 _dummy.updateMatrix();
                 ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
@@ -7638,7 +8278,7 @@
             if (f % 2 === 0) shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
             else ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
           }
-          // Soft angled light shafts piercing the misty green jungle canopy
+          // Soft angled light shafts piercing the gaps between jungle clusters
           const shaftCount = qSetting === 'low' ? 4 : 9;
           for (let sh = 0; sh < shaftCount; sh++) {
             const lx = 10 + rng() * (CHUNK_SIZE - 20);
@@ -7656,27 +8296,32 @@
           }
         }
 
-        // Cedar Forest biome: cathedral tall Japanese sugi/cedars, overhanging limbs, shrubs, ferns & soft light shafts
+        // Cedar Forest biome: irregular clusters of towering cedars, buttress giants, forked stems, saplings, fallen logs & ferns
         if (chunkRegion === 'cedar_forest') {
-          // Arching canopy limbs reaching high over road (sampled along road spline, keeping road & guardrails clear)
-          for (let rs = minS; rs <= maxS; rs += 10.5) {
+          let rs = minS + rng() * 7.0;
+          while (rs <= maxS) {
+            rs += 6.5 + rng() * 12.0; // Irregular edge spacing — NO rows!
             if (getRegionAtS(rs).id !== 'cedar_forest') continue;
             if (getBridgeFactorAtS(rs, 8).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
             const sp = RoadSystem.sampleAtS(rs);
-            for (const side of [-1, 1]) {
-              if (rng() < 0.24) continue;
-              const lat = side * (ROAD_HALF_WIDTH + 4.9 + rng() * 1.8);
+            const sides = rng() < 0.35 ? [-1] : (rng() < 0.70 ? [1] : [-1, 1]);
+            for (const side of sides) {
+              const tIdx = pickForestType('cedar_forest', true, false);
+              const isWide = (tIdx === 0 || tIdx === 3 || tIdx === 4 || tIdx === 5);
+              const lat = side * ((isWide ? ROAD_HALF_WIDTH + 5.2 : ROAD_HALF_WIDTH + 4.0) + rng() * 5.8);
               const wx = sp.x + sp.nx * lat;
               const wz = sp.z + sp.nz * lat;
               if (!inChunk(wx, wz, 1.0)) continue;
+              if (!canPlace(wx - baseWX, wz - baseWZ, isWide ? 2.4 : 1.7)) continue;
               const y = getTerrainHeight(wx, wz);
-              const yaw = side > 0 ? -sp.heading : (-sp.heading + Math.PI);
-              _dummy.position.set(wx - baseWX, y - 0.85, wz - baseWZ);
-              _dummy.rotation.set(0, yaw + (rng() - 0.5) * 0.24, 0);
-              const sc = 0.88 + rng() * 0.34;
-              _dummy.scale.set(sc, sc * (0.94 + rng() * 0.16), sc);
-              _dummy.updateMatrix();
-              overhangBoughs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.10 });
+              getTerrainNormal(wx, wz, _v1);
+              if (_v1.y < 0.42) continue;
+              const inwardX = -sp.nx * side;
+              const inwardZ = -sp.nz * side;
+              const leanAmt = isWide ? (0.06 + rng() * 0.10) : ((rng() - 0.3) * 0.09);
+              if (addForestTree(tIdx, wx - baseWX, wz - baseWZ, wx, wz, y, _v1.y, 'cedar_forest', inwardZ * leanAmt, -inwardX * leanAmt, rng() * Math.PI * 2, false)) {
+                occupied.push({ x: wx - baseWX, z: wz - baseWZ, r: isWide ? 2.2 : 1.5 });
+              }
             }
           }
           // Extra roadside ferns & undergrowth right along both verges
@@ -7809,82 +8454,90 @@
           }
         }
 
-        // Jittered grid scatter for region-weighted pines + seasonal sakura/maple trees (scaled by quality)
-        const baseTreeDensity = chunkRegion === 'jungle_forest' ? 0.96
-          : (chunkRegion === 'cedar_forest' ? 0.94
-          : (chunkRegion === 'mountain_pass' ? 0.78
-          : (chunkRegion === 'shrine_forest' ? 0.72
-          : (chunkRegion === 'river_valley' ? 0.52
-          : (chunkRegion === 'lake_shore' ? 0.44
-          : (chunkRegion === 'coast' ? 0.32
-          : (chunkRegion === 'bamboo_grove' ? 0.02
-          : (chunkRegion === 'village' ? 0.30 : 0.18))))))));
-        const treeDensity = baseTreeDensity * (chunkRegion === 'jungle_forest' ? Math.max(0.70, qMult) : qMult);
-        const cell = chunkRegion === 'jungle_forest' ? 7.6
-          : (chunkRegion === 'cedar_forest' ? 8.6
-          : (chunkRegion === 'mountain_pass' ? 11.2 : 12.6));
-        const cells = Math.floor(CHUNK_SIZE / cell);
+        // Irregular clustered interior tree scatter (NO regular grid rows!) across all forest & countryside biomes
+        const isDenseBiome = (chunkRegion === 'jungle_forest' || chunkRegion === 'cedar_forest');
+        const isForestBiome = (chunkRegion === 'jungle_forest' || chunkRegion === 'cedar_forest' || chunkRegion === 'shrine_forest');
+        const baseTreeCount = chunkRegion === 'jungle_forest' ? 115
+          : (chunkRegion === 'cedar_forest' ? 92
+          : (chunkRegion === 'shrine_forest' ? 62
+          : (chunkRegion === 'mountain_pass' ? 54
+          : (chunkRegion === 'river_valley' ? 34
+          : (chunkRegion === 'lake_shore' ? 26
+          : (chunkRegion === 'coast' ? 18
+          : (chunkRegion === 'bamboo_grove' ? 2
+          : (chunkRegion === 'village' ? 18 : 12))))))));
+        const targetTreeCount = Math.round(baseTreeCount * (chunkRegion === 'jungle_forest' ? Math.max(0.68, qMult) : qMult));
+        const clusterHubCount = Math.max(2, chunkRegion === 'jungle_forest' ? 8 : (chunkRegion === 'cedar_forest' ? 6 : 4));
+        const clusterHubs = [];
+        for (let h = 0; h < clusterHubCount; h++) {
+          clusterHubs.push({
+            x: 8 + rng() * (CHUNK_SIZE - 16),
+            z: 8 + rng() * (CHUNK_SIZE - 16),
+            r: 10 + rng() * 16
+          });
+        }
+        let placedTrees = 0;
+        const maxAttempts = targetTreeCount * 3;
+        for (let attempt = 0; attempt < maxAttempts && placedTrees < targetTreeCount; attempt++) {
+          let lx, lz;
+          if (rng() < 0.72) {
+            const hub = clusterHubs[Math.floor(rng() * clusterHubs.length)];
+            const rad = Math.sqrt(rng()) * hub.r;
+            const ang = rng() * Math.PI * 2;
+            lx = hub.x + Math.cos(ang) * rad;
+            lz = hub.z + Math.sin(ang) * rad;
+          } else {
+            lx = 2 + rng() * (CHUNK_SIZE - 4);
+            lz = 2 + rng() * (CHUNK_SIZE - 4);
+          }
+          if (lx < 1 || lx > CHUNK_SIZE - 1 || lz < 1 || lz > CHUNK_SIZE - 1) continue;
+          const wx = baseWX + lx;
+          const wz = baseWZ + lz;
+          if (isHeroShrineZone(wx, wz)) continue;
 
-        for (let gz = 0; gz < cells; gz++) {
-          for (let gx = 0; gx < cells; gx++) {
-            if (rng() > treeDensity) continue;
-            const lx = (gx + 0.15 + rng() * 0.70) * cell;
-            const lz = (gz + 0.15 + rng() * 0.70) * cell;
-            const wx = baseWX + lx;
-            const wz = baseWZ + lz;
-            if (isHeroShrineZone(wx, wz)) continue;
+          const minRoadClear = chunkRegion === 'jungle_forest' ? (ROAD_HALF_WIDTH + 3.8)
+            : (chunkRegion === 'cedar_forest' ? (ROAD_HALF_WIDTH + 5.0) : (ROAD_HALF_WIDTH + 6.0));
+          const chk = isClearOfRoadAndWater(wx, wz, minRoadClear, 3.8);
+          if (!chk) continue;
+          if (!canPlace(lx, lz, isDenseBiome ? 2.0 : 2.8)) continue;
 
-            const isDense = (chunkRegion === 'jungle_forest' || chunkRegion === 'cedar_forest');
-            const minRoadClear = chunkRegion === 'jungle_forest' ? (ROAD_HALF_WIDTH + 3.6)
-              : (chunkRegion === 'cedar_forest' ? (ROAD_HALF_WIDTH + 5.2) : (ROAD_HALF_WIDTH + 6.0));
-            const chk = isClearOfRoadAndWater(wx, wz, minRoadClear, 3.8);
-            if (!chk) continue;
-            if (!canPlace(lx, lz, isDense ? 2.0 : 3.0)) continue;
+          const y = getTerrainHeight(wx, wz);
+          getTerrainNormal(wx, wz, _v1);
+          const minNy = chunkRegion === 'jungle_forest' ? 0.36 : (chunkRegion === 'cedar_forest' ? 0.42 : 0.70);
+          if (_v1.y < minNy) continue;
 
-            const y = getTerrainHeight(wx, wz);
-            getTerrainNormal(wx, wz, _v1);
-            const minNy = chunkRegion === 'jungle_forest' ? 0.38 : (chunkRegion === 'cedar_forest' ? 0.42 : 0.72);
-            if (_v1.y < minNy) continue;
+          const nearRoadBoost = (chk.regionId === 'jungle_forest' || chk.regionId === 'cedar_forest' || chk.regionId === 'bamboo_grove') ? 0.0
+            : (chk.regionId === 'river_valley' || chk.regionId === 'lake_shore' ? 0.56
+            : (chk.regionId === 'mountain_pass' || chk.regionId === 'coast' ? 0.16
+            : (chk.road.dist < 24.0 ? 0.52 : 0.24)));
 
-            // Layered jungle canopy: emergent tall trunks + shorter understory trees filling gaps
-            const isUnderstory = chunkRegion === 'jungle_forest' && rng() < 0.36;
-            const denseTall = isUnderstory ? (0.58 + rng() * 0.24)
-              : (isDense ? (1.28 + rng() * 0.58) : 1.0);
-            const giantCedar = chk.regionId === 'shrine_forest' && rng() < 0.25 ? 1.38 : 1.0;
-            const scale = (0.78 + rng() * 0.62) * giantCedar * denseTall;
+          if (rng() < nearRoadBoost) {
+            // Preserve Sakura / Maple seasonal broadleaf accents outside dense evergreen forests
+            const scale = 0.80 + rng() * 0.65;
             const sy = scale * (0.9 + rng() * 0.28);
-            const slopeSink = (isDense ? 0.65 : 0.30) + (1.0 - _v1.y) * (isDense ? 4.5 : 2.8);
+            const slopeSink = 0.32 + (1.0 - _v1.y) * 2.8;
             _dummy.position.set(lx, y - slopeSink, lz);
-            _dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
+            _dummy.rotation.set((rng() - 0.5) * 0.06, rng() * Math.PI * 2, (rng() - 0.5) * 0.06);
             _dummy.scale.set(scale * (0.9 + rng() * 0.2), sy, scale * (0.9 + rng() * 0.2));
             _dummy.updateMatrix();
-
-            const nearRoadBoost = (chk.regionId === 'jungle_forest' || chk.regionId === 'cedar_forest' || chk.regionId === 'bamboo_grove') ? 0.0
-              : (chk.regionId === 'river_valley' || chk.regionId === 'lake_shore' ? 0.62
-              : (chk.regionId === 'mountain_pass' || chk.regionId === 'coast' ? 0.18
-              : (chk.road.dist < 24.0 ? 0.55 : 0.26)));
-            const groveN = noise2D(wx * 0.045, wz * 0.045, WORLD_SEED + 733);
-            if (!isDense && groveN < 0.28 && rng() < 0.62) continue;
-
-            const seasonalPick = rng() < nearRoadBoost;
-            const variantIdx = Math.floor(rng() * 4);
-            const item = {
+            broadVariants[Math.floor(rng() * 4)].push({
               mat: _dummy.matrix.clone(),
               colorIdx: Math.floor(rng() * 5),
               jitter: (rng() - 0.5) * 0.14
-            };
-            if (seasonalPick) {
-              broadVariants[variantIdx].push(item);
-              chunkSeasonalTrees.push({
-                wx,
-                wy: y - slopeSink + sy * 4.8,
-                wz,
-                radius: scale * 2.9
-              });
-            } else {
-              pineVariants[variantIdx].push(item);
-            }
-            occupied.push({ x: lx, z: lz, r: isDense ? 1.8 : 2.5 });
+            });
+            chunkSeasonalTrees.push({ wx, wy: y - slopeSink + sy * 4.8, wz, radius: scale * 2.9 });
+            occupied.push({ x: lx, z: lz, r: 2.4 });
+            placedTrees++;
+            continue;
+          }
+
+          const tIdx = pickForestType(chk.regionId, false, true);
+          const leanPitch = (rng() - 0.5) * (tIdx === 1 ? 0.06 : 0.12);
+          const leanRoll = (rng() - 0.5) * (tIdx === 1 ? 0.06 : 0.12);
+          const hangVines = (chk.regionId === 'jungle_forest' && chk.road.dist < 20.0);
+          if (addForestTree(tIdx, lx, lz, wx, wz, y, _v1.y, chk.regionId, leanPitch, leanRoll, rng() * Math.PI * 2, hangVines)) {
+            occupied.push({ x: lx, z: lz, r: tIdx === 7 ? 2.1 : (isForestBiome ? 1.85 : 2.5) });
+            placedTrees++;
           }
         }
 
@@ -8049,6 +8702,34 @@
             }
           }
         }
+        // 8 distinct forest tree archetypes with per-instance bark (dark brown/grey/mossy) and leaf shade tints
+        const allLodForestPine = [];
+        const allLodForestBroad = [];
+        for (let t = 0; t < this.geoms.forestTypes.length; t++) {
+          const items = forestTypeItems[t];
+          if (items.length === 0) continue;
+          const arch = this.geoms.forestTypes[t];
+          addInst(this.makeInstanced(
+            arch.trunk, this.mats.trunk, items, !arch.isLog, true,
+            (item, col) => col.setHex(item.barkHex)
+          ), arch.isLog ? group : hiTreeGroup);
+          const cMat = arch.canopyMat === 'pine' ? this.mats.pineCanopy
+            : (arch.canopyMat === 'palm' ? this.mats.palm
+            : (arch.canopyMat === 'fern' ? this.mats.fern : this.mats.forestLeaf));
+          addInst(this.makeInstanced(
+            arch.canopy, cMat, items, !arch.isLog, true,
+            (item, col) => {
+              col.setHex(item.leafHex);
+              col.offsetHSL(item.jitter * 0.14, item.jitter * 0.18, item.jitter * 0.24);
+            }
+          ), arch.isLog ? group : hiTreeGroup);
+          if (arch.lodKind === 'pine') {
+            for (let i = 0; i < items.length; i++) allLodForestPine.push(items[i]);
+          } else if (arch.lodKind === 'broad') {
+            for (let i = 0; i < items.length; i++) allLodForestBroad.push(items[i]);
+          }
+        }
+
         // Lightweight crossed-billboard distant tree LOD meshes
         if (allPineItems.length > 0) {
           const pLodMesh = addInst(this.makeInstanced(
@@ -8063,6 +8744,24 @@
             trackedPine.push(pLodMesh);
             this.activePineMeshes.add(pLodMesh);
           }
+        }
+        if (allLodForestPine.length > 0) {
+          addInst(this.makeInstanced(
+            this.geoms.pineLod, this.mats.pineLod, allLodForestPine, false, false,
+            (item, col) => {
+              col.setHex(item.leafHex);
+              col.offsetHSL(item.jitter * 0.10, item.jitter * 0.12, item.jitter * 0.18);
+            }
+          ), lodTreeGroup);
+        }
+        if (allLodForestBroad.length > 0) {
+          addInst(this.makeInstanced(
+            this.geoms.broadLod, this.mats.broadLod, allLodForestBroad, false, false,
+            (item, col) => {
+              col.setHex(item.leafHex);
+              col.offsetHSL(item.jitter * 0.10, item.jitter * 0.12, item.jitter * 0.18);
+            }
+          ), lodTreeGroup);
         }
         if (allBroadItems.length > 0) {
           const bLodMesh = addInst(this.makeInstanced(
@@ -8229,21 +8928,15 @@
           trackedPine.push(overhangMesh);
           this.activePineMeshes.add(overhangMesh);
         }
-        // Jungle Forest green-tunnel arches, vines & fallen leaf litter
-        addInst(this.makeInstanced(this.geoms.jungleArchTrunk, this.mats.trunk, jungleArches, false, true));
-        const jArchMesh = addInst(this.makeInstanced(
-          this.geoms.jungleArchCanopy, this.mats.pineCanopy, jungleArches, false, true,
-          (item, col) => {
-            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
-            col.offsetHSL(0.02 + item.jitter * 0.1, 0.14, 0.06 + item.jitter * 0.2);
+        // Real branch-attached curved leafy vines (3 variants) & fallen leaf litter
+        for (let vv = 0; vv < this.geoms.vineVariants.length; vv++) {
+          if (vineVariantItems[vv].length > 0) {
+            addInst(this.makeInstanced(
+              this.geoms.vineVariants[vv], this.mats.vine, vineVariantItems[vv], false, false,
+              (item, col) => col.setHex(item.leafHex)
+            ));
           }
-        ));
-        if (jArchMesh) {
-          jArchMesh.userData.items = jungleArches;
-          trackedPine.push(jArchMesh);
-          this.activePineMeshes.add(jArchMesh);
         }
-        addInst(this.makeInstanced(this.geoms.jungleVine, this.mats.vine, jungleVines, false, false));
         addInst(this.makeInstanced(this.geoms.jungleLeafLitter, this.mats.leafLitter, leafLitters, false, true));
 
         // Lake Shore wooden pier & Coast lighthouse + coastal guardrail posts
@@ -9494,19 +10187,19 @@
       night: {
         elevation: -16.0,
         azimuth: 260,
-        zenithColor: 0x060d20,
-        midColor: 0x0f1f40,
-        cloudColor: 0x5c7aa8,
-        cloudShadowColor: 0x162642,
-        cloudAlpha: 0.36,
+        zenithColor: 0x091329,
+        midColor: 0x15294e,
+        cloudColor: 0x6b8bbe,
+        cloudShadowColor: 0x1d3154,
+        cloudAlpha: 0.38,
         sunDiscStrength: 0.0,
-        sunColor: 0x86b2ff, // Cool blue moonlight with soft shadows
-        sunIntensity: 1.55,
-        hemiSky: 0x3d5e9e,
-        hemiGround: 0x162038,
-        hemiIntensity: 0.0,
-        envIntensity: 0.16,
-        fogColor: 0x10203b,
+        sunColor: 0x9fc2ff, // Soft cool silver-blue moonlight with gentle shadows
+        sunIntensity: 2.05,
+        hemiSky: 0x5c84c8,
+        hemiGround: 0x203044,
+        hemiIntensity: 0.42, // Soft ambient fill so roadside trees & trunks stay readable at night
+        envIntensity: 0.34, // Gentle moonlit reflections so Defender's silhouette & shape read clearly
+        fogColor: 0x162946,
         fogDensity: 0.0119,
         exposure: 0.72,
         bloomStrength: 0.1,
@@ -9785,16 +10478,21 @@
         sunDirection.set(-0.28, 0.34, -0.90).normalize();
       }
 
+      const nightFillW = 1.0 - Math.max(0, Math.min(1, todCurrent.skyOpacity));
+      const effectiveLightMult = lerp(lightMult, Math.max(0.78, lightMult), nightFillW * 0.85);
+      const effectiveHemiMult = lerp(lerp(1.0, lightMult, 0.65), 0.92, nightFillW);
+      const effectiveEnvMult = lerp(lerp(1.0, lightMult, 0.45), 0.94, nightFillW);
+
       sunLight.color.copy(todCurrent.sunColor);
-      sunLight.intensity = todCurrent.sunIntensity * lightMult;
+      sunLight.intensity = todCurrent.sunIntensity * effectiveLightMult;
 
       hemiLight.color.copy(todCurrent.hemiSky);
       hemiLight.groundColor.copy(todCurrent.hemiGround);
-      hemiLight.intensity = todCurrent.hemiIntensity * lerp(1.0, lightMult, 0.65);
+      hemiLight.intensity = todCurrent.hemiIntensity * effectiveHemiMult;
 
-      // Scale PMREM environment lighting per time of day so Day isn't washed out and Night stays atmospheric
+      // Scale PMREM environment lighting per time of day so Day isn't washed out and Night keeps car/trees readable
       if ('environmentIntensity' in scene) {
-        scene.environmentIntensity = todCurrent.envIntensity * lerp(1.0, lightMult, 0.45);
+        scene.environmentIntensity = todCurrent.envIntensity * effectiveEnvMult;
       }
 
       renderer.toneMappingExposure = todCurrent.exposure;
