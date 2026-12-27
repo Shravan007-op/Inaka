@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Inaka logo">
+  <title>Inaka</title>
+  <!-- Near-black forest charcoal background -->
+  <rect width="256" height="256" rx="44" fill="#0b1411" />
+  <!-- Soft outer warm halo behind the sun -->
+  <circle cx="128" cy="120" r="94" fill="#422719" />
+  <!-- Vermilion red-orange sun disc -->
+  <circle cx="128" cy="117" r="54.5" fill="#cc4624" />
+  <!-- Crisp warm off-white Torii gate -->
+  <g fill="#f4f0e9">
+    <!-- Upward-flared top lintel (kasagi) -->
+    <path d="M27 56 Q128 75 229 56 L221 83 Q128 95 35 83 Z" />
+    <!-- Vertical pillars (hashira) extending below the outer halo -->
+    <rect x="73" y="83" width="21" height="145" rx="2" />
+    <rect x="162" y="83" width="21" height="145" rx="2" />
+    <!-- Horizontal lower crossbar (nuki) with rounded protruding ends -->
+    <rect x="56" y="110" width="144" height="19" rx="5" />
+    <!-- Center strut (gakuzuka) dividing the upper sun windows -->
+    <rect x="119" y="86" width="18" height="27" />
+  </g>
+</svg>

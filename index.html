@@ -9,6 +9,9 @@
   <meta property="og:description" content="An endless drive through Japan" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0b1411" />
+  <link rel="icon" type="image/svg+xml" href="/assets/inaka-logo.svg" />
+  <link rel="apple-touch-icon" href="/assets/inaka-logo.svg" />
 
   <!-- Pinned Three.js r170 ES Module Import Map (zero build step, zero npm install) -->
   <script type="importmap">
@@ -46,7 +49,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #1a212b;
+      background: #0b1411;
       color: var(--text-primary);
       font-family: var(--font-sans);
       -webkit-font-smoothing: antialiased;
@@ -775,9 +778,517 @@
         right: 12px;
       }
     }
+
+    /* =====================================================================
+       INAKA — CINEMATIC INTRO & REAL PROGRESS LOADER
+       No backdrop-filter over WebGL; all animations stop cleanly when done.
+       ===================================================================== */
+    #inaka-intro {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0b1411;
+      color: #f4f0e9;
+      overflow: hidden;
+      opacity: 1;
+      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+
+    #inaka-intro.intro-fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #inaka-intro.intro-stopped,
+    #inaka-intro.intro-stopped * {
+      display: none !important;
+      animation: none !important;
+      transition: none !important;
+    }
+
+    /* Subtle warm radial atmosphere centered behind the sun */
+    .intro-ambient-glow {
+      position: absolute;
+      width: min(76vmin, 580px);
+      height: min(76vmin, 580px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(204, 70, 36, 0.22) 0%, rgba(120, 44, 24, 0.10) 38%, rgba(11, 20, 17, 0) 72%);
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(24px) scale(0.84);
+      animation: introSunGlow 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards,
+                 introGlowPulse 3.8s ease-in-out 2.5s infinite;
+    }
+
+    #inaka-intro.intro-phase-title .intro-ambient-glow,
+    #inaka-intro.intro-phase-loading .intro-ambient-glow {
+      transform: translateY(calc(-1 * clamp(54px, 10vh, 96px))) scale(0.72);
+      transition: transform 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Drifting CSS sakura petals (lightweight, removed from DOM when intro ends) */
+    .intro-petals {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .intro-petal {
+      position: absolute;
+      top: -8%;
+      width: var(--p-size, 11px);
+      height: var(--p-size, 11px);
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation: introPetalFall var(--p-dur, 7s) linear var(--p-delay, 0s) infinite;
+    }
+
+    .intro-petal svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .intro-stage {
+      position: relative;
+      z-index: 2;
+      width: min(92vw, 560px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .intro-logo-wrap {
+      width: clamp(138px, 26vmin, 224px);
+      height: clamp(138px, 26vmin, 224px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: translateY(0) scale(1);
+      transition: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    #inaka-intro.intro-phase-title .intro-logo-wrap,
+    #inaka-intro.intro-phase-loading .intro-logo-wrap {
+      transform: translateY(calc(-1 * clamp(10px, 2.2vh, 22px))) scale(0.68);
+    }
+
+    .intro-logo-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Sun rises gently and glows softly behind the torii */
+    .intro-sun-group {
+      transform-box: fill-box;
+      transform-origin: center center;
+      opacity: 0;
+      transform: translateY(28px) scale(0.9);
+      animation: introSunRise 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards;
+    }
+
+    .intro-halo-circle {
+      opacity: 0;
+      animation: introSimpleFade 1.4s ease-out 0.25s forwards;
+    }
+
+    .intro-sun-disc {
+      filter: drop-shadow(0 0 18px rgba(204, 70, 36, 0.45));
+    }
+
+    /* Stroke-by-stroke torii draw-in followed by clean solid fill crossfade */
+    .intro-torii-stroke .t-stroke {
+      fill: none;
+      stroke: #f4f0e9;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 100;
+      stroke-dashoffset: 100;
+      animation: introStrokeDraw 0.72s cubic-bezier(0.35, 0, 0.2, 1) var(--s-delay, 0.55s) forwards;
+    }
+
+    .intro-torii-stroke {
+      opacity: 1;
+      animation: introStrokeFadeOut 0.6s ease-out 2.1s forwards;
+    }
+
+    .intro-torii-fill {
+      opacity: 0;
+      animation: introSimpleFade 0.68s cubic-bezier(0.22, 1, 0.36, 1) 1.88s forwards;
+    }
+
+    /* Title typography reveal (INAKA -> 田舎 -> tagline) */
+    .intro-title-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(8px, 1.4vh, 14px);
+      margin-top: calc(-1 * clamp(14px, 2.5vh, 28px));
+      pointer-events: none;
+    }
+
+    .intro-wordmark {
+      font-size: clamp(30px, 6.4vw, 52px);
+      font-weight: 600;
+      line-height: 1.05;
+      color: #f4f0e9;
+      letter-spacing: 0.48em;
+      padding-left: 0.34em;
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.95s cubic-bezier(0.22, 1, 0.36, 1),
+                  letter-spacing 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #inaka-intro.intro-phase-title .intro-wordmark,
+    #inaka-intro.intro-phase-loading .intro-wordmark {
+      opacity: 1;
+      transform: translateY(0);
+      letter-spacing: 0.34em;
+    }
+
+    .intro-kanji {
+      font-size: clamp(16px, 2.7vw, 22px);
+      font-weight: 400;
+      letter-spacing: 0.42em;
+      padding-left: 0.42em;
+      color: rgba(244, 240, 233, 0.78);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.42s,
+                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.42s;
+    }
+
+    #inaka-intro.intro-phase-title .intro-kanji,
+    #inaka-intro.intro-phase-loading .intro-kanji {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .intro-tagline {
+      font-size: clamp(12px, 1.8vw, 14.5px);
+      font-weight: 400;
+      letter-spacing: 0.14em;
+      color: rgba(244, 240, 233, 0.58);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.86s,
+                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.86s;
+    }
+
+    #inaka-intro.intro-phase-title .intro-tagline,
+    #inaka-intro.intro-phase-loading .intro-tagline {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Thin red-orange real loading progress bar */
+    .intro-loader-block {
+      width: min(76vw, 320px);
+      margin-top: clamp(22px, 3.8vh, 36px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    #inaka-intro.intro-phase-loading .intro-loader-block {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .intro-progress-track {
+      width: 100%;
+      height: 2px;
+      border-radius: 999px;
+      background: rgba(244, 240, 233, 0.14);
+      overflow: hidden;
+    }
+
+    .intro-progress-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #b83a1d 0%, #d94c2c 65%, #ef6b46 100%);
+      box-shadow: 0 0 10px rgba(217, 76, 44, 0.55);
+      transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .intro-loader-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 11.5px;
+      letter-spacing: 0.06em;
+      color: rgba(244, 240, 233, 0.56);
+      min-height: 16px;
+    }
+
+    .intro-status-line {
+      text-align: left;
+      transition: opacity 0.28s ease;
+    }
+
+    .intro-status-line.is-swapping {
+      opacity: 0;
+    }
+
+    .intro-progress-pct {
+      font-variant-numeric: tabular-nums;
+      color: rgba(244, 240, 233, 0.72);
+      flex-shrink: 0;
+    }
+
+    /* Asset failure recovery box (never freezes silently) */
+    .intro-error-box {
+      width: min(86vw, 400px);
+      margin-top: 20px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: rgba(34, 16, 14, 0.92);
+      border: 1px solid rgba(217, 76, 44, 0.48);
+      text-align: left;
+      cursor: default;
+      pointer-events: auto;
+    }
+
+    .intro-error-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f27e63;
+      margin-bottom: 5px;
+    }
+
+    .intro-error-msg {
+      font-size: 12px;
+      line-height: 1.45;
+      color: rgba(244, 240, 233, 0.82);
+      word-break: break-word;
+      margin-bottom: 12px;
+    }
+
+    .intro-error-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .intro-error-btn {
+      appearance: none;
+      border: 1px solid rgba(244, 240, 233, 0.22);
+      border-radius: 6px;
+      background: rgba(244, 240, 233, 0.08);
+      color: #f4f0e9;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .intro-error-btn:hover {
+      background: rgba(244, 240, 233, 0.16);
+      border-color: rgba(244, 240, 233, 0.4);
+    }
+
+    .intro-error-btn.primary {
+      background: #cc4624;
+      border-color: #cc4624;
+    }
+
+    .intro-error-btn.primary:hover {
+      background: #df5632;
+      border-color: #df5632;
+    }
+
+    .intro-skip-hint {
+      position: fixed;
+      bottom: clamp(16px, 3vh, 28px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(244, 240, 233, 0.34);
+      pointer-events: none;
+      white-space: nowrap;
+      transition: opacity 0.45s ease;
+    }
+
+    #inaka-intro.intro-phase-loading .intro-skip-hint {
+      opacity: 0;
+    }
+
+    /* Instant snap when skipped (never skips unfinished loading!) */
+    #inaka-intro.intro-is-skipped .intro-ambient-glow,
+    #inaka-intro.intro-is-skipped .intro-sun-group,
+    #inaka-intro.intro-is-skipped .intro-halo-circle,
+    #inaka-intro.intro-is-skipped .intro-torii-fill {
+      animation: none !important;
+      opacity: 1 !important;
+    }
+
+    #inaka-intro.intro-is-skipped .intro-sun-group {
+      transform: translateY(0) scale(1) !important;
+    }
+
+    #inaka-intro.intro-is-skipped .intro-torii-stroke {
+      animation: none !important;
+      opacity: 0 !important;
+    }
+
+    #inaka-intro.intro-is-skipped .intro-logo-wrap,
+    #inaka-intro.intro-is-skipped .intro-wordmark,
+    #inaka-intro.intro-is-skipped .intro-kanji,
+    #inaka-intro.intro-is-skipped .intro-tagline,
+    #inaka-intro.intro-is-skipped .intro-loader-block {
+      transition-duration: 0.22s !important;
+      transition-delay: 0s !important;
+    }
+
+    @keyframes introSunRise {
+      from { opacity: 0; transform: translateY(28px) scale(0.9); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes introSunGlow {
+      from { opacity: 0; transform: translateY(24px) scale(0.84); }
+      to   { opacity: 0.92; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes introGlowPulse {
+      0%, 100% { opacity: 0.84; }
+      50%      { opacity: 1; }
+    }
+
+    @keyframes introSimpleFade {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    @keyframes introStrokeDraw {
+      from { stroke-dashoffset: 100; }
+      to   { stroke-dashoffset: 0; }
+    }
+
+    @keyframes introStrokeFadeOut {
+      from { opacity: 1; }
+      to   { opacity: 0; }
+    }
+
+    @keyframes introPetalFall {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, -4vh, 0) rotate(0deg);
+      }
+      12% {
+        opacity: var(--p-opacity, 0.55);
+      }
+      50% {
+        transform: translate3d(var(--p-sway, 42px), 52vh, 0) rotate(170deg);
+      }
+      88% {
+        opacity: var(--p-opacity, 0.55);
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(calc(var(--p-sway, 42px) * -0.5 + var(--p-drift, -60px)), 112vh, 0) rotate(350deg);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .intro-petal { display: none; }
+      .intro-ambient-glow { animation: none; opacity: 0.7; transform: none; }
+      .intro-sun-group { animation: none; opacity: 1; transform: none; }
+      .intro-halo-circle { animation: none; opacity: 1; }
+      .intro-torii-stroke { animation: none; opacity: 0; }
+      .intro-torii-fill { animation: none; opacity: 1; }
+    }
   </style>
 </head>
 <body data-state="title">
+  <!-- Cinematic Inaka Intro & Real Progress Loader -->
+  <div id="inaka-intro" class="intro-phase-logo" role="dialog" aria-label="Inaka intro and loading" aria-busy="true">
+    <div class="intro-ambient-glow" aria-hidden="true"></div>
+    <div class="intro-petals" id="intro-petals" aria-hidden="true"></div>
+
+    <div class="intro-stage">
+      <div class="intro-logo-wrap">
+        <!-- Faithful inline SVG recreation of the Inaka torii gate & red-orange sun emblem -->
+        <svg class="intro-logo-svg" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Inaka torii logo">
+          <g class="intro-sun-group">
+            <circle class="intro-halo-circle" cx="128" cy="120" r="94" fill="#422719" />
+            <circle class="intro-sun-disc" cx="128" cy="117" r="54.5" fill="#cc4624" />
+          </g>
+          <!-- Stroke-by-stroke torii draw outlines (crossfades smoothly into solid fill) -->
+          <g class="intro-torii-stroke">
+            <path class="t-stroke" pathLength="100" style="--s-delay:0.55s" d="M27 56 Q128 75 229 56 L221 83 Q128 95 35 83 Z" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:0.95s" x="73" y="83" width="21" height="145" rx="2" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:1.10s" x="162" y="83" width="21" height="145" rx="2" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:1.30s" x="56" y="110" width="144" height="19" rx="5" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:1.50s" x="119" y="86" width="18" height="27" />
+          </g>
+          <!-- Crisp final solid warm off-white torii fill -->
+          <g class="intro-torii-fill" fill="#f4f0e9">
+            <path d="M27 56 Q128 75 229 56 L221 83 Q128 95 35 83 Z" />
+            <rect x="73" y="83" width="21" height="145" rx="2" />
+            <rect x="162" y="83" width="21" height="145" rx="2" />
+            <rect x="56" y="110" width="144" height="19" rx="5" />
+            <rect x="119" y="86" width="18" height="27" />
+          </g>
+        </svg>
+      </div>
+
+      <div class="intro-title-block">
+        <div class="intro-wordmark">INAKA</div>
+        <div class="intro-kanji">田舎</div>
+        <p class="intro-tagline">An endless drive through Japan</p>
+      </div>
+
+      <div class="intro-loader-block" id="intro-loader-block">
+        <div class="intro-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="intro-progress-track">
+          <div class="intro-progress-fill" id="intro-progress-fill"></div>
+        </div>
+        <div class="intro-loader-meta">
+          <span id="intro-status-line" class="intro-status-line">Warming up the engine</span>
+          <span id="intro-progress-pct" class="intro-progress-pct">0%</span>
+        </div>
+      </div>
+
+      <div class="intro-error-box" id="intro-error-box" hidden>
+        <div class="intro-error-title" id="intro-error-title">Asset failed to load</div>
+        <div class="intro-error-msg" id="intro-error-msg"></div>
+        <div class="intro-error-actions">
+          <button type="button" class="intro-error-btn primary" id="intro-btn-retry">Retry</button>
+          <button type="button" class="intro-error-btn" id="intro-btn-continue">Continue anyway</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="intro-skip-hint" id="intro-skip-hint">Click or press any key to skip</div>
+  </div>
+
   <!-- Dedicated WebGL mount container -->
   <div id="canvas-container" data-testid="game-canvas-container" aria-label="Inaka 3D viewport"></div>
 
@@ -3630,13 +4141,13 @@
         offroad: false
       },
 
-      init(contactShadowTex) {
+      init(contactShadowTex, opts = {}) {
         this.buildSuvMesh(contactShadowTex);
         scene.add(this.root);
         this.resetToRoadStart();
         // Expose loader hook globally so models can also be tested from DevTools console
-        window.loadSuvGltf = (url = SUV_GLTF_CONFIG.url, opts = {}) => this.loadSuvGltf(url, opts);
-        if (SUV_GLTF_CONFIG.autoLoad) {
+        window.loadSuvGltf = (url = SUV_GLTF_CONFIG.url, loadOpts = {}) => this.loadSuvGltf(url, loadOpts);
+        if (SUV_GLTF_CONFIG.autoLoad && !opts.deferGltfLoad) {
           this.loadSuvGltf(SUV_GLTF_CONFIG.url, SUV_GLTF_CONFIG).catch(() => {
             // Fallback to placeholder SUV is already handled and warned inside loadSuvGltf
           });
@@ -4443,7 +4954,13 @@
 
               resolve({ meshes: allMeshes.length, tris: totalTris, materials: uniqueMats.size, wheelsMatched });
             },
-            undefined,
+            (xhr) => {
+              if (typeof cfg.onProgress === 'function') {
+                const knownTotal = xhr && xhr.lengthComputable && xhr.total > 0 ? xhr.total : 28279844;
+                const loaded = xhr && typeof xhr.loaded === 'number' ? xhr.loaded : 0;
+                cfg.onProgress(Math.min(1, loaded / knownTotal), loaded, knownTotal);
+              }
+            },
             (err) => {
               dracoLoader.dispose();
               console.warn(`[SUV GLTF] Could not load ${url}; keeping placeholder SUV.`, err);
@@ -11517,6 +12034,7 @@
 
       // Keyboard controls + focus hygiene
       window.addEventListener('keydown', (e) => {
+        if (typeof IntroController !== 'undefined' && IntroController.isActive) return;
         const tag = e.target && e.target.tagName;
         if (tag === 'SELECT' || tag === 'INPUT') {
           if (e.code === 'Escape') e.target.blur();
@@ -11799,150 +12317,523 @@
       }
     }
 
-    function boot() {
+    // =========================================================================
+    // CINEMATIC INTRO & REAL LOADING PROGRESS CONTROLLER
+    // =========================================================================
+    const IntroController = {
+      el: null,
+      petalsEl: null,
+      fillEl: null,
+      trackEl: null,
+      statusEl: null,
+      pctEl: null,
+      errorBoxEl: null,
+      errorTitleEl: null,
+      errorMsgEl: null,
+      btnRetryEl: null,
+      btnContinueEl: null,
+      isActive: false,
+      animComplete: false,
+      loadComplete: false,
+      errorOpen: false,
+      finishing: false,
+      progress: 0,
+      targetProgress: 0,
+      timers: [],
+      lineTimer: null,
+      lineIndex: 0,
+      boundSkipClick: null,
+      boundSkipKey: null,
+      lines: [
+        'Warming up the engine',
+        'Shaping mountain roads',
+        'Gathering forest light',
+        'Tuning ambient breeze',
+        'Checking the headlights'
+      ],
+
+      initRefs() {
+        if (this.el) return;
+        this.el = document.getElementById('inaka-intro');
+        this.petalsEl = document.getElementById('intro-petals');
+        this.fillEl = document.getElementById('intro-progress-fill');
+        this.trackEl = document.getElementById('intro-progress-track');
+        this.statusEl = document.getElementById('intro-status-line');
+        this.pctEl = document.getElementById('intro-progress-pct');
+        this.errorBoxEl = document.getElementById('intro-error-box');
+        this.errorTitleEl = document.getElementById('intro-error-title');
+        this.errorMsgEl = document.getElementById('intro-error-msg');
+        this.btnRetryEl = document.getElementById('intro-btn-retry');
+        this.btnContinueEl = document.getElementById('intro-btn-continue');
+      },
+
+      spawnPetals() {
+        if (!this.petalsEl || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+        this.petalsEl.textContent = '';
+        const count = 14;
+        for (let i = 0; i < count; i++) {
+          const p = document.createElement('span');
+          p.className = 'intro-petal';
+          const left = ((i * 7.7) + (Math.random() * 5.2)) % 98;
+          const size = 8 + Math.random() * 7;
+          const dur = 6.2 + Math.random() * 5.4;
+          const delay = Math.random() * 3.8;
+          const sway = (Math.random() > 0.5 ? 1 : -1) * (24 + Math.random() * 44);
+          const drift = -40 + Math.random() * 80;
+          const opacity = (0.28 + Math.random() * 0.36).toFixed(2);
+          p.style.left = left.toFixed(1) + '%';
+          p.style.setProperty('--p-size', size.toFixed(1) + 'px');
+          p.style.setProperty('--p-dur', dur.toFixed(2) + 's');
+          p.style.setProperty('--p-delay', delay.toFixed(2) + 's');
+          p.style.setProperty('--p-sway', sway.toFixed(1) + 'px');
+          p.style.setProperty('--p-drift', drift.toFixed(1) + 'px');
+          p.style.setProperty('--p-opacity', opacity);
+          p.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M8 1C4.5 3.6 2 7.5 3.8 11.4C4.9 13.8 6.8 14.9 8 15C9.2 14.9 11.1 13.8 12.2 11.4C14 7.5 11.5 3.6 8 1Z" fill="#f3c5cc"/></svg>';
+          this.petalsEl.appendChild(p);
+        }
+      },
+
+      schedule(fn, ms) {
+        const id = setTimeout(fn, ms);
+        this.timers.push(id);
+        return id;
+      },
+
+      clearTimers() {
+        while (this.timers.length) {
+          clearTimeout(this.timers.pop());
+        }
+        if (this.lineTimer) {
+          clearInterval(this.lineTimer);
+          this.lineTimer = null;
+        }
+      },
+
+      start() {
+        this.initRefs();
+        if (!this.el) return;
+        this.isActive = true;
+        document.body.dataset.intro = 'active';
+        this.el.className = 'intro-phase-logo';
+        this.spawnPetals();
+        this.setProgress(0.02);
+
+        // Bind skip handlers (never skip unfinished loading!)
+        this.boundSkipClick = (e) => {
+          if (this.errorOpen) return;
+          if (e.target && e.target.closest && e.target.closest('.intro-error-box')) return;
+          this.skipAnimation();
+        };
+        this.boundSkipKey = (e) => {
+          if (!this.isActive) return;
+          if (this.errorOpen) return;
+          const mod = e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta';
+          if (mod) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this.skipAnimation();
+        };
+        this.el.addEventListener('pointerdown', this.boundSkipClick);
+        window.addEventListener('keydown', this.boundSkipKey, true);
+
+        // Rotate short atmospheric status lines smoothly while loading
+        this.lineTimer = setInterval(() => {
+          if (!this.isActive || this.loadComplete || this.errorOpen) return;
+          this.lineIndex = (this.lineIndex + 1) % this.lines.length;
+          this.setStatusLine(this.lines[this.lineIndex]);
+        }, 1850);
+
+        // Phase 1 (~3.0s): LOGO (sun rise + stroke-draw torii + drifting sakura petals)
+        // Phase 2 (~2.0s): TITLE (logo shrinks up, INAKA -> 田舎 -> tagline)
+        // Phase 3: LOADING (thin red-orange bar with real progress until complete)
+        this.schedule(() => {
+          if (!this.isActive || this.animComplete) return;
+          this.el.classList.remove('intro-phase-logo');
+          this.el.classList.add('intro-phase-title');
+        }, 2950);
+
+        this.schedule(() => {
+          if (!this.isActive || this.animComplete) return;
+          this.el.classList.remove('intro-phase-title');
+          this.el.classList.add('intro-phase-loading');
+        }, 4250);
+
+        this.schedule(() => {
+          if (!this.isActive) return;
+          this.animComplete = true;
+          this.maybeFinish();
+        }, 5000);
+      },
+
+      skipAnimation() {
+        if (!this.isActive || this.animComplete) return;
+        this.animComplete = true;
+        this.clearTimers();
+        if (this.el) {
+          this.el.classList.add('intro-is-skipped');
+          this.el.classList.remove('intro-phase-logo', 'intro-phase-title');
+          this.el.classList.add('intro-phase-loading');
+        }
+        // Keep rotating status lines if still loading
+        if (!this.loadComplete && !this.lineTimer) {
+          this.lineTimer = setInterval(() => {
+            if (!this.isActive || this.loadComplete || this.errorOpen) return;
+            this.lineIndex = (this.lineIndex + 1) % this.lines.length;
+            this.setStatusLine(this.lines[this.lineIndex]);
+          }, 1850);
+        }
+        this.maybeFinish();
+      },
+
+      setStatusLine(text) {
+        if (!this.statusEl || this.statusEl.textContent === text) return;
+        this.statusEl.classList.add('is-swapping');
+        setTimeout(() => {
+          if (!this.statusEl) return;
+          this.statusEl.textContent = text;
+          this.statusEl.classList.remove('is-swapping');
+        }, 160);
+      },
+
+      setProgress(frac, label) {
+        this.initRefs();
+        const clamped = Math.max(this.progress, Math.min(1, Number.isFinite(frac) ? frac : 0));
+        this.progress = clamped;
+        const pct = Math.round(clamped * 100);
+        if (this.fillEl) this.fillEl.style.width = `${pct}%`;
+        if (this.trackEl) this.trackEl.setAttribute('aria-valuenow', String(pct));
+        if (this.pctEl) this.pctEl.textContent = `${pct}%`;
+        if (label) this.setStatusLine(label);
+      },
+
+      hideError() {
+        this.errorOpen = false;
+        if (this.errorBoxEl) this.errorBoxEl.hidden = true;
+      },
+
+      showError(assetLabel, message, opts = {}) {
+        this.initRefs();
+        this.skipAnimation();
+        this.errorOpen = true;
+        if (this.errorBoxEl) this.errorBoxEl.hidden = false;
+        if (this.errorTitleEl) this.errorTitleEl.textContent = `Failed to load ${assetLabel}`;
+        if (this.errorMsgEl) this.errorMsgEl.textContent = message || 'Unknown loading error.';
+        if (this.statusEl) this.statusEl.textContent = `Error loading ${assetLabel}`;
+
+        if (this.btnRetryEl) {
+          this.btnRetryEl.hidden = !opts.onRetry;
+          this.btnRetryEl.onclick = () => {
+            this.hideError();
+            if (typeof opts.onRetry === 'function') opts.onRetry();
+          };
+        }
+        if (this.btnContinueEl) {
+          this.btnContinueEl.hidden = !opts.onContinue;
+          if (opts.continueLabel) this.btnContinueEl.textContent = opts.continueLabel;
+          this.btnContinueEl.onclick = () => {
+            this.hideError();
+            if (typeof opts.onContinue === 'function') opts.onContinue();
+          };
+        }
+      },
+
+      markLoadComplete() {
+        this.loadComplete = true;
+        this.setProgress(1, 'Ready to drive');
+        if (this.lineTimer) {
+          clearInterval(this.lineTimer);
+          this.lineTimer = null;
+        }
+        this.maybeFinish();
+      },
+
+      maybeFinish() {
+        if (!this.isActive || this.finishing || !this.animComplete || !this.loadComplete || this.errorOpen) return;
+        this.finishing = true;
+        this.clearTimers();
+
+        // Brief settled beat at 100%, then smooth crossfade into the start screen
+        setTimeout(() => {
+          if (!this.el) return;
+          this.el.setAttribute('aria-busy', 'false');
+          this.el.classList.add('intro-fade-out');
+          setTimeout(() => {
+            this.destroyImmediate();
+          }, 880);
+        }, 260);
+      },
+
+      destroyImmediate() {
+        this.initRefs();
+        this.isActive = false;
+        this.animComplete = true;
+        this.loadComplete = true;
+        this.errorOpen = false;
+        this.finishing = true;
+        this.clearTimers();
+        if (this.boundSkipClick && this.el) {
+          this.el.removeEventListener('pointerdown', this.boundSkipClick);
+        }
+        if (this.boundSkipKey) {
+          window.removeEventListener('keydown', this.boundSkipKey, true);
+        }
+        this.boundSkipClick = null;
+        this.boundSkipKey = null;
+        if (this.petalsEl) {
+          // Remove animated sakura petal nodes so zero GPU/CSS animation cost remains
+          this.petalsEl.textContent = '';
+        }
+        if (this.el) {
+          this.el.className = 'intro-stopped';
+          this.el.style.display = 'none';
+          this.el.setAttribute('aria-hidden', 'true');
+          this.el.setAttribute('aria-busy', 'false');
+        }
+        document.body.dataset.intro = 'done';
+      }
+    };
+
+    const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    async function boot() {
+      const params = new URLSearchParams(window.location.search);
+      const autoStart = params.get('autostart') === '1';
+      if (autoStart) {
+        IntroController.destroyImmediate();
+      } else {
+        IntroController.start();
+      }
+
       const initialClimate = CLIMATES[gameState.climateId];
-      if (!initRendering(dom.canvasContainer, initialClimate)) return;
+      if (!initRendering(dom.canvasContainer, initialClimate)) {
+        if (!autoStart) {
+          IntroController.showError('WebGL renderer', 'WebGL could not be initialized on this browser or device.', {
+            onRetry: () => window.location.reload()
+          });
+        }
+        return;
+      }
 
-      const maxAniso = renderer.capabilities.getMaxAnisotropy();
-      const asphaltPBR = createProceduralPBRTextureSet('asphalt', maxAniso);
-      const shoulderPBR = createProceduralPBRTextureSet('shoulder', maxAniso);
-      const grassPBR = createProceduralPBRTextureSet('grass', maxAniso);
-      const soilPBR = createProceduralPBRTextureSet('soil', maxAniso);
-      const rockPBR = createProceduralPBRTextureSet('rock', maxAniso);
-      const contactShadowTex = createContactShadowTexture();
+      let roadMaterial;
+      let shoulderMaterial;
+      let terrainMaterial;
+      let contactShadowTex;
+      let maxAniso;
 
-      // Asphalt with subtle wet-patch roughness pockets & Sobel normal relief (no sky-blue planar smear)
-      const roadMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: asphaltPBR.map,
-        normalMap: asphaltPBR.normalMap,
-        normalScale: new THREE.Vector2(0.75, 0.75),
-        roughnessMap: asphaltPBR.roughnessMap,
-        roughness: 1.0,
-        metalness: 0.08,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1
-      });
+      try {
+        if (!autoStart) IntroController.setProgress(0.06, 'Generating road & terrain textures');
+        await yieldToBrowser();
 
-      // Textured gravel/crushed-stone shoulder (replaces plain flat grey slab)
-      const shoulderMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: shoulderPBR.map,
-        normalMap: shoulderPBR.normalMap,
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        roughnessMap: shoulderPBR.roughnessMap,
-        roughness: 0.94,
-        metalness: 0.04
-      });
+        maxAniso = renderer.capabilities.getMaxAnisotropy();
+        const asphaltPBR = createProceduralPBRTextureSet('asphalt', maxAniso);
+        const shoulderPBR = createProceduralPBRTextureSet('shoulder', maxAniso);
+        const grassPBR = createProceduralPBRTextureSet('grass', maxAniso);
+        if (!autoStart) IntroController.setProgress(0.12);
+        await yieldToBrowser();
 
-      // World-space triplanar terrain splatting (grass, soil, rock) blended by slope & elevation
-      const terrainMaterial = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.94,
-        metalness: 0.02
-      });
-      terrainMaterial.onBeforeCompile = (shader) => {
-        shader.uniforms.tGrass = { value: grassPBR.map };
-        shader.uniforms.tSoil = { value: soilPBR.map };
-        shader.uniforms.tRock = { value: rockPBR.map };
-        shader.vertexShader = 'varying vec3 vTriWorldPos;\nvarying vec3 vTriWorldN;\n' + shader.vertexShader;
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <worldpos_vertex>',
-          `#include <worldpos_vertex>
-          vec4 triWp = modelMatrix * vec4(transformed, 1.0);
-          vTriWorldPos = triWp.xyz;
-          vTriWorldN = normalize(mat3(modelMatrix) * objectNormal);`
-        );
-        shader.fragmentShader =
-          'uniform sampler2D tGrass;\nuniform sampler2D tSoil;\nuniform sampler2D tRock;\nvarying vec3 vTriWorldPos;\nvarying vec3 vTriWorldN;\n' +
-          shader.fragmentShader;
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-          vec3 triW = abs(vTriWorldN);
-          triW = pow(triW, vec3(4.0));
-          triW /= max(dot(triW, vec3(1.0)), 0.0001);
-          float scG = 0.095;
-          float scR = 0.055;
-          vec3 gCol = texture2D(tGrass, vTriWorldPos.yz * scG).rgb * triW.x
-                    + texture2D(tGrass, vTriWorldPos.xz * scG).rgb * triW.y
-                    + texture2D(tGrass, vTriWorldPos.xy * scG).rgb * triW.z;
-          vec3 sCol = texture2D(tSoil, vTriWorldPos.yz * scG).rgb * triW.x
-                    + texture2D(tSoil, vTriWorldPos.xz * scG).rgb * triW.y
-                    + texture2D(tSoil, vTriWorldPos.xy * scG).rgb * triW.z;
-          vec3 rCol = texture2D(tRock, vTriWorldPos.yz * scR).rgb * triW.x
-                    + texture2D(tRock, vTriWorldPos.xz * scR).rgb * triW.y
-                    + texture2D(tRock, vTriWorldPos.xy * scR).rgb * triW.z;
-          float slope = 1.0 - clamp(vTriWorldN.y, 0.0, 1.0);
-          float soilMask = smoothstep(0.14, 0.34, slope) * (1.0 - smoothstep(0.42, 0.62, slope));
-          float rockMask = smoothstep(0.28, 0.56, slope) + smoothstep(38.0, 74.0, vTriWorldPos.y) * 0.65;
-          rockMask = clamp(rockMask, 0.0, 1.0);
-          vec3 splat = mix(gCol, sCol, soilMask * 0.72);
-          splat = mix(splat, rCol, rockMask * 0.90);
-          // Subtle hollow/valley AO darkening + lift texture detail into vertex-colored biome tint
-          float detailAO = clamp(0.86 + clamp(vTriWorldN.y, 0.0, 1.0) * 0.14, 0.80, 1.0);
-          diffuseColor.rgb *= mix(vec3(1.0), splat * 2.15, 0.62) * detailAO;`
-        );
-      };
-      terrainMaterial.customProgramCacheKey = () => 'terrain-triplanar-v1';
+        const soilPBR = createProceduralPBRTextureSet('soil', maxAniso);
+        const rockPBR = createProceduralPBRTextureSet('rock', maxAniso);
+        contactShadowTex = createContactShadowTexture();
 
-      // Initialize systems in clean dependency order
-      RoadSystem.init(roadMaterial, shoulderMaterial);
-      ScatterSystem.init(initialClimate, maxAniso);
+        // Asphalt with subtle wet-patch roughness pockets & Sobel normal relief (no sky-blue planar smear)
+        roadMaterial = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: asphaltPBR.map,
+          normalMap: asphaltPBR.normalMap,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          roughnessMap: asphaltPBR.roughnessMap,
+          roughness: 1.0,
+          metalness: 0.08,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
+        });
 
-      // Attach half-resolution planar reflections strictly to water surfaces (rivers, canals, rice paddies)
-      const attachWaterPlanar = (mat, key) => {
-        if (!mat) return;
-        mat.onBeforeCompile = (shader) => {
-          shader.uniforms.uPlanarMap = planarReflUniforms.uPlanarMap;
-          shader.uniforms.uPlanarRes = planarReflUniforms.uPlanarRes;
-          shader.uniforms.uPlanarEnabled = planarReflUniforms.uPlanarEnabled;
-          shader.fragmentShader = 'uniform sampler2D uPlanarMap;\nuniform vec2 uPlanarRes;\nuniform float uPlanarEnabled;\n' + shader.fragmentShader;
+        // Textured gravel/crushed-stone shoulder (replaces plain flat grey slab)
+        shoulderMaterial = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: shoulderPBR.map,
+          normalMap: shoulderPBR.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: shoulderPBR.roughnessMap,
+          roughness: 0.94,
+          metalness: 0.04
+        });
+
+        // World-space triplanar terrain splatting (grass, soil, rock) blended by slope & elevation
+        terrainMaterial = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.94,
+          metalness: 0.02
+        });
+        terrainMaterial.onBeforeCompile = (shader) => {
+          shader.uniforms.tGrass = { value: grassPBR.map };
+          shader.uniforms.tSoil = { value: soilPBR.map };
+          shader.uniforms.tRock = { value: rockPBR.map };
+          shader.vertexShader = 'varying vec3 vTriWorldPos;\nvarying vec3 vTriWorldN;\n' + shader.vertexShader;
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <worldpos_vertex>',
+            `#include <worldpos_vertex>
+            vec4 triWp = modelMatrix * vec4(transformed, 1.0);
+            vTriWorldPos = triWp.xyz;
+            vTriWorldN = normalize(mat3(modelMatrix) * objectNormal);`
+          );
+          shader.fragmentShader =
+            'uniform sampler2D tGrass;\nuniform sampler2D tSoil;\nuniform sampler2D tRock;\nvarying vec3 vTriWorldPos;\nvarying vec3 vTriWorldN;\n' +
+            shader.fragmentShader;
           shader.fragmentShader = shader.fragmentShader.replace(
-            '#include <dithering_fragment>',
-            `if (uPlanarEnabled > 0.5) {
-              vec2 wuv = vec2(gl_FragCoord.x / uPlanarRes.x, 1.0 - gl_FragCoord.y / uPlanarRes.y);
-              vec3 refl = min(texture2D(uPlanarMap, clamp(wuv, 0.002, 0.998)).rgb, vec3(1.15));
-              gl_FragColor.rgb = mix(gl_FragColor.rgb, refl, 0.24);
-            }
-            #include <dithering_fragment>`
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            vec3 triW = abs(vTriWorldN);
+            triW = pow(triW, vec3(4.0));
+            triW /= max(dot(triW, vec3(1.0)), 0.0001);
+            float scG = 0.095;
+            float scR = 0.055;
+            vec3 gCol = texture2D(tGrass, vTriWorldPos.yz * scG).rgb * triW.x
+                      + texture2D(tGrass, vTriWorldPos.xz * scG).rgb * triW.y
+                      + texture2D(tGrass, vTriWorldPos.xy * scG).rgb * triW.z;
+            vec3 sCol = texture2D(tSoil, vTriWorldPos.yz * scG).rgb * triW.x
+                      + texture2D(tSoil, vTriWorldPos.xz * scG).rgb * triW.y
+                      + texture2D(tSoil, vTriWorldPos.xy * scG).rgb * triW.z;
+            vec3 rCol = texture2D(tRock, vTriWorldPos.yz * scR).rgb * triW.x
+                      + texture2D(tRock, vTriWorldPos.xz * scR).rgb * triW.y
+                      + texture2D(tRock, vTriWorldPos.xy * scR).rgb * triW.z;
+            float slope = 1.0 - clamp(vTriWorldN.y, 0.0, 1.0);
+            float soilMask = smoothstep(0.14, 0.34, slope) * (1.0 - smoothstep(0.42, 0.62, slope));
+            float rockMask = smoothstep(0.28, 0.56, slope) + smoothstep(38.0, 74.0, vTriWorldPos.y) * 0.65;
+            rockMask = clamp(rockMask, 0.0, 1.0);
+            vec3 splat = mix(gCol, sCol, soilMask * 0.72);
+            splat = mix(splat, rCol, rockMask * 0.90);
+            // Subtle hollow/valley AO darkening + lift texture detail into vertex-colored biome tint
+            float detailAO = clamp(0.86 + clamp(vTriWorldN.y, 0.0, 1.0) * 0.14, 0.80, 1.0);
+            diffuseColor.rgb *= mix(vec3(1.0), splat * 2.15, 0.62) * detailAO;`
           );
         };
-        mat.customProgramCacheKey = () => key;
-        mat.needsUpdate = true;
+        terrainMaterial.customProgramCacheKey = () => 'terrain-triplanar-v1';
+
+        if (!autoStart) IntroController.setProgress(0.18, 'Gathering forest light');
+        await yieldToBrowser();
+
+        // Initialize systems in clean dependency order
+        RoadSystem.init(roadMaterial, shoulderMaterial);
+        ScatterSystem.init(initialClimate, maxAniso);
+
+        // Attach half-resolution planar reflections strictly to water surfaces (rivers, canals, rice paddies)
+        const attachWaterPlanar = (mat, key) => {
+          if (!mat) return;
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uPlanarMap = planarReflUniforms.uPlanarMap;
+            shader.uniforms.uPlanarRes = planarReflUniforms.uPlanarRes;
+            shader.uniforms.uPlanarEnabled = planarReflUniforms.uPlanarEnabled;
+            shader.fragmentShader = 'uniform sampler2D uPlanarMap;\nuniform vec2 uPlanarRes;\nuniform float uPlanarEnabled;\n' + shader.fragmentShader;
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <dithering_fragment>',
+              `if (uPlanarEnabled > 0.5) {
+                vec2 wuv = vec2(gl_FragCoord.x / uPlanarRes.x, 1.0 - gl_FragCoord.y / uPlanarRes.y);
+                vec3 refl = min(texture2D(uPlanarMap, clamp(wuv, 0.002, 0.998)).rgb, vec3(1.15));
+                gl_FragColor.rgb = mix(gl_FragColor.rgb, refl, 0.24);
+              }
+              #include <dithering_fragment>`
+            );
+          };
+          mat.customProgramCacheKey = () => key;
+          mat.needsUpdate = true;
+        };
+        attachWaterPlanar(RoadSystem.waterMat, 'water-planar-road-v1');
+        attachWaterPlanar(ScatterSystem.mats.water, 'water-planar-paddy-v1');
+
+        TerrainSystem.init(terrainMaterial, initialClimate);
+        // Audio capability readiness check (AudioContext itself starts strictly on user gesture)
+        if (!autoStart) IntroController.setProgress(0.28, 'Tuning ambient breeze');
+        await yieldToBrowser();
+
+        // Build initial road, terrain chunks, and vehicle fallback before loading GLB
+        if (!autoStart) IntroController.setProgress(0.34, 'Shaping mountain roads');
+        await yieldToBrowser();
+        RoadSystem.update(0, 0, true);
+        TerrainSystem.update(0, 0, true);
+        ScatterSystem.updateLOD(0, 0, true);
+        if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(0);
+        VehicleSystem.init(contactShadowTex, { deferGltfLoad: true });
+        CameraController.init(camera);
+        bindUIEvents();
+
+        if (!autoStart) IntroController.setProgress(0.42, 'Checking the headlights');
+        await yieldToBrowser();
+
+        // Pre-warm GPU shaders once on real hardware
+        if (!isSoftwareGl) {
+          renderer.compile(scene, camera);
+        }
+
+        if (!autoStart) IntroController.setProgress(0.46, 'Warming up the engine');
+      } catch (err) {
+        console.error('[Inaka Boot] World initialization failed:', err);
+        if (!autoStart) {
+          IntroController.showError('world assets', (err && err.message) ? err.message : String(err), {
+            onRetry: () => window.location.reload()
+          });
+        }
+        return;
+      }
+
+      const finishBoot = () => {
+        if (autoStart) {
+          setPhase('playing');
+          CameraController.snapToCar();
+        } else {
+          CameraController.updateTitleTour(0.016);
+        }
+        lastTime = performance.now();
+        tick();
+        if (!autoStart) {
+          IntroController.markLoadComplete();
+        }
       };
-      attachWaterPlanar(RoadSystem.waterMat, 'water-planar-road-v1');
-      attachWaterPlanar(ScatterSystem.mats.water, 'water-planar-paddy-v1');
 
-      TerrainSystem.init(terrainMaterial, initialClimate);
-      // Keep neutral RoomEnvironment baked in initRendering() so metals, paint, and terrain stay true-colored
-      RoadSystem.update(0, 0, true);
-      TerrainSystem.update(0, 0, true);
-      ScatterSystem.updateLOD(0, 0, true);
-      if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(0);
-      VehicleSystem.init(contactShadowTex);
-      CameraController.init(camera);
-      bindUIEvents();
+      // Load hero Land Rover Defender GLB with real byte progress & graceful error recovery
+      const loadHeroVehicle = () => {
+        if (!SUV_GLTF_CONFIG.autoLoad) {
+          finishBoot();
+          return;
+        }
+        VehicleSystem.loadSuvGltf(SUV_GLTF_CONFIG.url, {
+          ...SUV_GLTF_CONFIG,
+          onProgress: (frac) => {
+            if (!autoStart) {
+              IntroController.setProgress(0.46 + frac * 0.54);
+            }
+          }
+        }).then(() => {
+          finishBoot();
+        }).catch((err) => {
+          const reason = (err && (err.message || err.type))
+            ? String(err.message || err.type)
+            : 'Network or model parsing error';
+          if (autoStart) {
+            finishBoot();
+            return;
+          }
+          IntroController.showError(
+            `vehicle model (${SUV_GLTF_CONFIG.url})`,
+            `${reason}. You can retry or continue with the built-in fallback SUV.`,
+            {
+              continueLabel: 'Continue with fallback SUV',
+              onRetry: () => {
+                IntroController.progress = 0.46;
+                IntroController.setProgress(0.46, 'Retrying vehicle model...');
+                loadHeroVehicle();
+              },
+              onContinue: () => {
+                finishBoot();
+              }
+            }
+          );
+        });
+      };
 
-      // Pre-warm GPU shaders once on real hardware
-      if (!isSoftwareGl) {
-        renderer.compile(scene, camera);
-      }
-
-      // Support ?autostart=1 to jump directly into driving mode
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('autostart') === '1') {
-        setPhase('playing');
-        CameraController.snapToCar();
-      } else {
-        CameraController.updateTitleTour(0.016);
-      }
-
-      // Start animation loop
-      lastTime = performance.now();
-      tick();
+      loadHeroVehicle();
     }
 
     boot();
