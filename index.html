@@ -957,6 +957,7 @@
     const _m1 = new THREE.Matrix4();
     const _c1 = new THREE.Color();
     const _c2 = new THREE.Color();
+    const _c3 = new THREE.Color();
     const _dummy = new THREE.Object3D();
 
     // =========================================================================
@@ -1470,15 +1471,38 @@
     }
 
     /**
+     * Ridged multifractal noise in [0, 1] producing sharp alpine ridges & valleys.
+     */
+    function ridgedNoise2D(x, z, octaves = 3, seed = WORLD_SEED) {
+      let sum = 0;
+      let amp = 0.5;
+      let freq = 1.0;
+      let norm = 0;
+      let weight = 1.0;
+      for (let i = 0; i < octaves; i++) {
+        let n = 1.0 - Math.abs(noise2D(x * freq, z * freq, seed + i * 131) * 2.0 - 1.0);
+        n = n * n * weight;
+        weight = Math.max(0.25, Math.min(1.0, n * 1.65));
+        sum += n * amp;
+        norm += amp;
+        amp *= 0.48;
+        freq *= 2.07;
+      }
+      return sum / norm;
+    }
+
+    /**
      * Computes raw un-flattened countryside height at world coordinates (wx, wz).
-     * Combines broad Japanese mountain ridges with subtle rolling foothills.
+     * Uses domain-warped ridged noise so every mountain forms unique peaks, ridges & valleys.
      */
     function sampleBaseTerrainHeight(wx, wz) {
-      const macro = fbm2D(wx * 0.0024, wz * 0.0024, 3, WORLD_SEED + 11);
-      const ridge = Math.pow(macro, 1.55) * 44.0 - 6.0;
-      const mid = (fbm2D(wx * 0.0085, wz * 0.0085, 2, WORLD_SEED + 37) - 0.5) * 9.5;
-      const micro = (noise2D(wx * 0.032, wz * 0.032, WORLD_SEED + 73) - 0.5) * 1.4;
-      return ridge + mid + micro;
+      const qx = (fbm2D(wx * 0.0014, wz * 0.0014, 2, WORLD_SEED + 5) - 0.5) * 155.0;
+      const qz = (fbm2D(wx * 0.0014 + 5.2, wz * 0.0014 + 1.3, 2, WORLD_SEED + 19) - 0.5) * 155.0;
+      const rMacro = ridgedNoise2D((wx + qx) * 0.0021, (wz + qz) * 0.0021, 3, WORLD_SEED + 11);
+      const peaks = Math.pow(rMacro, 1.25) * 62.0 - 7.0;
+      const spur = (ridgedNoise2D((wx - qz * 0.5) * 0.0052, (wz + qx * 0.5) * 0.0052, 2, WORLD_SEED + 37) - 0.35) * 18.0;
+      const micro = (noise2D(wx * 0.028, wz * 0.028, WORLD_SEED + 73) - 0.5) * 1.9;
+      return peaks + spur + micro;
     }
 
     /**
@@ -1584,7 +1608,7 @@
       lastCenterCX: null,
       lastCenterCZ: null,
       distantRing: null,
-      distantRingMat: null,
+      distantRings: [],
       ringScaleYCurrent: 1.0,
 
       init(sharedMaterial, initialClimate) {
@@ -1594,67 +1618,138 @@
         scene.add(this.group);
       },
 
-      buildDistantMountainRing(initialClimate) {
-        const segs = 72;
-        const innerR = 320;
-        const outerR = 540;
-        const positions = [];
-        const colors = [];
-        const indices = [];
-
-        const baseLow = new THREE.Color(initialClimate.terrainColors.grassLow).lerp(new THREE.Color(0x3a4f4a), 0.35);
-        const ridgeTop = new THREE.Color(initialClimate.terrainColors.rock).lerp(new THREE.Color(0x4c5c69), 0.45);
+      colorDistantRangeVertices(geo, palette, hazeFactor, fogColorHex) {
+        const pos = geo.attributes.position;
+        const nrm = geo.attributes.normal;
+        let col = geo.attributes.color;
+        if (!col) {
+          col = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+          geo.setAttribute('color', col);
+        }
+        const grassC = new THREE.Color(palette.grassLow).lerp(new THREE.Color(0x3a5234), 0.35);
+        const forestC = new THREE.Color(palette.grassHigh).lerp(new THREE.Color(0x1f3624), 0.45);
+        const rockC = new THREE.Color(palette.rock).lerp(new THREE.Color(0x525861), 0.35);
+        const snowC = new THREE.Color(0xeef3f8);
+        const hazeC = new THREE.Color(fogColorHex).lerp(new THREE.Color(0x6e8cb4), 0.25);
         const workC = new THREE.Color();
 
-        for (let i = 0; i <= segs; i++) {
-          const a = (i / segs) * Math.PI * 2;
-          const cos = Math.cos(a);
-          const sin = Math.sin(a);
-          const n1 = fbm2D(cos * 3.1 + 4.2, sin * 3.1 + 8.7, 3, WORLD_SEED + 701);
-          const n2 = noise2D(cos * 7.5 + 1.1, sin * 7.5 + 3.4, WORLD_SEED + 733);
-          const peakH = 26 + Math.pow(n1, 1.35) * 98 + n2 * 22;
+        const maxH = geo.userData.maxH || 150;
+        const minSnowH = geo.userData.snowStart || maxH * 0.62;
+        for (let i = 0; i < pos.count; i++) {
+          const py = pos.getY(i);
+          const ny = nrm ? Math.max(0, nrm.getY(i)) : 0.7;
+          const elevT = Math.max(0, Math.min(1, (py + 12) / maxH));
+          // Grass lower flanks -> deep forest mid-band
+          workC.copy(grassC).lerp(forestC, smoothstep(0.08, 0.36, elevT));
+          // Bare rocky crags on steep faces & upper alpine ridges
+          const rockSlope = smoothstep(0.84, 0.50, ny);
+          const rockElev = smoothstep(0.42, 0.72, elevT);
+          workC.lerp(rockC, Math.min(1, Math.max(rockSlope * 0.85, rockElev * 0.88)));
+          // Snow caps clinging to high peaks & ledges (less on sheer vertical cliffs)
+          const snowT = smoothstep(minSnowH, minSnowH + maxH * 0.22, py) * smoothstep(0.32, 0.68, ny);
+          workC.lerp(snowC, snowT * 0.92);
+          // Aerial perspective haze per layer
+          if (hazeFactor > 0.001) {
+            workC.lerp(hazeC, hazeFactor);
+          }
+          col.setXYZ(i, workC.r, workC.g, workC.b);
+        }
+        col.needsUpdate = true;
+      },
 
-          // Inner base skirt
-          positions.push(cos * innerR, -28, sin * innerR);
-          workC.copy(baseLow);
-          colors.push(workC.r, workC.g, workC.b);
+      buildDistantMountainRing(initialClimate) {
+        // Three concentric domain-warped ridged alpine ranges for deep layered aerial perspective
+        // All sit cleanly inside skyGeo (radius 1050) and camera.far (1200)
+        const layerDefs = [
+          { innerR: 285, crestR: 375, outerR: 470, baseH: -32, peakBase: 20, peakAmp: 102, segs: 220, seedOff: 701, snowFrac: 0.72, haze: 0.0, scaleMul: 1.0, fogBlend: 0.14 },
+          { innerR: 430, crestR: 545, outerR: 660, baseH: -38, peakBase: 44, peakAmp: 152, segs: 220, seedOff: 919, snowFrac: 0.62, haze: 0.34, scaleMul: 1.05, fogBlend: 0.38 },
+          { innerR: 615, crestR: 750, outerR: 885, baseH: -44, peakBase: 72, peakAmp: 205, segs: 220, seedOff: 1237, snowFrac: 0.54, haze: 0.62, scaleMul: 1.1, fogBlend: 0.62 }
+        ];
+        this.distantRings = [];
 
-          // Ridge crest
-          positions.push(cos * ((innerR + outerR) * 0.48), peakH, sin * ((innerR + outerR) * 0.48));
-          workC.copy(baseLow).lerp(ridgeTop, Math.min(1, peakH / 120));
-          colors.push(workC.r, workC.g, workC.b);
+        for (let l = 0; l < layerDefs.length; l++) {
+          const def = layerDefs[l];
+          const rings = 5; // base inner skirt -> lower flank -> upper shoulder -> ridged crest -> outer drop
+          const positions = [];
+          const indices = [];
+          const maxH = def.peakBase + def.peakAmp;
 
-          // Outer base
-          positions.push(cos * outerR, -32, sin * outerR);
-          workC.copy(baseLow);
-          colors.push(workC.r, workC.g, workC.b);
+          for (let i = 0; i <= def.segs; i++) {
+            const a = (i / def.segs) * Math.PI * 2;
+            const cos = Math.cos(a);
+            const sin = Math.sin(a);
+            // Domain warp angular sample in 2D circle space so peaks never repeat symmetrically
+            const wx = cos * 2.8 + (fbm2D(cos * 2.1 + l * 3.1, sin * 2.1 + l * 1.7, 3, WORLD_SEED + def.seedOff) - 0.5) * 1.55;
+            const wz = sin * 2.8 + (fbm2D(cos * 2.1 + 5.7, sin * 2.1 + 2.3 + l * 2.2, 3, WORLD_SEED + def.seedOff + 41) - 0.5) * 1.55;
+            const r1 = ridgedNoise2D(wx, wz, 4, WORLD_SEED + def.seedOff + 73);
+            const r2 = ridgedNoise2D(wx * 2.5 + 1.9, wz * 2.5 - 2.4, 2, WORLD_SEED + def.seedOff + 139);
+            const ridgeMix = fbm2D(wx * 1.4 - 2.1, wz * 1.4 + 3.4, 2, WORLD_SEED + def.seedOff + 181);
+            const valleyDip = 0.56 + 0.44 * fbm2D(cos * 4.4 + l, sin * 4.4 - l, 2, WORLD_SEED + def.seedOff + 211);
+            const peakH = (def.peakBase + (Math.pow(r1, 1.15) * 0.62 + r2 * 0.20 + ridgeMix * 0.18) * def.peakAmp) * valleyDip;
 
-          if (i < segs) {
-            const r0 = i * 3;
-            const r1 = (i + 1) * 3;
-            indices.push(r0, r1, r0 + 1, r0 + 1, r1, r1 + 1);
-            indices.push(r0 + 1, r1 + 1, r0 + 2, r0 + 2, r1 + 1, r1 + 2);
+            // Flank shoulder wobble for organic sweeping ridges instead of straight prisms
+            const flankNoise = 0.30 + 0.22 * noise2D(cos * 6.4 + 3.1, sin * 6.4 + 7.2, WORLD_SEED + def.seedOff + 307);
+            const upperNoise = 0.66 + 0.18 * noise2D(cos * 8.2 - 1.4, sin * 8.2 + 4.3, WORLD_SEED + def.seedOff + 347);
+            const crestShift = (fbm2D(cos * 6.5, sin * 6.5, 2, WORLD_SEED + def.seedOff + 389) - 0.5) * 48;
+            const cR = def.crestR + crestShift;
+            const lowInR = lerp(def.innerR, cR, 0.38);
+            const upInR = lerp(def.innerR, cR, 0.74);
+
+            positions.push(cos * def.innerR, def.baseH, sin * def.innerR);
+            positions.push(cos * lowInR, lerp(def.baseH, peakH, flankNoise), sin * lowInR);
+            positions.push(cos * upInR, lerp(def.baseH, peakH, upperNoise), sin * upInR);
+            positions.push(cos * cR, peakH, sin * cR);
+            positions.push(cos * def.outerR, def.baseH - 8, sin * def.outerR);
+
+            if (i < def.segs) {
+              const b0 = i * rings;
+              const b1 = (i + 1) * rings;
+              for (let r = 0; r < rings - 1; r++) {
+                indices.push(b0 + r, b1 + r, b0 + r + 1, b0 + r + 1, b1 + r, b1 + r + 1);
+              }
+            }
+          }
+
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          geo.setIndex(indices);
+          geo.computeVertexNormals();
+          geo.userData.maxH = maxH;
+          geo.userData.snowStart = maxH * def.snowFrac;
+          this.colorDistantRangeVertices(geo, initialClimate.terrainColors, def.haze, initialClimate.fogColor);
+
+          const mat = new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.96,
+            metalness: 0.0,
+            flatShading: true,
+            fog: true
+          });
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.frustumCulled = false;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          mesh.position.set(0, -14 - l * 4, 0);
+          mesh.userData.layerDef = def;
+          scene.add(mesh);
+          this.distantRings.push(mesh);
+        }
+        this.distantRing = this.distantRings[0] || null;
+        this.distantRingMat = this.distantRing ? this.distantRing.material : null;
+      },
+
+      syncAtmosphere(fogColor) {
+        if (!this.distantRings || !fogColor) return;
+        for (let i = 0; i < this.distantRings.length; i++) {
+          const mesh = this.distantRings[i];
+          const def = mesh.userData.layerDef;
+          if (!def || !mesh.material) continue;
+          if (def.fogBlend > 0.01) {
+            mesh.material.color.setHex(0xffffff).lerp(fogColor, def.fogBlend * 0.42);
+          } else {
+            mesh.material.color.setHex(0xffffff);
           }
         }
-
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-
-        this.distantRingMat = new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: 0.96,
-          metalness: 0.0,
-          flatShading: true
-        });
-        this.distantRing = new THREE.Mesh(geo, this.distantRingMat);
-        this.distantRing.frustumCulled = false;
-        this.distantRing.castShadow = false;
-        this.distantRing.receiveShadow = false;
-        this.distantRing.position.set(0, -10, 0);
-        scene.add(this.distantRing);
       },
 
       chunkKey(cx, cz) {
@@ -1696,9 +1791,9 @@
           const rp = getBlendedRegionParams(nearest.s);
           const patchNoise = fbm2D(wx * 0.018, wz * 0.018, 2, WORLD_SEED + 151);
 
-          // Blend low/high meadow tones using organic patch noise + altitude
-          const altT = Math.max(0, Math.min(1, (wy + 4) / 36));
-          workC.copy(grassLowC).lerp(grassHighC, Math.min(1, Math.max(0, patchNoise * 0.72 + altT * 0.35)));
+          // Blend low grass -> deep alpine forest band using organic patch noise + altitude
+          const altT = Math.max(0, Math.min(1, (wy + 4) / 48));
+          workC.copy(grassLowC).lerp(grassHighC, Math.min(1, Math.max(0, patchNoise * 0.65 + altT * 0.50)));
 
           // Subtle regional tinting so farmland feels warmer/brighter and shrine forest deeper
           regGrassC.setHex(rp.primary.grassTint);
@@ -1706,11 +1801,24 @@
             regOtherC.setHex(rp.blendOther.grassTint);
             regGrassC.lerp(regOtherC, rp.blendT);
           }
-          workC.lerp(regGrassC, 0.28);
+          workC.lerp(regGrassC, 0.25);
 
-          // Exposed granite rock on steeper slopes (more pronounced in mountain pass)
-          const slopeT = smoothstep(0.86 - rp.rockBias * 0.06, 0.62, ny);
-          workC.lerp(rockC, Math.min(0.95, slopeT * (0.85 + rp.rockBias * 0.35)));
+          // Deeper forested slopes mid-elevation
+          const forestT = smoothstep(10.0, 26.0, wy) * smoothstep(0.62, 0.88, ny);
+          workC.lerp(grassHighC, forestT * 0.35);
+
+          // Exposed granite/slate rock on steeper slopes and high ridges
+          const slopeT = smoothstep(0.86 - rp.rockBias * 0.06, 0.60, ny);
+          const ridgeRockT = smoothstep(26.0, 44.0, wy);
+          workC.lerp(rockC, Math.min(0.96, Math.max(slopeT * (0.85 + rp.rockBias * 0.35), ridgeRockT * 0.68)));
+
+          // Alpine snow dust/caps on highest peaks & ledges (kept above river valley cuts)
+          const snowH = smoothstep(54.0, 74.0, wy + (patchNoise - 0.5) * 6.0);
+          if (snowH > 0.005) {
+            const snowSlope = smoothstep(0.45, 0.78, ny);
+            _c3.setHex(0xeef3f8);
+            workC.lerp(_c3, snowH * snowSlope * 0.80);
+          }
 
           // Damp stone/soil riverbed & banks in river valley
           const river = getRiverInfoAtS(nearest.s);
@@ -1841,19 +1949,14 @@
         for (const chunk of this.chunks.values()) {
           this.updateChunkColors(chunk, this.activePalette);
         }
-        if (this.distantRing && this.distantRing.geometry) {
-          const pos = this.distantRing.geometry.attributes.position;
-          const col = this.distantRing.geometry.attributes.color;
-          const baseLow = new THREE.Color(climate.terrainColors.grassLow).lerp(new THREE.Color(0x3a4f4a), 0.35);
-          const ridgeTop = new THREE.Color(climate.terrainColors.rock).lerp(new THREE.Color(0x4c5c69), 0.45);
-          const workC = new THREE.Color();
-          for (let i = 0; i < pos.count; i++) {
-            const py = pos.getY(i);
-            const t = Math.max(0, Math.min(1, py / 120));
-            workC.copy(baseLow).lerp(ridgeTop, t);
-            col.setXYZ(i, workC.r, workC.g, workC.b);
+        if (this.distantRings && this.distantRings.length > 0) {
+          for (let i = 0; i < this.distantRings.length; i++) {
+            const mesh = this.distantRings[i];
+            const def = mesh.userData.layerDef;
+            if (def && mesh.geometry) {
+              this.colorDistantRangeVertices(mesh.geometry, climate.terrainColors, def.haze, climate.fogColor);
+            }
           }
-          col.needsUpdate = true;
         }
       },
 
@@ -1877,13 +1980,17 @@
         const carWX = worldOrigin.x + carLocalX;
         const carWZ = worldOrigin.z + carLocalZ;
 
-        // Keep distant mountain ring centered around player at horizon
-        if (this.distantRing) {
+        // Keep all 3 layered distant alpine ranges centered around player at horizon
+        if (this.distantRings && this.distantRings.length > 0) {
           const nearest = RoadSystem.queryNearest(carWX, carWZ);
           const rp = getBlendedRegionParams(nearest.s);
           this.ringScaleYCurrent = lerp(this.ringScaleYCurrent, rp.ringScaleY, force ? 1.0 : 0.04);
-          this.distantRing.scale.set(1, this.ringScaleYCurrent, 1);
-          this.distantRing.position.set(carLocalX, nearest.y - 16, carLocalZ);
+          for (let i = 0; i < this.distantRings.length; i++) {
+            const mesh = this.distantRings[i];
+            const def = mesh.userData.layerDef;
+            mesh.scale.set(1, this.ringScaleYCurrent * (def ? def.scaleMul : 1.0), 1);
+            mesh.position.set(carLocalX, nearest.y - 16 - i * 4, carLocalZ);
+          }
         }
 
         const centerCX = Math.floor(carWX / CHUNK_SIZE);
@@ -1953,6 +2060,18 @@
       if (ScatterSystem && ScatterSystem.roadsideLeaves) {
         ScatterSystem.roadsideLeaves.shiftOrigin(shiftX, shiftZ);
       }
+      if (ScatterSystem && ScatterSystem.birdFlocks) {
+        ScatterSystem.birdFlocks.shiftOrigin(shiftX, shiftZ);
+      }
+      if (ScatterSystem && ScatterSystem.chimneySmoke) {
+        ScatterSystem.chimneySmoke.shiftOrigin(shiftX, shiftZ);
+      }
+      if (ScatterSystem && ScatterSystem.fireflies) {
+        ScatterSystem.fireflies.shiftOrigin(shiftX, shiftZ);
+      }
+      if (ScatterSystem && ScatterSystem.distantTrain) {
+        ScatterSystem.distantTrain.shiftOrigin(shiftX, shiftZ);
+      }
     }
 
     // =========================================================================
@@ -1989,6 +2108,7 @@
       tunnelPortalMat: null,
       tunnelLampMat: null,
       waterMat: null,
+      waterTex: null,
       pierGeo: null,
       railPostGeo: null,
       tunnelLampGeo: null,
@@ -2116,12 +2236,15 @@
           roughness: 0.25,
           metalness: 0.0
         });
+        this.waterTex = createWaterFlowTexture();
+        this.waterTex.repeat.set(1.8, 1.0);
         this.waterMat = new THREE.MeshStandardMaterial({
-          color: 0x205260,
+          color: 0x3b8698,
+          map: this.waterTex,
           roughness: 0.14,
-          metalness: 0.55,
+          metalness: 0.44,
           transparent: true,
-          opacity: 0.88,
+          opacity: 0.90,
           side: THREE.DoubleSide
         });
 
@@ -2840,6 +2963,7 @@
 
         // River Valley meandering water ribbon (passes cleanly beneath river bridges)
         const riverPos = [];
+        const riverUv = [];
         const riverIdx = [];
         let hasRiver = false;
         for (let i = 0; i < pts.length - 1; i++) {
@@ -2858,10 +2982,14 @@
           const lx1 = p1.x + p1.nx * (r1.offset - w1), lz1 = p1.z + p1.nz * (r1.offset - w1);
           const rx1 = p1.x + p1.nx * (r1.offset + w1), rz1 = p1.z + p1.nz * (r1.offset + w1);
           pushQuad(riverPos, riverIdx, lx0, y0, lz0, rx0, y0, rz0, rx1, y1, rz1, lx1, y1, lz1);
+          const v0 = p0.s * 0.055;
+          const v1 = p1.s * 0.055;
+          riverUv.push(0, v0, 1, v0, 1, v1, 0, v1);
         }
         if (hasRiver && riverPos.length > 0) {
           const g = new THREE.BufferGeometry();
           g.setAttribute('position', new THREE.Float32BufferAttribute(riverPos, 3));
+          g.setAttribute('uv', new THREE.Float32BufferAttribute(riverUv, 2));
           g.setIndex(riverIdx);
           g.computeVertexNormals();
           g.computeBoundingSphere();
@@ -4487,7 +4615,7 @@
           grassHigh: 0x2c4722,
           rock: 0x5c6066
         },
-        pinePalette: [0x1f3e27, 0x284e30, 0x193420, 0x335c36],
+        pinePalette: [0x2c5636, 0x376640, 0x25492e, 0x437044],
         seasonalPalette: [0xf0a6ba, 0xf7c5d4, 0xe58fa9, 0xfbe0e8, 0xe89bb4],
         petalColors: [0xf7bccd, 0xfde2ea, 0xee9cb6]
       },
@@ -4529,7 +4657,7 @@
           grassHigh: 0x4e4222,
           rock: 0x5c524b
         },
-        pinePalette: [0x1c3424, 0x25412d, 0x162b1e, 0x324d31],
+        pinePalette: [0x274931, 0x31583a, 0x223e2b, 0x3f5e3b],
         seasonalPalette: [0xc43618, 0xde641c, 0xe69c1e, 0x922318, 0xcf4a16],
         petalColors: [0xd4401e, 0xe68420, 0xad2618]
       }
@@ -4546,6 +4674,7 @@
       seasonalTreesByChunk: new Map(),
       bambooStandsByChunk: new Map(),
       warmLightAnchorsByChunk: new Map(),
+      chimneyAnchorsByChunk: new Map(),
       warmLights: [],
       heroWarmAnchors: [],
       bambooUniforms: { uTime: { value: 0 } },
@@ -4553,6 +4682,10 @@
       particleSystem: null,
       bambooLeaves: null,
       roadsideLeaves: null,
+      birdFlocks: null,
+      chimneySmoke: null,
+      fireflies: null,
+      distantTrain: null,
 
       init(initialClimate) {
         this.currentClimateId = initialClimate.id;
@@ -4572,6 +4705,14 @@
         scene.add(this.bambooLeaves.mesh);
         this.roadsideLeaves = createRoadsideLeafSystem(initialClimate);
         scene.add(this.roadsideLeaves.mesh);
+        this.birdFlocks = createBirdFlockSystem();
+        scene.add(this.birdFlocks.mesh);
+        this.chimneySmoke = createChimneySmokeSystem();
+        scene.add(this.chimneySmoke.mesh);
+        this.fireflies = createFireflySystem(initialClimate);
+        scene.add(this.fireflies.points);
+        this.distantTrain = createDistantTrainSystem();
+        scene.add(this.distantTrain.group);
       },
 
       updateWarmLights(carLocalX, carLocalZ, tod) {
@@ -4681,46 +4822,102 @@
       },
 
       buildSharedGeometries() {
-        // 1. Pine trunk & 3-tiered cedar canopy
-        const pineTrunk = new THREE.CylinderGeometry(0.14, 0.28, 3.0, 6);
-        pineTrunk.translate(0, 1.5, 0);
-        this.geoms.pineTrunk = pineTrunk;
+        // 1. Pine / Cedar — 4 distinct shapes so conifers never look cloned
+        // Variant 0: Classic 4-tier slender Japanese cedar (Sugi)
+        const pt0 = new THREE.CylinderGeometry(0.12, 0.28, 3.4, 6);
+        pt0.translate(0, 1.7, 0);
+        const pc0a = new THREE.ConeGeometry(2.15, 3.3, 7); pc0a.translate(0, 3.5, 0);
+        const pc0b = new THREE.ConeGeometry(1.75, 3.0, 7); pc0b.rotateY(0.4); pc0b.translate(0.08, 5.2, -0.05);
+        const pc0c = new THREE.ConeGeometry(1.32, 2.7, 7); pc0c.rotateY(0.9); pc0c.translate(-0.06, 6.8, 0.06);
+        const pc0d = new THREE.ConeGeometry(0.84, 2.2, 6); pc0d.translate(0, 8.2, 0);
 
-        const c1 = new THREE.ConeGeometry(2.25, 3.6, 7);
-        c1.translate(0, 3.8, 0);
-        const c2 = new THREE.ConeGeometry(1.75, 3.2, 7);
-        c2.translate(0, 5.7, 0);
-        const c3 = new THREE.ConeGeometry(1.18, 2.7, 7);
-        c3.translate(0, 7.4, 0);
-        this.geoms.pineCanopy = this.mergeParts([c1, c2, c3]);
+        // Variant 1: Tall narrow alpine spire (asymmetric windswept)
+        const pt1 = new THREE.CylinderGeometry(0.10, 0.24, 4.4, 6);
+        pt1.rotateZ(0.04); pt1.translate(0, 2.2, 0);
+        const pc1a = new THREE.ConeGeometry(1.55, 3.6, 6); pc1a.translate(0.06, 4.3, 0);
+        const pc1b = new THREE.ConeGeometry(1.28, 3.5, 6); pc1b.rotateY(0.5); pc1b.translate(0.14, 6.5, 0.05);
+        const pc1c = new THREE.ConeGeometry(0.95, 3.2, 6); pc1c.rotateY(1.1); pc1c.translate(0.20, 8.5, -0.04);
+        const pc1d = new THREE.ConeGeometry(0.58, 2.6, 5); pc1d.translate(0.25, 10.3, 0);
 
-        // 2. Seasonal broadleaf tree (Sakura / Koyo Maple)
-        const bTrunkMain = new THREE.CylinderGeometry(0.18, 0.34, 3.4, 6);
-        bTrunkMain.translate(0, 1.7, 0);
-        const bBranchA = new THREE.CylinderGeometry(0.08, 0.14, 1.7, 5);
-        bBranchA.rotateZ(0.55);
-        bBranchA.translate(-0.55, 3.0, 0.15);
-        const bBranchB = new THREE.CylinderGeometry(0.08, 0.14, 1.6, 5);
-        bBranchB.rotateZ(-0.52);
-        bBranchB.rotateY(0.6);
-        bBranchB.translate(0.52, 2.9, -0.2);
-        this.geoms.broadTrunk = this.mergeParts([bTrunkMain, bBranchA, bBranchB]);
+        // Variant 2: Broad sculptural Matsu pine (solid connected limbs + layered bough pads)
+        const pt2a = new THREE.CylinderGeometry(0.18, 0.34, 3.6, 6);
+        pt2a.rotateZ(-0.08); pt2a.translate(-0.06, 1.8, 0);
+        const pt2b = new THREE.CylinderGeometry(0.11, 0.19, 2.3, 5);
+        pt2b.rotateZ(-0.56); pt2b.translate(0.55, 3.65, -0.10);
+        const pt2c = new THREE.CylinderGeometry(0.10, 0.18, 2.1, 5);
+        pt2c.rotateZ(0.58); pt2c.translate(-0.58, 3.45, 0.12);
+        const pt2d = new THREE.CylinderGeometry(0.10, 0.16, 1.9, 5);
+        pt2d.rotateZ(-0.10); pt2d.translate(0.08, 4.35, 0.04);
+        const pc2a = new THREE.IcosahedronGeometry(1.55, 0); pc2a.scale(1.48, 0.44, 1.24); pc2a.translate(-1.05, 4.0, 0.18);
+        const pc2b = new THREE.IcosahedronGeometry(1.45, 0); pc2b.scale(1.42, 0.42, 1.20); pc2b.translate(1.12, 4.25, -0.16);
+        const pc2c = new THREE.IcosahedronGeometry(1.30, 0); pc2c.scale(1.38, 0.46, 1.18); pc2c.translate(0.12, 5.15, 0.06);
 
-        const lobeDefs = [
-          [0, 4.4, 0, 2.05, 1.38, 1.95],
-          [-1.35, 3.9, 0.45, 1.45, 1.05, 1.38],
-          [1.25, 4.05, -0.45, 1.52, 1.10, 1.45],
-          [0.25, 5.2, 0.35, 1.35, 0.96, 1.25]
+        // Variant 3: Twin-crown ancient cypress
+        const pt3a = new THREE.CylinderGeometry(0.15, 0.32, 4.2, 6);
+        pt3a.rotateZ(-0.07); pt3a.translate(-0.22, 2.1, 0);
+        const pt3b = new THREE.CylinderGeometry(0.10, 0.19, 3.1, 5);
+        pt3b.rotateZ(0.24); pt3b.translate(0.45, 3.2, 0.25);
+        const pc3a = new THREE.ConeGeometry(1.85, 3.4, 7); pc3a.translate(-0.42, 4.5, 0);
+        const pc3b = new THREE.ConeGeometry(1.32, 2.9, 7); pc3b.translate(-0.48, 6.5, -0.08);
+        const pc3c = new THREE.ConeGeometry(1.48, 2.9, 6); pc3c.translate(0.88, 5.2, 0.38);
+        const pc3d = new THREE.ConeGeometry(0.95, 2.4, 6); pc3d.translate(0.92, 6.9, 0.38);
+
+        this.geoms.pineTrunks = [
+          pt0, pt1,
+          this.mergeParts([pt2a, pt2b, pt2c, pt2d]),
+          this.mergeParts([pt3a, pt3b])
         ];
-        const lobes = lobeDefs.map(([lx, ly, lz, sx, sy, sz]) => {
+        this.geoms.pineCanopies = [
+          this.mergeParts([pc0a, pc0b, pc0c, pc0d]),
+          this.mergeParts([pc1a, pc1b, pc1c, pc1d]),
+          this.mergeParts([pc2a, pc2b, pc2c]),
+          this.mergeParts([pc3a, pc3b, pc3c, pc3d])
+        ];
+        this.geoms.pineTrunk = this.geoms.pineTrunks[0];
+        this.geoms.pineCanopy = this.geoms.pineCanopies[0];
+
+        // 2. Seasonal broadleaf tree (Sakura / Koyo Maple) — 4 distinct shapes
+        const mkLobes = (defs) => this.mergeParts(defs.map(([lx, ly, lz, sx, sy, sz]) => {
           const g = new THREE.IcosahedronGeometry(1, 1);
           g.scale(sx, sy, sz);
           g.translate(lx, ly, lz);
           return g;
-        });
-        this.geoms.broadCanopy = this.mergeParts(lobes);
+        }));
 
-        // 3A. House Variant A — Classic wide rural Minka
+        // Variant 0: Spreading sakura cloud dome
+        const b0T = new THREE.CylinderGeometry(0.18, 0.34, 3.4, 6); b0T.translate(0, 1.7, 0);
+        const b0A = new THREE.CylinderGeometry(0.08, 0.14, 1.7, 5); b0A.rotateZ(0.55); b0A.translate(-0.55, 3.0, 0.15);
+        const b0B = new THREE.CylinderGeometry(0.08, 0.14, 1.6, 5); b0B.rotateZ(-0.52); b0B.rotateY(0.6); b0B.translate(0.52, 2.9, -0.2);
+
+        // Variant 1: Tall upright vase maple
+        const b1T = new THREE.CylinderGeometry(0.13, 0.25, 4.6, 6); b1T.translate(0, 2.3, 0);
+        const b1A = new THREE.CylinderGeometry(0.07, 0.12, 1.8, 5); b1A.rotateZ(0.32); b1A.translate(-0.35, 4.0, 0.22);
+        const b1B = new THREE.CylinderGeometry(0.07, 0.12, 1.7, 5); b1B.rotateZ(-0.28); b1B.rotateY(0.9); b1B.translate(0.32, 4.1, -0.18);
+
+        // Variant 2: Leaning weeping cherry (wide asymmetrical cascading crown)
+        const b2T = new THREE.CylinderGeometry(0.16, 0.32, 3.7, 6); b2T.rotateZ(0.22); b2T.translate(-0.38, 1.8, 0);
+        const b2A = new THREE.CylinderGeometry(0.09, 0.15, 2.4, 5); b2A.rotateZ(0.82); b2A.translate(-1.35, 3.2, 0.18);
+
+        // Variant 3: Compact young grove tree
+        const b3T = new THREE.CylinderGeometry(0.12, 0.22, 2.6, 6); b3T.translate(0, 1.3, 0);
+        const b3A = new THREE.CylinderGeometry(0.06, 0.10, 1.1, 5); b3A.rotateZ(-0.42); b3A.translate(0.35, 2.3, 0.15);
+
+        this.geoms.broadTrunks = [
+          this.mergeParts([b0T, b0A, b0B]),
+          this.mergeParts([b1T, b1A, b1B]),
+          this.mergeParts([b2T, b2A]),
+          this.mergeParts([b3T, b3A])
+        ];
+        this.geoms.broadCanopies = [
+          mkLobes([[0, 4.4, 0, 2.05, 1.38, 1.95], [-1.35, 3.9, 0.45, 1.45, 1.05, 1.38], [1.25, 4.05, -0.45, 1.52, 1.10, 1.45], [0.25, 5.2, 0.35, 1.35, 0.96, 1.25]]),
+          mkLobes([[0, 5.7, 0, 1.55, 1.75, 1.52], [-0.95, 5.0, 0.52, 1.18, 1.22, 1.12], [0.92, 5.15, -0.45, 1.15, 1.18, 1.10], [0.18, 6.75, 0.12, 1.05, 1.15, 1.02], [-0.25, 4.6, -0.68, 1.02, 0.96, 0.98]]),
+          mkLobes([[-1.55, 3.7, 0.25, 2.15, 1.12, 1.65], [-2.55, 2.95, 0.55, 1.25, 1.35, 1.18], [-0.35, 4.35, -0.35, 1.55, 1.05, 1.42], [-0.85, 3.15, -0.95, 1.12, 1.18, 1.02]]),
+          mkLobes([[0, 3.25, 0, 1.42, 1.18, 1.38], [0.78, 2.95, 0.38, 0.98, 0.88, 0.96], [-0.65, 3.45, -0.32, 0.92, 0.86, 0.90]])
+        ];
+        this.geoms.broadTrunk = this.geoms.broadTrunks[0];
+        this.geoms.broadCanopy = this.geoms.broadCanopies[0];
+
+        // 3A. House Variant A — Classic wide rural Minka (with rustic chimney)
         const plinth = new THREE.BoxGeometry(5.8, 0.72, 4.9);
         plinth.translate(0, 0.36, 0);
         const wall = new THREE.BoxGeometry(5.3, 3.0, 4.4);
@@ -4735,9 +4932,11 @@
         eavesTrim.translate(0, 3.72, 0);
         const ridge = new THREE.BoxGeometry(2.8, 0.28, 0.38);
         ridge.translate(0, 6.02, 0);
+        const chimneyA = new THREE.BoxGeometry(0.46, 1.35, 0.46);
+        chimneyA.translate(1.45, 5.65, -0.95);
         const frontDoor = new THREE.BoxGeometry(1.05, 1.85, 0.14);
         frontDoor.translate(0, 1.62, 2.22);
-        this.geoms.houseRoof = this.mergeParts([roof, eavesTrim, ridge, frontDoor]);
+        this.geoms.houseRoof = this.mergeParts([roof, eavesTrim, ridge, chimneyA, frontDoor]);
 
         const wF1 = new THREE.BoxGeometry(1.15, 0.85, 0.08);
         wF1.translate(-1.25, 2.3, 2.22);
@@ -4747,7 +4946,7 @@
         wBk.translate(0, 2.3, -2.22);
         this.geoms.houseWin = this.mergeParts([wF1, wF2, wBk]);
 
-        // 3B. House Variant B — Two-story narrow Machiya townhouse
+        // 3B. House Variant B — Two-story narrow Machiya townhouse (with stovepipe chimney)
         const bPlinth = new THREE.BoxGeometry(4.8, 0.65, 5.8);
         bPlinth.translate(0, 0.32, 0);
         const bWall1 = new THREE.BoxGeometry(4.4, 2.8, 5.3);
@@ -4766,9 +4965,11 @@
         bRoofR.translate(1.25, 6.55, 0);
         const bRidge = new THREE.BoxGeometry(0.32, 0.26, 6.2);
         bRidge.translate(0, 7.22, 0);
+        const chimneyB = new THREE.BoxGeometry(0.42, 1.3, 0.42);
+        chimneyB.translate(-1.1, 7.05, -1.6);
         const bDoor = new THREE.BoxGeometry(1.2, 1.9, 0.14);
         bDoor.translate(-0.75, 1.55, 2.67);
-        this.geoms.houseBRoof = this.mergeParts([bEaveMid, bRoofL, bRoofR, bRidge, bDoor]);
+        this.geoms.houseBRoof = this.mergeParts([bEaveMid, bRoofL, bRoofR, bRidge, chimneyB, bDoor]);
 
         const bw1 = new THREE.BoxGeometry(1.3, 0.9, 0.08);
         bw1.translate(0.95, 2.1, 2.67);
@@ -5171,6 +5372,26 @@
         const shaftGeo = new THREE.PlaneGeometry(4.4, 22.0);
         shaftGeo.translate(0, 10.5, 0);
         this.geoms.lightShaft = shaftGeo;
+
+        // 22. Broad irregular bush mound (Variant B)
+        const bb1 = new THREE.IcosahedronGeometry(0.88, 1); bb1.scale(1.4, 0.58, 1.1); bb1.translate(-0.35, 0.36, 0);
+        const bb2 = new THREE.IcosahedronGeometry(0.72, 1); bb2.scale(1.15, 0.72, 1.0); bb2.translate(0.45, 0.42, 0.35);
+        const bb3 = new THREE.IcosahedronGeometry(0.62, 0); bb3.translate(0.15, 0.32, -0.52);
+        this.geoms.bushB = this.mergeParts([bb1, bb2, bb3]);
+
+        // 23. Tall grass tuft cluster (5 fanned narrow swaying blades)
+        const tgParts = [];
+        for (let b = 0; b < 5; b++) {
+          const ang = (b / 5) * Math.PI * 2 + (b % 2) * 0.25;
+          const bh = 0.78 + (b % 3) * 0.22;
+          const bg = new THREE.ConeGeometry(0.085, bh, 3);
+          bg.translate(0, bh * 0.5, 0);
+          bg.rotateX(0.18 + (b % 2) * 0.14);
+          bg.rotateY(ang);
+          bg.translate(Math.cos(ang) * 0.14, 0, Math.sin(ang) * 0.14);
+          tgParts.push(bg);
+        }
+        this.geoms.tallGrass = this.mergeParts(tgParts);
       },
 
       buildSharedMaterials() {
@@ -5240,37 +5461,41 @@
           roughness: 0.48,
           metalness: 0.20
         });
-        const attachBambooSway = (mat, amp) => {
+        const attachWindSway = (mat, hNorm, amp, speedMul = 1.0) => {
           mat.onBeforeCompile = (shader) => {
             shader.uniforms.uBambooTime = this.bambooUniforms.uTime;
             shader.uniforms.uBambooAmp = { value: amp };
-            shader.vertexShader = 'uniform float uBambooTime;\nuniform float uBambooAmp;\n' + shader.vertexShader;
+            shader.uniforms.uWindH = { value: hNorm };
+            shader.uniforms.uWindSpd = { value: speedMul };
+            shader.vertexShader = 'uniform float uBambooTime;\nuniform float uBambooAmp;\nuniform float uWindH;\nuniform float uWindSpd;\n' + shader.vertexShader;
             shader.vertexShader = shader.vertexShader.replace(
               '#include <begin_vertex>',
               `#include <begin_vertex>
-              float swayH = clamp(position.y / 10.0, 0.0, 1.5);
+              float swayH = clamp(position.y / uWindH, 0.0, 1.6);
               float instPhase = 0.0;
               #ifdef USE_INSTANCING
-                instPhase = instanceMatrix[3].x * 0.23 + instanceMatrix[3].z * 0.19;
+                instPhase = instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17;
               #endif
-              float gust = sin(uBambooTime * 1.15 + instPhase) * 0.65 + sin(uBambooTime * 2.1 + instPhase * 1.7) * 0.35;
+              float gust = sin(uBambooTime * 1.15 * uWindSpd + instPhase) * 0.65 + sin(uBambooTime * 2.15 * uWindSpd + instPhase * 1.7) * 0.35;
               transformed.x += gust * uBambooAmp * swayH * swayH;
-              transformed.z += cos(uBambooTime * 0.95 + instPhase * 1.3) * uBambooAmp * 0.45 * swayH * swayH;`
+              transformed.z += cos(uBambooTime * 0.92 * uWindSpd + instPhase * 1.3) * uBambooAmp * 0.45 * swayH * swayH;`
             );
           };
         };
+        attachWindSway(this.mats.pineCanopy, 7.5, 0.18, 0.72);
+        attachWindSway(this.mats.seasonalCanopy, 5.2, 0.22, 0.85);
         this.mats.bambooCulm = new THREE.MeshStandardMaterial({
           color: 0x5c8b36,
           roughness: 0.62,
           metalness: 0.04
         });
-        attachBambooSway(this.mats.bambooCulm, 0.38);
+        attachWindSway(this.mats.bambooCulm, 10.0, 0.38, 1.0);
         this.mats.bambooLeaf = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           roughness: 0.80,
           metalness: 0.02
         });
-        attachBambooSway(this.mats.bambooLeaf, 0.40);
+        attachWindSway(this.mats.bambooLeaf, 10.0, 0.40, 1.0);
 
         this.mats.fern = new THREE.MeshStandardMaterial({
           color: 0xffffff,
@@ -5278,11 +5503,20 @@
           metalness: 0.0,
           side: THREE.DoubleSide
         });
+        attachWindSway(this.mats.fern, 1.0, 0.10, 1.25);
         this.mats.shrub = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           roughness: 0.88,
           metalness: 0.0
         });
+        attachWindSway(this.mats.shrub, 1.2, 0.05, 0.95);
+        this.mats.tallGrass = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.86,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
+        attachWindSway(this.mats.tallGrass, 0.95, 0.16, 1.45);
         // Soft gradient texture for Dense Forest volumetric light shafts
         const sc = document.createElement('canvas');
         sc.width = 64;
@@ -5324,12 +5558,15 @@
           roughness: 0.88,
           metalness: 0.02
         });
+        this.waterTex = createWaterFlowTexture();
+        this.waterTex.repeat.set(1.2, 1.2);
         this.mats.water = new THREE.MeshStandardMaterial({
-          color: 0x2a6168,
+          color: 0x3b7f8c,
+          map: this.waterTex,
           roughness: 0.14,
-          metalness: 0.54,
+          metalness: 0.46,
           transparent: true,
-          opacity: 0.84,
+          opacity: 0.86,
           side: THREE.DoubleSide
         });
         this.mats.wireMat = new THREE.LineBasicMaterial({
@@ -5474,8 +5711,10 @@
           return { road, regionId: getRegionAtS(road.s).id, river };
         };
 
-        const pines = [];
-        const broads = [];
+        const pinesByVar = [[], [], [], []];
+        const broadsByVar = [[], [], [], []];
+        const bushesB = [];
+        const tallGrass = [];
         const bamboos = [];
         const housesA = [];
         const housesB = [];
@@ -6137,72 +6376,123 @@
           }
         }
 
-        // Jittered grid scatter for region-weighted pines + seasonal sakura/maple trees
-        const treeDensity = chunkRegion === 'dense_forest' ? 0.94
-          : (chunkRegion === 'mountain_pass' ? 0.78
-          : (chunkRegion === 'shrine_forest' ? 0.72
-          : (chunkRegion === 'river_valley' ? 0.52
-          : (chunkRegion === 'bamboo_grove' ? 0.02
-          : (chunkRegion === 'village' ? 0.30
-          : (chunkRegion === 'rural_outskirts' ? 0.24 : 0.18))))));
-        const cell = chunkRegion === 'dense_forest' ? 8.6
-          : (chunkRegion === 'mountain_pass' ? 11.2 : 12.6);
+        // Irregular clumped scatter with organic clearings across 4 pine + 4 broadleaf shapes
+        const treeDensity = chunkRegion === 'dense_forest' ? 0.96
+          : (chunkRegion === 'mountain_pass' ? 0.84
+          : (chunkRegion === 'shrine_forest' ? 0.78
+          : (chunkRegion === 'river_valley' ? 0.62
+          : (chunkRegion === 'bamboo_grove' ? 0.03
+          : (chunkRegion === 'village' ? 0.36
+          : (chunkRegion === 'rural_outskirts' ? 0.30 : 0.24))))));
+        const cell = chunkRegion === 'dense_forest' ? 8.2
+          : (chunkRegion === 'mountain_pass' ? 10.2 : 11.4);
         const cells = Math.floor(CHUNK_SIZE / cell);
 
         for (let gz = 0; gz < cells; gz++) {
           for (let gx = 0; gx < cells; gx++) {
-            if (rng() > treeDensity) continue;
-            const lx = (gx + 0.15 + rng() * 0.70) * cell;
-            const lz = (gz + 0.15 + rng() * 0.70) * cell;
+            const lx = (gx + 0.08 + rng() * 0.84) * cell;
+            const lz = (gz + 0.08 + rng() * 0.84) * cell;
             const wx = baseWX + lx;
             const wz = baseWZ + lz;
             if (isHeroShrineZone(wx, wz)) continue;
 
+            // Low-frequency grove noise carves sunlit clearings and packs irregular tree clumps
+            const clumpN = fbm2D(wx * 0.019, wz * 0.019, 2, WORLD_SEED + 313);
+            const clumpThresh = chunkRegion === 'dense_forest' ? 0.14 : (chunkRegion === 'farmland' ? 0.48 : 0.36);
+            if (clumpN < clumpThresh) {
+              // Inside open clearings drop occasional natural bush or wildflower/grass edge
+              if (rng() < 0.34 && chunkRegion !== 'bamboo_grove') {
+                const chkC = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 4.8, 3.0);
+                if (chkC && canPlace(lx, lz, 1.8)) {
+                  const cy = getTerrainHeight(wx, wz);
+                  getTerrainNormal(wx, wz, _v1);
+                  if (_v1.y >= 0.74) {
+                    const bs = 0.72 + rng() * 0.85;
+                    _dummy.position.set(lx, cy - 0.12, lz);
+                    _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+                    _dummy.scale.set(bs * (0.85 + rng() * 0.35), bs * (0.75 + rng() * 0.4), bs * (0.85 + rng() * 0.35));
+                    _dummy.updateMatrix();
+                    (rng() < 0.55 ? bushesB : shrubs).push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.24 });
+                  }
+                }
+              }
+              continue;
+            }
+            const localProb = treeDensity * Math.min(1.0, 0.45 + (clumpN - clumpThresh) * 1.85);
+            if (rng() > localProb) continue;
+
             const minRoadClear = chunkRegion === 'dense_forest' ? (ROAD_HALF_WIDTH + 5.2) : (ROAD_HALF_WIDTH + 6.0);
             const chk = isClearOfRoadAndWater(wx, wz, minRoadClear, 3.8);
             if (!chk) continue;
-            if (!canPlace(lx, lz, chunkRegion === 'dense_forest' ? 2.2 : 3.0)) continue;
+            if (!canPlace(lx, lz, chunkRegion === 'dense_forest' ? 2.1 : 2.8)) continue;
 
             const y = getTerrainHeight(wx, wz);
             getTerrainNormal(wx, wz, _v1);
-            const minNy = chunkRegion === 'dense_forest' ? 0.42 : 0.72;
+            const minNy = chunkRegion === 'dense_forest' ? 0.42 : 0.70;
             if (_v1.y < minNy) continue; // Keep sheer mountain cliffs bare rock (dense forest blankets steeper hills)
 
-            const denseTall = chk.regionId === 'dense_forest' ? (1.28 + rng() * 0.58) : 1.0;
+            const denseTall = chk.regionId === 'dense_forest' ? (1.22 + rng() * 0.62) : 1.0;
             const giantCedar = chk.regionId === 'shrine_forest' && rng() < 0.25 ? 1.38 : 1.0;
-            const scale = (0.78 + rng() * 0.62) * giantCedar * denseTall;
-            const sy = scale * (0.9 + rng() * 0.28);
+            const baseScale = (0.72 + rng() * 0.72) * giantCedar * denseTall;
+            const sx = baseScale * (0.82 + rng() * 0.42);
+            const sy = baseScale * (0.80 + rng() * 0.54);
+            const sz = baseScale * (0.82 + rng() * 0.42);
             const slopeSink = (chunkRegion === 'dense_forest' ? 0.65 : 0.30) + (1.0 - _v1.y) * (chunkRegion === 'dense_forest' ? 4.5 : 2.8);
             _dummy.position.set(lx, y - slopeSink, lz);
-            _dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
-            _dummy.scale.set(scale * (0.9 + rng() * 0.2), sy, scale * (0.9 + rng() * 0.2));
+            _dummy.rotation.set((rng() - 0.5) * 0.14, rng() * Math.PI * 2, (rng() - 0.5) * 0.14);
+            _dummy.scale.set(sx, sy, sz);
             _dummy.updateMatrix();
 
             // Dense forest & bamboo grove keep conifers dominant (sakura/maple only near matching trees)
             const nearRoadBoost = chk.regionId === 'dense_forest' ? 0.0
               : (chk.regionId === 'bamboo_grove' ? 0.0
               : (chk.regionId === 'river_valley' ? 0.65
-              : (chk.regionId === 'mountain_pass' ? 0.22
-              : (chk.road.dist < 24.0 ? 0.55 : 0.26))));
+              : (chk.regionId === 'mountain_pass' ? 0.24
+              : (chk.road.dist < 24.0 ? 0.58 : 0.28))));
             const seasonalPick = rng() < nearRoadBoost;
+            const varIdx = Math.floor(rng() * 4);
             const item = {
               mat: _dummy.matrix.clone(),
               colorIdx: Math.floor(rng() * 5),
-              jitter: (rng() - 0.5) * 0.12
+              jitter: (rng() - 0.5) * 0.26
             };
             if (seasonalPick) {
-              broads.push(item);
+              broadsByVar[varIdx].push(item);
               chunkSeasonalTrees.push({
                 wx,
                 wy: y - slopeSink + sy * 4.8,
                 wz,
-                radius: scale * 2.9
+                radius: Math.max(sx, sz) * 2.9
               });
             } else {
-              pines.push(item);
+              pinesByVar[varIdx].push(item);
             }
-            occupied.push({ x: lx, z: lz, r: chunkRegion === 'dense_forest' ? 1.9 : 2.5 });
+            occupied.push({ x: lx, z: lz, r: chunkRegion === 'dense_forest' ? 1.8 : 2.4 });
           }
+        }
+
+        // Tall grass tuft clusters swaying in meadows, clearings, verges & riverbanks
+        const grassTarget = chunkRegion === 'dense_forest' ? 32
+          : (chunkRegion === 'bamboo_grove' ? 18
+          : (chunkRegion === 'mountain_pass' ? 28
+          : (chunkRegion === 'village' ? 26 : 46)));
+        for (let g = 0; g < grassTarget; g++) {
+          const lx = 2 + rng() * (CHUNK_SIZE - 4);
+          const lz = 2 + rng() * (CHUNK_SIZE - 4);
+          const wx = baseWX + lx;
+          const wz = baseWZ + lz;
+          if (isHeroShrineZone(wx, wz)) continue;
+          const chkG = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 1.6, 0.8);
+          if (!chkG) continue;
+          const gy = getTerrainHeight(wx, wz);
+          getTerrainNormal(wx, wz, _v1);
+          if (_v1.y < 0.72) continue;
+          const gs = 0.75 + rng() * 0.85;
+          _dummy.position.set(lx, gy - 0.06, lz);
+          _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+          _dummy.scale.set(gs * (0.9 + rng() * 0.3), gs * (0.75 + rng() * 0.65), gs * (0.9 + rng() * 0.3));
+          _dummy.updateMatrix();
+          tallGrass.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.22 });
         }
 
         // Also record Shrine Forest bamboo clumps for falling narrow bamboo leaves
@@ -6253,32 +6543,39 @@
 
         const addInst = (inst) => { if (inst) { group.add(inst); meshes.push(inst); } return inst; };
 
-        addInst(this.makeInstanced(this.geoms.pineTrunk, this.mats.trunk, pines, false, true));
-        const pineCanopyMesh = addInst(this.makeInstanced(
-          this.geoms.pineCanopy, this.mats.pineCanopy, pines, true, true,
-          (item, col) => {
-            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
-            col.offsetHSL(item.jitter * 0.15, item.jitter * 0.2, item.jitter * 0.35);
+        for (let v = 0; v < 4; v++) {
+          const pList = pinesByVar[v];
+          if (pList.length > 0) {
+            addInst(this.makeInstanced(this.geoms.pineTrunks[v], this.mats.trunk, pList, false, true));
+            const pm = addInst(this.makeInstanced(
+              this.geoms.pineCanopies[v], this.mats.pineCanopy, pList, true, true,
+              (item, col) => {
+                col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+                col.offsetHSL(item.jitter * 0.12, item.jitter * 0.14, item.jitter * 0.14);
+              }
+            ));
+            if (pm) {
+              pm.userData.items = pList;
+              trackedPine.push(pm);
+              this.activePineMeshes.add(pm);
+            }
           }
-        ));
-        if (pineCanopyMesh) {
-          pineCanopyMesh.userData.items = pines;
-          trackedPine.push(pineCanopyMesh);
-          this.activePineMeshes.add(pineCanopyMesh);
-        }
-
-        addInst(this.makeInstanced(this.geoms.broadTrunk, this.mats.trunk, broads, false, true));
-        const broadCanopyMesh = addInst(this.makeInstanced(
-          this.geoms.broadCanopy, this.mats.seasonalCanopy, broads, true, true,
-          (item, col) => {
-            col.setHex(climate.seasonalPalette[item.colorIdx % climate.seasonalPalette.length]);
-            col.offsetHSL(item.jitter * 0.12, item.jitter * 0.15, item.jitter * 0.30);
+          const bList = broadsByVar[v];
+          if (bList.length > 0) {
+            addInst(this.makeInstanced(this.geoms.broadTrunks[v], this.mats.trunk, bList, false, true));
+            const bm = addInst(this.makeInstanced(
+              this.geoms.broadCanopies[v], this.mats.seasonalCanopy, bList, true, true,
+              (item, col) => {
+                col.setHex(climate.seasonalPalette[item.colorIdx % climate.seasonalPalette.length]);
+                col.offsetHSL(item.jitter * 0.14, item.jitter * 0.18, item.jitter * 0.34);
+              }
+            ));
+            if (bm) {
+              bm.userData.items = bList;
+              trackedSeasonal.push(bm);
+              this.activeSeasonalMeshes.add(bm);
+            }
           }
-        ));
-        if (broadCanopyMesh) {
-          broadCanopyMesh.userData.items = broads;
-          trackedSeasonal.push(broadCanopyMesh);
-          this.activeSeasonalMeshes.add(broadCanopyMesh);
         }
 
         addInst(this.makeInstanced(this.geoms.bambooCulm, this.mats.bambooCulm, bamboos, false, true));
@@ -6386,6 +6683,20 @@
             col.offsetHSL(-0.01, 0.08, 0.03 + item.jitter * 0.2);
           }
         ));
+        addInst(this.makeInstanced(
+          this.geoms.bushB, this.mats.shrub, bushesB, false, true,
+          (item, col) => {
+            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+            col.offsetHSL(0.02, 0.10, 0.05 + item.jitter * 0.22);
+          }
+        ));
+        addInst(this.makeInstanced(
+          this.geoms.tallGrass, this.mats.tallGrass, tallGrass, false, true,
+          (item, col) => {
+            col.setHex(climate.id === 'autumn' ? 0x8f8242 : 0x4f7836);
+            col.offsetHSL(item.jitter * 0.08, item.jitter * 0.12, item.jitter * 0.28);
+          }
+        ));
         addInst(this.makeInstanced(this.geoms.leaningCedarTrunk, this.mats.trunk, overhangBoughs, false, true));
         const overhangMesh = addInst(this.makeInstanced(
           this.geoms.overhangBough, this.mats.pineCanopy, overhangBoughs, false, true,
@@ -6420,6 +6731,18 @@
         addWarmFrom(housesC, 2.3, 'house', 4);
         if (chunkWarm.length > 0) this.warmLightAnchorsByChunk.set(chunkKey, chunkWarm);
 
+        // Index chimney world tops from housesA & housesB for drifting smoke puffs
+        const chunkChimneys = [];
+        for (let i = 0; i < housesA.length; i++) {
+          const e = housesA[i].mat.elements;
+          chunkChimneys.push({ wx: baseWX + e[12] + 1.45, wy: e[13] + 6.45, wz: baseWZ + e[14] - 0.95 });
+        }
+        for (let i = 0; i < housesB.length; i++) {
+          const e = housesB[i].mat.elements;
+          chunkChimneys.push({ wx: baseWX + e[12] - 1.1, wy: e[13] + 7.80, wz: baseWZ + e[14] - 1.6 });
+        }
+        if (chunkChimneys.length > 0) this.chimneyAnchorsByChunk.set(chunkKey, chunkChimneys);
+
         container.add(group);
         return { group, chunkKey, meshes, trackedSeasonal, trackedPine, trackedCrops, chunkRotors, extraGeos };
       },
@@ -6429,6 +6752,7 @@
           this.seasonalTreesByChunk.delete(scatter.chunkKey);
           this.bambooStandsByChunk.delete(scatter.chunkKey);
           this.warmLightAnchorsByChunk.delete(scatter.chunkKey);
+          this.chimneyAnchorsByChunk.delete(scatter.chunkKey);
         }
         for (const m of scatter.trackedSeasonal) this.activeSeasonalMeshes.delete(m);
         for (const m of scatter.trackedPine) this.activePineMeshes.delete(m);
@@ -6473,6 +6797,7 @@
         }
         if (this.particleSystem) this.particleSystem.applyClimate(climate);
         if (this.roadsideLeaves) this.roadsideLeaves.applyClimate(climate);
+        if (this.fireflies) this.fireflies.applyClimate(climate);
       }
     };
 
@@ -7014,6 +7339,597 @@
 
       api.applyClimate(initialClimate);
       return api;
+    }
+
+    /**
+     * Procedural seamless flowing water ripple/streak CanvasTexture shared by rivers and canals.
+     */
+    function createWaterFlowTexture() {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      // Subtle teal-blue depth gradient (slightly darker near banks, brighter center)
+      const grad = ctx.createLinearGradient(0, 0, size, 0);
+      grad.addColorStop(0.0, '#1f4f5c');
+      grad.addColorStop(0.18, '#2e7282');
+      grad.addColorStop(0.5, '#3b8899');
+      grad.addColorStop(0.82, '#2e7282');
+      grad.addColorStop(1.0, '#1f4f5c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      const rng = createRng(90211);
+      // Elongated current streaks wrapped vertically for seamless scrolling
+      for (let i = 0; i < 160; i++) {
+        const x = rng() * size;
+        const y = rng() * size;
+        const w = 1.5 + rng() * 4.5;
+        const h = 18 + rng() * 52;
+        const light = rng() > 0.35;
+        ctx.fillStyle = light
+          ? `rgba(185, 232, 240, ${(0.08 + rng() * 0.16).toFixed(3)})`
+          : `rgba(16, 48, 58, ${(0.12 + rng() * 0.16).toFixed(3)})`;
+        for (let oy = -size; oy <= size; oy += size) {
+          ctx.beginPath();
+          ctx.ellipse(x, y + oy, w, h * 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Faint foam flecks near edges and mid-current rapids
+      for (let i = 0; i < 95; i++) {
+        const edgeSide = rng() < 0.5 ? rng() * 0.16 : 0.84 + rng() * 0.16;
+        const x = (rng() < 0.7 ? edgeSide : rng()) * size;
+        const y = rng() * size;
+        const rx = 2 + rng() * 5;
+        const ry = 4 + rng() * 14;
+        ctx.fillStyle = `rgba(225, 245, 250, ${(0.08 + rng() * 0.18).toFixed(3)})`;
+        for (let oy = -size; oy <= size; oy += size) {
+          ctx.beginPath();
+          ctx.ellipse(x, y + oy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    /**
+     * Soft radial smoke puff texture (reaches alpha 0 cleanly before edges).
+     */
+    function createSmokePuffTexture() {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const g = ctx.createRadialGradient(size * 0.5, size * 0.5, 4, size * 0.5, size * 0.5, size * 0.48);
+      g.addColorStop(0.0, 'rgba(242, 240, 236, 0.92)');
+      g.addColorStop(0.35, 'rgba(232, 231, 228, 0.58)');
+      g.addColorStop(0.7, 'rgba(218, 220, 224, 0.18)');
+      g.addColorStop(1.0, 'rgba(218, 220, 224, 0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    /**
+     * Soft glowing radial dot texture for summer night fireflies.
+     */
+    function createFireflyGlowTexture() {
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const g = ctx.createRadialGradient(size * 0.5, size * 0.5, 1, size * 0.5, size * 0.5, size * 0.5);
+      g.addColorStop(0.0, 'rgba(255, 255, 210, 1.0)');
+      g.addColorStop(0.28, 'rgba(215, 255, 110, 0.78)');
+      g.addColorStop(0.62, 'rgba(130, 215, 60, 0.22)');
+      g.addColorStop(1.0, 'rgba(100, 180, 40, 0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    /**
+     * Instanced soaring bird flocks (28 birds in 3 circling flocks, GPU vertex wing flap).
+     */
+    function createBirdFlockSystem() {
+      const BIRD_COUNT = 28;
+      // Swept V-wing silhouette facing -Z
+      const verts = new Float32Array([
+        // Left inner wing
+        0, 0, -0.22,   -0.46, 0.06, -0.02,   0, 0, 0.28,
+        // Left outer wing tip
+        -0.46, 0.06, -0.02,  -1.02, 0.14, 0.24,  -0.36, 0.03, 0.22,
+        // Right inner wing
+        0, 0, -0.22,   0, 0, 0.28,   0.46, 0.06, -0.02,
+        // Right outer wing tip
+        0.46, 0.06, -0.02,   0.36, 0.03, 0.22,   1.02, 0.14, 0.24,
+        // Slender body/tail
+        0, 0.03, -0.34,  -0.08, 0, 0.42,   0.08, 0, 0.42
+      ]);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      const phases = new Float32Array(BIRD_COUNT);
+      const rng = createRng(44109);
+      for (let i = 0; i < BIRD_COUNT; i++) phases[i] = rng() * Math.PI * 2;
+      geo.setAttribute('aBirdPhase', new THREE.InstancedBufferAttribute(phases, 1));
+      geo.computeVertexNormals();
+
+      const uniforms = { uBirdTime: { value: 0 } };
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x262d36,
+        side: THREE.DoubleSide,
+        fog: true
+      });
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uBirdTime = uniforms.uBirdTime;
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            attribute float aBirdPhase;
+            uniform float uBirdTime;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            float wingSpan = abs(transformed.x);
+            float flap = sin(uBirdTime * 6.8 + aBirdPhase) * 0.42 + sin(uBirdTime * 1.4 + aBirdPhase * 2.1) * 0.08;
+            transformed.y += wingSpan * flap;`
+          );
+      };
+
+      const mesh = new THREE.InstancedMesh(geo, mat, BIRD_COUNT);
+      mesh.frustumCulled = false;
+
+      const flocks = [
+        { cx: -32, cz: -75, y: 31, rx: 36, rz: 24, speed: 0.22, phase: 0.4 },
+        { cx: 48, cz: -125, y: 44, rx: 46, rz: 30, speed: -0.17, phase: 2.3 },
+        { cx: -12, cz: -195, y: 56, rx: 52, rz: 36, speed: 0.14, phase: 4.1 }
+      ];
+      const birds = [];
+      for (let i = 0; i < BIRD_COUNT; i++) {
+        const fi = i % flocks.length;
+        birds.push({
+          flockIdx: fi,
+          angOffset: (rng() - 0.5) * 0.85,
+          latOffset: (rng() - 0.5) * 14,
+          yOffset: (rng() - 0.5) * 5.5,
+          scale: 0.88 + rng() * 0.58
+        });
+      }
+
+      return {
+        mesh,
+        shiftOrigin(shiftX, shiftZ) {
+          for (let i = 0; i < flocks.length; i++) {
+            flocks[i].cx -= shiftX;
+            flocks[i].cz -= shiftZ;
+          }
+        },
+        update(dt, time, carX, carY, carZ, todStarsOpacity) {
+          uniforms.uBirdTime.value = time;
+          // Birds roost at deep night
+          if (todStarsOpacity > 0.72) {
+            mesh.visible = false;
+            return;
+          }
+          mesh.visible = true;
+          for (let f = 0; f < flocks.length; f++) {
+            const fl = flocks[f];
+            // Gently keep flocks roaming within scenic distance of the car
+            const dx = fl.cx - carX;
+            const dz = fl.cz - carZ;
+            if (dx * dx + dz * dz > 260 * 260) {
+              fl.cx = carX + (f === 0 ? -45 : f === 1 ? 55 : -10) + (Math.sin(time * 0.1 + f) * 28);
+              fl.cz = carZ - 85 - f * 58;
+            }
+          }
+          for (let i = 0; i < BIRD_COUNT; i++) {
+            const b = birds[i];
+            const fl = flocks[b.flockIdx];
+            const ang = time * fl.speed + fl.phase + b.angOffset;
+            const px = fl.cx + Math.cos(ang) * (fl.rx + b.latOffset);
+            const pz = fl.cz + Math.sin(ang) * (fl.rz + b.latOffset * 0.7);
+            const py = Math.max(carY + 18, fl.y + b.yOffset + Math.sin(time * 0.7 + i) * 1.4);
+            const tx = -Math.sin(ang) * fl.rx * Math.sign(fl.speed);
+            const tz = Math.cos(ang) * fl.rz * Math.sign(fl.speed);
+            const yaw = Math.atan2(tx, tz) + Math.PI;
+            _dummy.position.set(px, py, pz);
+            _dummy.rotation.set(0.05, yaw, fl.speed > 0 ? 0.16 : -0.16);
+            _dummy.scale.setScalar(b.scale);
+            _dummy.updateMatrix();
+            mesh.setMatrixAt(i, _dummy.matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      };
+    }
+
+    /**
+     * Soft rising chimney smoke puffs tracking nearest village/farmhouse chimneys.
+     */
+    function createChimneySmokeSystem() {
+      const PUFF_COUNT = 48;
+      const geo = new THREE.PlaneGeometry(1, 1);
+      const tex = createSmokePuffTexture();
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        color: 0xf4f2ee,
+        transparent: true,
+        opacity: 0.44,
+        depthWrite: false,
+        fog: true
+      });
+      const mesh = new THREE.InstancedMesh(geo, mat, PUFF_COUNT);
+      mesh.frustumCulled = false;
+
+      const rng = createRng(77315);
+      const puffs = [];
+      for (let i = 0; i < PUFF_COUNT; i++) {
+        puffs.push({
+          age: rng(),
+          life: 4.2 + rng() * 2.8,
+          slot: i % 6,
+          x: 0, y: -999, z: 0,
+          wxOff: (rng() - 0.5) * 0.28,
+          wzOff: (rng() - 0.5) * 0.28,
+          driftX: 0.72 + rng() * 0.48,
+          driftZ: 0.25 + rng() * 0.35,
+          rise: 1.55 + rng() * 0.75,
+          rot: rng() * Math.PI * 2,
+          rotSpeed: (rng() - 0.5) * 0.35,
+          active: false
+        });
+      }
+      const activeAnchors = [];
+
+      return {
+        mesh,
+        shiftOrigin(shiftX, shiftZ) {
+          for (let i = 0; i < PUFF_COUNT; i++) {
+            puffs[i].x -= shiftX;
+            puffs[i].z -= shiftZ;
+          }
+        },
+        update(dt, time, carX, carZ, camQuat) {
+          const carWX = worldOrigin.x + carX;
+          const carWZ = worldOrigin.z + carZ;
+          const maxDistSq = 145 * 145;
+          activeAnchors.length = 0;
+
+          if (ScatterSystem.chimneyAnchorsByChunk) {
+            for (const arr of ScatterSystem.chimneyAnchorsByChunk.values()) {
+              for (let i = 0; i < arr.length; i++) {
+                const a = arr[i];
+                const dx = a.wx - carWX;
+                const dz = a.wz - carWZ;
+                const d2 = dx * dx + dz * dz;
+                if (d2 > maxDistSq) continue;
+                if (activeAnchors.length < 6 || d2 < activeAnchors[activeAnchors.length - 1].d2) {
+                  activeAnchors.push({ a, d2 });
+                  activeAnchors.sort((u, v) => u.d2 - v.d2);
+                  if (activeAnchors.length > 6) activeAnchors.pop();
+                }
+              }
+            }
+          }
+
+          if (activeAnchors.length === 0) {
+            mesh.visible = false;
+            return;
+          }
+          mesh.visible = true;
+
+          for (let i = 0; i < PUFF_COUNT; i++) {
+            const p = puffs[i];
+            const anchorObj = activeAnchors[p.slot % activeAnchors.length];
+            const a = anchorObj.a;
+            const ax = a.wx - worldOrigin.x;
+            const az = a.wz - worldOrigin.z;
+            const ay = a.wy;
+
+            p.age += dt / p.life;
+            if (!p.active || p.age >= 1.0) {
+              p.age = p.active ? 0.0 : p.age % 1.0;
+              p.active = true;
+            }
+            const t = p.age;
+            // Recompute smoothly from chimney lip so puffs stay anchored even as world shifts/moves
+            const sway = Math.sin(time * 0.9 + i * 1.7) * 0.45 * t;
+            const px = ax + p.wxOff + p.driftX * p.life * t + sway;
+            const py = ay + p.rise * p.life * t;
+            const pz = az + p.wzOff + p.driftZ * p.life * t;
+            // Grow quickly, then shrink cleanly to 0 at end of life so puffs fade out seamlessly
+            const env = t < 0.2 ? t / 0.2 : Math.max(0, 1.0 - (t - 0.2) / 0.8);
+            const scale = (0.65 + t * 2.75) * (0.25 + 0.75 * env);
+
+            _dummy.position.set(px, py, pz);
+            _dummy.quaternion.copy(camQuat);
+            _dummy.rotateZ(p.rot + time * p.rotSpeed);
+            _dummy.scale.set(scale, scale, 1);
+            _dummy.updateMatrix();
+            mesh.setMatrixAt(i, _dummy.matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      };
+    }
+
+    /**
+     * Warm glowing fireflies hovering over grass/bushes at Dusk & Night (stronger in Spring).
+     */
+    function createFireflySystem(initialClimate) {
+      const COUNT = 96;
+      const positions = new Float32Array(COUNT * 3);
+      const colors = new Float32Array(COUNT * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const tex = createFireflyGlowTexture();
+      const mat = new THREE.PointsMaterial({
+        map: tex,
+        size: 1.05,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0.0,
+        vertexColors: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: true
+      });
+      const points = new THREE.Points(geo, mat);
+      points.frustumCulled = false;
+
+      const rng = createRng(55823);
+      const items = [];
+      let climateStrength = initialClimate.id === 'spring' ? 1.0 : 0.45;
+      for (let i = 0; i < COUNT; i++) {
+        items.push({
+          x: 0, y: -999, z: 0,
+          baseY: 0,
+          phase: rng() * Math.PI * 2,
+          speed: 1.2 + rng() * 1.8,
+          bobAmp: 0.25 + rng() * 0.55,
+          driftAmp: 0.6 + rng() * 1.4,
+          hueShift: rng() * 0.14
+        });
+      }
+
+      const respawnOne = (it, carX, carZ, aheadBias) => {
+        const carWX = worldOrigin.x + carX;
+        const carWZ = worldOrigin.z + carZ;
+        const nearest = RoadSystem.queryNearest(carWX, carWZ);
+        const s = nearest.s + (aheadBias ? 8 + rng() * 78 : -28 + rng() * 105);
+        const pt = RoadSystem.sampleAtS(s);
+        const side = rng() < 0.5 ? -1 : 1;
+        const lat = side * (ROAD_HALF_WIDTH + 3.2 + rng() * 34.0);
+        const wx = pt.x + pt.nx * lat;
+        const wz = pt.z + pt.nz * lat;
+        it.x = wx - worldOrigin.x;
+        it.z = wz - worldOrigin.z;
+        it.baseY = getTerrainHeight(wx, wz) + 0.75 + rng() * 2.75;
+        it.y = it.baseY;
+      };
+
+      return {
+        points,
+        applyClimate(climate) {
+          climateStrength = climate.id === 'spring' ? 1.0 : 0.45;
+        },
+        shiftOrigin(shiftX, shiftZ) {
+          for (let i = 0; i < COUNT; i++) {
+            items[i].x -= shiftX;
+            items[i].z -= shiftZ;
+          }
+        },
+        update(dt, time, carX, carZ, todStarsOpacity) {
+          const todFactor = Math.max(0, Math.min(1, (todStarsOpacity - 0.14) / 0.65));
+          const targetOpacity = todFactor * climateStrength * 0.92;
+          mat.opacity = targetOpacity;
+          if (targetOpacity <= 0.015) {
+            points.visible = false;
+            return;
+          }
+          points.visible = true;
+          const posArr = geo.attributes.position.array;
+          const colArr = geo.attributes.color.array;
+          for (let i = 0; i < COUNT; i++) {
+            const it = items[i];
+            const dx = it.x - carX;
+            const dz = it.z - carZ;
+            if (it.y < -500 || dx * dx + dz * dz > 92 * 92) {
+              respawnOne(it, carX, carZ, it.y >= -500);
+            }
+            const px = it.x + Math.sin(time * 0.42 * it.speed + it.phase) * it.driftAmp;
+            const pz = it.z + Math.cos(time * 0.36 * it.speed + it.phase * 1.3) * it.driftAmp;
+            const py = it.baseY + Math.sin(time * 0.85 * it.speed + it.phase) * it.bobAmp;
+            posArr[i * 3] = px;
+            posArr[i * 3 + 1] = py;
+            posArr[i * 3 + 2] = pz;
+
+            const pulse = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(time * it.speed * 1.45 + it.phase * 2.1), 2.4);
+            colArr[i * 3] = (0.82 + it.hueShift) * pulse;
+            colArr[i * 3 + 1] = 1.0 * pulse;
+            colArr[i * 3 + 2] = (0.34 - it.hueShift * 0.5) * pulse;
+          }
+          geo.attributes.position.needsUpdate = true;
+          geo.attributes.color.needsUpdate = true;
+        }
+      };
+    }
+
+    /**
+     * Occasional stylized Japanese rural train gliding across a distant hillside viaduct.
+     * Cycles gently every ~42s, alternating left/right sides with glowing warm windows at night.
+     */
+    function createDistantTrainSystem() {
+      const group = new THREE.Group();
+      const trainRoot = new THREE.Group();
+      group.add(trainRoot);
+
+      const bodyCreamMat = new THREE.MeshStandardMaterial({ color: 0xe6e0ce, roughness: 0.55, metalness: 0.08 });
+      const stripeGreenMat = new THREE.MeshStandardMaterial({ color: 0x2f6a56, roughness: 0.58, metalness: 0.08 });
+      const stripeRedMat = new THREE.MeshStandardMaterial({ color: 0xb9412b, roughness: 0.52, metalness: 0.06 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x6b7178, roughness: 0.72, metalness: 0.18 });
+      const bogieMat = new THREE.MeshStandardMaterial({ color: 0x24282e, roughness: 0.85, metalness: 0.25 });
+      const windowMat = new THREE.MeshStandardMaterial({
+        color: 0x26323d,
+        emissive: 0xffc864,
+        emissiveIntensity: 0.0,
+        roughness: 0.25,
+        metalness: 0.2
+      });
+      const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfff5d4 });
+      const viaductMat = new THREE.MeshStandardMaterial({ color: 0x6d7073, roughness: 0.92, metalness: 0.04 });
+
+      // Slender distant concrete viaduct deck & piers framing the train
+      const deckGeo = new THREE.BoxGeometry(3.8, 1.4, 240);
+      const deck = new THREE.Mesh(deckGeo, viaductMat);
+      deck.position.set(0, -0.7, 0);
+      group.add(deck);
+      const pierGeo = new THREE.BoxGeometry(2.6, 46, 3.2);
+      for (let z = -100; z <= 100; z += 40) {
+        const pier = new THREE.Mesh(pierGeo, viaductMat);
+        pier.position.set(0, -24, z);
+        group.add(pier);
+      }
+
+      // 5 stylized rural Japanese commuter cars (lead car + 4 coaches)
+      const carLen = 18.5;
+      const carGap = 1.2;
+      const carGeo = new THREE.BoxGeometry(3.1, 3.35, carLen);
+      const stripeGeo = new THREE.BoxGeometry(3.16, 0.82, carLen + 0.02);
+      const accentGeo = new THREE.BoxGeometry(3.18, 0.18, carLen + 0.04);
+      const roofGeo = new THREE.BoxGeometry(2.9, 0.42, carLen - 0.2);
+      const acGeo = new THREE.BoxGeometry(1.4, 0.34, 3.4);
+      const winBandGeo = new THREE.BoxGeometry(3.19, 0.92, 2.2);
+      const bogieGeo = new THREE.BoxGeometry(2.5, 0.65, 3.0);
+
+      for (let c = 0; c < 5; c++) {
+        const car = new THREE.Group();
+        const zOff = (c - 2) * (carLen + carGap);
+        car.position.z = zOff;
+
+        const body = new THREE.Mesh(carGeo, bodyCreamMat);
+        body.position.y = 2.15;
+        car.add(body);
+
+        const stripe = new THREE.Mesh(stripeGeo, stripeGreenMat);
+        stripe.position.y = 1.08;
+        car.add(stripe);
+
+        const accent = new THREE.Mesh(accentGeo, stripeRedMat);
+        accent.position.y = 1.56;
+        car.add(accent);
+
+        const roof = new THREE.Mesh(roofGeo, roofMat);
+        roof.position.y = 4.02;
+        car.add(roof);
+
+        const ac1 = new THREE.Mesh(acGeo, roofMat);
+        ac1.position.set(0, 4.35, -4.6);
+        car.add(ac1);
+        const ac2 = new THREE.Mesh(acGeo, roofMat);
+        ac2.position.set(0, 4.35, 4.6);
+        car.add(ac2);
+
+        for (let w = -2; w <= 2; w++) {
+          const wb = new THREE.Mesh(winBandGeo, windowMat);
+          wb.position.set(0, 2.68, w * 3.15);
+          car.add(wb);
+        }
+
+        const b1 = new THREE.Mesh(bogieGeo, bogieMat);
+        b1.position.set(0, 0.32, -6.2);
+        car.add(b1);
+        const b2 = new THREE.Mesh(bogieGeo, bogieMat);
+        b2.position.set(0, 0.32, 6.2);
+        car.add(b2);
+
+        if (c === 0) {
+          const lampGeo = new THREE.SphereGeometry(0.32, 8, 8);
+          const l1 = new THREE.Mesh(lampGeo, headLightMat);
+          l1.position.set(-0.9, 1.35, -carLen * 0.5 - 0.08);
+          car.add(l1);
+          const l2 = new THREE.Mesh(lampGeo, headLightMat);
+          l2.position.set(0.9, 1.35, -carLen * 0.5 - 0.08);
+          car.add(l2);
+        }
+        trainRoot.add(car);
+      }
+
+      const CYCLE_DURATION = 42.0;
+      const ACTIVE_DURATION = 26.0;
+      // Start near the beginning of a pass so players spot the distant train fairly early
+      let cycleTime = 4.5;
+      let passSide = -1;
+      let anchorWX = 0;
+      let anchorWZ = 0;
+      let anchorY = 18;
+      let anchorYaw = 0;
+      let initialized = false;
+
+      const placePass = (carX, carY, carZ) => {
+        const carWX = worldOrigin.x + carX;
+        const carWZ = worldOrigin.z + carZ;
+        const nearest = RoadSystem.queryNearest(carWX, carWZ);
+        const lookPt = RoadSystem.sampleAtS(nearest.s + 170);
+        passSide = -passSide;
+        const sideDist = 112 + (Math.abs(Math.sin(lookPt.s * 0.01)) * 22);
+        anchorWX = lookPt.x + lookPt.nx * passSide * sideDist;
+        anchorWZ = lookPt.z + lookPt.nz * passSide * sideDist;
+        const gY = getTerrainHeight(anchorWX, anchorWZ);
+        anchorY = Math.max(carY + 18, gY + 16);
+        anchorYaw = -lookPt.heading + (passSide > 0 ? 0.22 : -0.22);
+        initialized = true;
+      };
+
+      return {
+        group,
+        shiftOrigin(shiftX, shiftZ) {
+          // anchorWX/anchorWZ are world coords; position updates cleanly every frame
+        },
+        update(dt, time, carX, carY, carZ, todWindowEmissive) {
+          const prevCycle = cycleTime;
+          cycleTime += dt;
+          if (!initialized || cycleTime >= CYCLE_DURATION) {
+            if (cycleTime >= CYCLE_DURATION) cycleTime -= CYCLE_DURATION;
+            if (!initialized || prevCycle >= ACTIVE_DURATION) {
+              placePass(carX, carY, carZ);
+            }
+          }
+          if (cycleTime > ACTIVE_DURATION) {
+            group.visible = false;
+            return;
+          }
+          group.visible = true;
+          const progress = cycleTime / ACTIVE_DURATION; // 0..1
+          const travelZ = 145 - progress * 290;
+          trainRoot.position.set(0, 0, travelZ);
+          group.position.set(anchorWX - worldOrigin.x, anchorY, anchorWZ - worldOrigin.z);
+          group.rotation.y = anchorYaw;
+
+          // Brighten warm train windows cleanly at dusk/night
+          const winGlow = Math.max(0, (todWindowEmissive - 0.55) / 2.2);
+          windowMat.emissiveIntensity = winGlow * 2.15;
+          windowMat.color.setHex(winGlow > 0.2 ? 0xffdd94 : 0x2a3946);
+        }
+      };
     }
 
     // =========================================================================
@@ -7757,6 +8673,9 @@
       }
       scene.fog.density = todCurrent.fogDensity + fogBoost;
       scene.background.copy(scene.fog.color);
+      if (typeof TerrainSystem !== 'undefined' && TerrainSystem.syncAtmosphere) {
+        TerrainSystem.syncAtmosphere(scene.fog.color);
+      }
 
       const phi = THREE.MathUtils.degToRad(90 - Math.max(-5, todCurrent.elevation));
       const theta = THREE.MathUtils.degToRad(todCurrent.azimuth);
@@ -8838,6 +9757,13 @@
           }
         }
         updateSunFollow(st.localX, st.y, st.localZ);
+        if (RoadSystem.waterTex) {
+          RoadSystem.waterTex.offset.y -= dt * 0.48;
+          RoadSystem.waterTex.offset.x = Math.sin(elapsedTime * 0.28) * 0.035;
+        }
+        if (ScatterSystem.waterTex) {
+          ScatterSystem.waterTex.offset.y -= dt * 0.09;
+        }
         if (ScatterSystem.bambooUniforms) {
           ScatterSystem.bambooUniforms.uTime.value = elapsedTime;
         }
@@ -8849,6 +9775,18 @@
         }
         if (ScatterSystem.roadsideLeaves) {
           ScatterSystem.roadsideLeaves.update(dt, elapsedTime, st);
+        }
+        if (ScatterSystem.birdFlocks) {
+          ScatterSystem.birdFlocks.update(dt, elapsedTime, st.localX, st.y, st.localZ, todCurrent ? todCurrent.starsOpacity : 0);
+        }
+        if (ScatterSystem.chimneySmoke) {
+          ScatterSystem.chimneySmoke.update(dt, elapsedTime, st.localX, st.localZ, camera.quaternion);
+        }
+        if (ScatterSystem.fireflies) {
+          ScatterSystem.fireflies.update(dt, elapsedTime, st.localX, st.localZ, todCurrent ? todCurrent.starsOpacity : 0);
+        }
+        if (ScatterSystem.distantTrain) {
+          ScatterSystem.distantTrain.update(dt, elapsedTime, st.localX, st.y, st.localZ, todCurrent ? todCurrent.houseWinEmissive : 0);
         }
         if (ScatterSystem.animatedRotors.size > 0) {
           for (const rotor of ScatterSystem.animatedRotors) {
