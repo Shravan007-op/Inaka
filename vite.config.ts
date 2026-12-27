@@ -10,20 +10,65 @@ export default defineConfig(() => {
       {
         name: 'standalone-importmap-html',
         enforce: 'pre',
+        resolveId(id: string) {
+          if (id === 'three') {
+            return {
+              id: 'https://unpkg.com/three@0.170.0/build/three.module.js',
+              external: true,
+            };
+          }
+          if (id.startsWith('three/addons/')) {
+            return {
+              id: `https://unpkg.com/three@0.170.0/examples/jsm/${id.slice('three/addons/'.length)}`,
+              external: true,
+            };
+          }
+          return null;
+        },
         configureServer(server) {
+          const serveRawHtml = (res: any) => {
+            const htmlPath = path.resolve(__dirname, 'index.html');
+            if (!fs.existsSync(htmlPath)) return false;
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.end(fs.readFileSync(htmlPath, 'utf-8'));
+            return true;
+          };
           server.middlewares.use((req, res, next) => {
-            const urlPath = (req.url || '').split('?')[0];
-            if (urlPath === '/' || urlPath === '/index.html') {
-              const htmlPath = path.resolve(__dirname, 'index.html');
-              if (fs.existsSync(htmlPath)) {
-                res.statusCode = 200;
-                res.setHeader('Content-Type', 'text/html; charset=utf-8');
-                res.end(fs.readFileSync(htmlPath, 'utf-8'));
-                return;
-              }
+            const rawUrl = req.url || '';
+            if (rawUrl.includes('html-proxy') || rawUrl.includes('vite-')) {
+              return next();
+            }
+            const urlPath = rawUrl.split('?')[0];
+            if ((urlPath === '/' || urlPath === '/index.html') && serveRawHtml(res)) {
+              return;
             }
             next();
           });
+          // Post-middleware catches SPA fallback routes so Vite never serves transformed index.html
+          return () => {
+            server.middlewares.use((req, res, next) => {
+              const rawUrl = req.url || '';
+              if (
+                req.method !== 'GET' ||
+                rawUrl.includes('html-proxy') ||
+                rawUrl.startsWith('/@') ||
+                rawUrl.startsWith('/node_modules')
+              ) {
+                return next();
+              }
+              const urlPath = rawUrl.split('?')[0];
+              if (path.extname(urlPath) && urlPath !== '/index.html') {
+                return next();
+              }
+              const accept = req.headers.accept || '';
+              if (accept && !accept.includes('text/html') && !accept.includes('*/*')) {
+                return next();
+              }
+              if (serveRawHtml(res)) return;
+              next();
+            });
+          };
         },
         closeBundle(error?: Error): void {
           if (error) return;

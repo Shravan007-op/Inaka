@@ -7408,7 +7408,9 @@
 
     function tick() {
       const now = performance.now();
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const rawDt = Math.max(0, (now - lastTime) / 1000);
+      const dt = Math.min(rawDt, 0.05);
+      const todDt = Math.min(rawDt, 1.0);
       lastTime = now;
 
       if (gameState.phase !== 'paused') {
@@ -7427,7 +7429,7 @@
         }
 
         const st = VehicleSystem.state;
-        updateTimeOfDayBlend(dt, CLIMATES[gameState.climateId]);
+        updateTimeOfDayBlend(todDt, CLIMATES[gameState.climateId]);
         if (RoadSystem.reflUniforms) {
           const fwdX = Math.sin(st.heading);
           const fwdZ = -Math.cos(st.heading);
