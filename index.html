@@ -1075,6 +1075,7 @@
     const _m1 = new THREE.Matrix4();
     const _c1 = new THREE.Color();
     const _c2 = new THREE.Color();
+    const _c3 = new THREE.Color();
     const _dummy = new THREE.Object3D();
 
     // =========================================================================
@@ -1130,20 +1131,22 @@
     }
 
     // =========================================================================
-    // ===== REGIONS (PROCEDURAL 1.25 - 1.75 KM JAPANESE JOURNEY) ==============
-    // Seamless arc-length slots with gradual blend zones and zero consecutive
-    // repeats. First 6 forward slots visit every region once cleanly.
+    // ===== REGIONS (10 PROCEDURAL 1 - 3 KM JAPANESE BIOMES) ==================
+    // Seamless arc-length slots with smooth 260m blend zones and zero
+    // consecutive repeats. Slot 0 stays Shrine Forest for the hero spawn shrine.
     // =========================================================================
-    const REGION_BLEND_WIDTH = 220;
+    const REGION_BLEND_WIDTH = 260;
     const REGION_IDS = [
       'shrine_forest',
+      'jungle_forest',
       'mountain_pass',
+      'bamboo_grove',
       'river_valley',
-      'farmland',
+      'lake_shore',
+      'rice_farmland',
       'village',
-      'rural_outskirts',
-      'dense_forest',
-      'bamboo_grove'
+      'cedar_forest',
+      'coast'
     ];
     const REGION_DEFS = {
       shrine_forest: {
@@ -1158,27 +1161,61 @@
         ringScaleY: 1.05,
         grassTint: 0x264f2a,
         vergeTint: 0x6c6556,
-        lightMult: 1.0,
+        lightMult: 0.96,
         fogDensityBoost: 0.0,
         mistTint: null,
         greenTint: [1.0, 1.0, 1.0]
       },
+      jungle_forest: {
+        id: 'jungle_forest',
+        label: 'Jungle Forest',
+        curveAmp: 0.014,
+        elevAmp: 8.5,
+        valleyLift: 17.5,
+        terrainAmp: 1.08,
+        rockBias: 0.14,
+        meadowFlat: 0.0,
+        ringScaleY: 1.18,
+        grassTint: 0x16381c,
+        vergeTint: 0x3a402b,
+        lightMult: 0.54,
+        fogDensityBoost: 0.0052,
+        mistTint: 0x7b9680,
+        greenTint: [0.87, 1.05, 0.89]
+      },
       mountain_pass: {
         id: 'mountain_pass',
         label: 'Mountain Pass',
-        curveAmp: 0.025,
+        curveAmp: 0.024,
         elevAmp: 28.0,
-        valleyLift: 34.0,
-        terrainAmp: 1.72,
-        rockBias: 0.56,
+        valleyLift: 36.0,
+        terrainAmp: 1.76,
+        rockBias: 0.58,
         meadowFlat: 0.0,
-        ringScaleY: 1.65,
+        ringScaleY: 1.68,
         grassTint: 0x2e4a2b,
         vergeTint: 0x6e6a64,
         lightMult: 1.0,
         fogDensityBoost: 0.0005,
         mistTint: null,
         greenTint: [1.0, 1.0, 1.0]
+      },
+      bamboo_grove: {
+        id: 'bamboo_grove',
+        label: 'Bamboo Grove',
+        curveAmp: 0.011,
+        elevAmp: 5.8,
+        valleyLift: 11.5,
+        terrainAmp: 0.56,
+        rockBias: 0.07,
+        meadowFlat: 0.15,
+        ringScaleY: 1.02,
+        grassTint: 0x2b5626,
+        vergeTint: 0x5b6147,
+        lightMult: 0.78,
+        fogDensityBoost: 0.0020,
+        mistTint: 0x9ab898,
+        greenTint: [0.89, 1.06, 0.91]
       },
       river_valley: {
         id: 'river_valley',
@@ -1197,15 +1234,32 @@
         mistTint: null,
         greenTint: [1.0, 1.0, 1.0]
       },
-      farmland: {
-        id: 'farmland',
-        label: 'Farmland',
+      lake_shore: {
+        id: 'lake_shore',
+        label: 'Lake Shore',
+        curveAmp: 0.010,
+        elevAmp: 4.5,
+        valleyLift: 10.5,
+        terrainAmp: 0.72,
+        rockBias: 0.18,
+        meadowFlat: 0.58,
+        ringScaleY: 1.28,
+        grassTint: 0x3b633c,
+        vergeTint: 0x928a79,
+        lightMult: 1.02,
+        fogDensityBoost: 0.0006,
+        mistTint: 0xaabec4,
+        greenTint: [0.97, 1.0, 1.02]
+      },
+      rice_farmland: {
+        id: 'rice_farmland',
+        label: 'Rice Farmland',
         curveAmp: 0.0085,
         elevAmp: 3.8,
         valleyLift: 4.5,
         terrainAmp: 0.34,
         rockBias: 0.02,
-        meadowFlat: 0.90,
+        meadowFlat: 0.92,
         ringScaleY: 0.85,
         grassTint: 0x5c7c32,
         vergeTint: 0x807560,
@@ -1231,56 +1285,39 @@
         mistTint: null,
         greenTint: [1.0, 1.0, 1.0]
       },
-      rural_outskirts: {
-        id: 'rural_outskirts',
-        label: 'Rural Outskirts',
-        curveAmp: 0.011,
-        elevAmp: 6.8,
-        valleyLift: 9.0,
-        terrainAmp: 0.62,
-        rockBias: 0.09,
-        meadowFlat: 0.72,
-        ringScaleY: 1.0,
-        grassTint: 0x577536,
-        vergeTint: 0x7b7264,
-        lightMult: 1.02,
-        fogDensityBoost: 0.0,
-        mistTint: null,
-        greenTint: [1.0, 1.0, 1.0]
-      },
-      dense_forest: {
-        id: 'dense_forest',
-        label: 'Dense Forest',
+      cedar_forest: {
+        id: 'cedar_forest',
+        label: 'Cedar Forest',
         curveAmp: 0.013,
         elevAmp: 9.5,
         valleyLift: 15.0,
-        terrainAmp: 0.92,
+        terrainAmp: 0.94,
         rockBias: 0.16,
         meadowFlat: 0.0,
         ringScaleY: 1.15,
         grassTint: 0x1b381f,
         vergeTint: 0x434638,
-        lightMult: 0.60,
+        lightMult: 0.62,
         fogDensityBoost: 0.0040,
         mistTint: 0x8ea695,
         greenTint: [0.93, 1.01, 0.94]
       },
-      bamboo_grove: {
-        id: 'bamboo_grove',
-        label: 'Bamboo Grove',
+      coast: {
+        id: 'coast',
+        label: 'Coast',
         curveAmp: 0.011,
-        elevAmp: 5.8,
-        valleyLift: 11.5,
-        terrainAmp: 0.56,
-        rockBias: 0.07,
-        meadowFlat: 0.15,
-        ringScaleY: 1.02,
-        grassTint: 0x2b5626,
-        vergeTint: 0x5b6147,
-        lightMult: 0.78,
-        fogDensityBoost: 0.0020,
-        mistTint: 0x9ab898,
-        greenTint: [0.89, 1.06, 0.91]
+        elevAmp: 5.5,
+        valleyLift: 8.5,
+        terrainAmp: 0.85,
+        rockBias: 0.44,
+        meadowFlat: 0.50,
+        ringScaleY: 0.42,
+        grassTint: 0x4f6d3c,
+        vergeTint: 0xb4a482,
+        lightMult: 1.06,
+        fogDensityBoost: 0.0005,
+        mistTint: 0xb8cad4,
+        greenTint: [0.99, 1.0, 1.01]
       }
     };
 
@@ -1311,7 +1348,7 @@
       if (slotIdx > _regionBoundMaxSlot) {
         for (let i = _regionBoundMaxSlot + 1; i <= slotIdx; i++) {
           const prev = _regionSlotCache.get(i - 1);
-          const len = Math.round(1250 + hash2D(i + 500, 31, WORLD_SEED + 919) * 500);
+          const len = Math.round(1150 + hash2D(i + 500, 31, WORLD_SEED + 919) * 1650); // 1.15–2.80 km per biome
           const id = getRegionIdForSlot(i);
           _regionSlotCache.set(i, {
             idx: i,
@@ -1325,7 +1362,7 @@
       } else if (slotIdx < _regionBoundMinSlot) {
         for (let i = _regionBoundMinSlot - 1; i >= slotIdx; i--) {
           const next = _regionSlotCache.get(i + 1);
-          const len = Math.round(1250 + hash2D(i + 500, 31, WORLD_SEED + 919) * 500);
+          const len = Math.round(1150 + hash2D(i + 500, 31, WORLD_SEED + 919) * 1650);
           const id = getRegionIdForSlot(i);
           _regionSlotCache.set(i, {
             idx: i,
@@ -1409,17 +1446,22 @@
       const slot = getRegionSlot(slotIdx);
       const spans = [];
       if (slot.id === 'mountain_pass') {
+        // Ravine bridge early in the pass
         spans.push({
           type: 'bridge',
           kind: 'ravine',
-          s0: slot.sStart + 350,
-          s1: slot.sStart + 420
+          s0: slot.sStart + 210,
+          s1: slot.sStart + 285
         });
+        // Long curving mountain tunnel: 320–760 m strictly inside the pass
+        const maxFit = Math.max(320, Math.min(780, slot.length - 640));
+        const tunLen = Math.round(320 + hash2D(slotIdx + 71, 23, WORLD_SEED + 313) * Math.max(0, maxFit - 320));
+        const tStart = slot.sStart + Math.max(410, Math.min(slot.length - tunLen - 220, Math.round(slot.length * 0.36)));
         spans.push({
           type: 'tunnel',
           kind: 'mountain',
-          s0: slot.sStart + 760,
-          s1: slot.sStart + 820
+          s0: tStart,
+          s1: tStart + tunLen
         });
       } else if (slot.id === 'river_valley') {
         spans.push({
@@ -1531,6 +1573,35 @@
         depth: 3.6 * edgeFade,
         fade: edgeFade
       };
+    }
+
+    /**
+     * Scenic calm lake flanking the right side of the road in Lake Shore.
+     */
+    function getLakeInfoAtS(s) {
+      const slot = getRegionSlotAtS(s);
+      if (slot.id !== 'lake_shore') {
+        return { active: false, offset: 999, halfWidth: 0, fade: 0 };
+      }
+      const fade = smoothstep(slot.sStart + 30, slot.sStart + 190, s) *
+                   (1.0 - smoothstep(slot.sEnd - 190, slot.sEnd - 30, s));
+      const wobble = Math.sin(s * 0.0085) * 6.5;
+      const offset = 56.0 + wobble + (1.0 - fade) * 44.0;
+      return { active: fade > 0.02, offset, halfWidth: 42.0, fade };
+    }
+
+    /**
+     * Open ocean coastline stretching across the right horizon in Coast.
+     */
+    function getCoastInfoAtS(s) {
+      const slot = getRegionSlotAtS(s);
+      if (slot.id !== 'coast') {
+        return { active: false, shoreOffset: 999, waterOuter: 999, fade: 0 };
+      }
+      const fade = smoothstep(slot.sStart + 40, slot.sStart + 210, s) *
+                   (1.0 - smoothstep(slot.sEnd - 210, slot.sEnd - 40, s));
+      const shoreOffset = 14.5 + Math.sin(s * 0.011) * 4.5 + (1.0 - fade) * 60.0;
+      return { active: fade > 0.02, shoreOffset, waterOuter: shoreOffset + 240.0, fade };
     }
 
     // World origin tracks the coarse integer offset in CHUNK_SIZE increments.
@@ -1703,6 +1774,31 @@
         }
       }
 
+      // Lake Shore wide serene basin flanking right side of the road
+      const lake = getLakeInfoAtS(nearest.s);
+      if (lake.active) {
+        const dLake = Math.abs(nearest.signedOffset - lake.offset);
+        const basinCut = 1.0 - smoothstep(lake.halfWidth - 6.0, lake.halfWidth + 14.0, dLake);
+        if (basinCut > 0.001) {
+          const lakeWaterY = nearest.y - 2.35;
+          h = lerp(h, Math.min(h, lakeWaterY - 2.6), basinCut);
+        }
+      }
+
+      // Coastline sloping gently to sandy beach + ocean bed on right, rising cliff on left
+      const coast = getCoastInfoAtS(nearest.s);
+      if (coast.active) {
+        if (nearest.signedOffset > ROAD_HALF_WIDTH + 3.0) {
+          const beachT = smoothstep(ROAD_HALF_WIDTH + 3.0, coast.shoreOffset + 12.0, nearest.signedOffset);
+          const seaFloor = nearest.y - 6.2;
+          h = lerp(h, Math.min(h, seaFloor), beachT * coast.fade);
+        } else if (nearest.signedOffset < -ROAD_HALF_WIDTH - 9.0) {
+          const cliffT = smoothstep(ROAD_HALF_WIDTH + 9.0, ROAD_HALF_WIDTH + 48.0, -nearest.signedOffset);
+          const cliffNoise = ridgedFbm2D(wx * 0.022, wz * 0.022, 3, WORLD_SEED + 823);
+          h += cliffT * (18.0 + cliffNoise * 26.0) * coast.fade;
+        }
+      }
+
       // Ravine & river bridge under-pass carving so terrain never pokes into decks
       const br = getBridgeFactorAtS(nearest.s, 14);
       if (br.factor > 0.001) {
@@ -1717,18 +1813,18 @@
         }
       }
 
-      // Mountain pass short tunnel massif lifted high above the concrete arch shell
-      // Keep the roadway approach apron (dist < 7.6m) completely flat at roadShelfY
-      // until strictly behind the thick concrete portal headwalls so terrain never pokes in.
+      // Mountain pass long curving tunnel massif towering high above the stone arch shell
+      // Keep the approach apron flat at roadShelfY strictly outside core portals so zero terrain pokes in.
       const tun = getTunnelSpanFactor(nearest.s);
       if (tun.outer > 0.001) {
-        const sideWall = smoothstep(7.4, 15.8, dist);
-        const massifShape = 16.5 + Math.sin(nearest.s * 0.06) * 2.5 + noise2D(wx * 0.03, wz * 0.03, WORLD_SEED + 77) * 3.8;
+        const sideWall = smoothstep(7.8, 17.5, dist);
+        const ridgeN = ridgedFbm2D(wx * 0.018, wz * 0.018, 3, WORLD_SEED + 77);
+        const massifShape = 26.0 + Math.sin(nearest.s * 0.035) * 6.5 + ridgeN * 24.0;
         const sideLift = sideWall * massifShape * tun.outer;
-        const roofLift = tun.core * (11.2 + Math.max(0, 1.0 - dist / 28.0) * 10.5);
+        const roofLift = tun.core * (22.0 + Math.max(0, 1.0 - dist / 46.0) * 24.0 + ridgeN * 14.0);
         h = Math.max(h + sideLift, roadShelfY + roofLift);
-        // Guarantee open mouth clearance strictly inside portal throat outside core
-        if (tun.core < 0.02 && dist < 7.0) {
+        // Guarantee completely clear mouth outside the stone portal headwall (4.4m deep)
+        if (tun.core < 0.02 && dist < 7.4) {
           h = roadShelfY;
         }
       }
@@ -1923,6 +2019,19 @@
             workC.lerp(wetBankC, bankColorT * 0.85);
           }
 
+          // Sandy/pebbly beach along Lake Shore and Coast
+          const lake = getLakeInfoAtS(nearest.s);
+          if (lake.active) {
+            const dLake = Math.abs(nearest.signedOffset - lake.offset);
+            const shoreT = 1.0 - smoothstep(lake.halfWidth - 3.0, lake.halfWidth + 10.0, dLake);
+            workC.lerp(_c3.setHex(0x8e836e), shoreT * 0.78);
+          }
+          const coast = getCoastInfoAtS(nearest.s);
+          if (coast.active && nearest.signedOffset > ROAD_HALF_WIDTH + 2.0) {
+            const sandT = smoothstep(ROAD_HALF_WIDTH + 2.0, coast.shoreOffset + 2.0, nearest.signedOffset);
+            workC.lerp(_c3.setHex(0xcab68c), sandT * 0.90);
+          }
+
           // Gravel / soil verge hugging road shoulders
           const vergeT = 1.0 - smoothstep(ROAD_HALF_WIDTH + 1.4, ROAD_HALF_WIDTH + 9.2, nearest.dist);
           workC.lerp(vergeC, vergeT * 0.72);
@@ -1978,7 +2087,7 @@
           for (let tz = 0; tz <= 2 && !chunkMayHaveTunnel; tz++) {
             for (let tx = 0; tx <= 2 && !chunkMayHaveTunnel; tx++) {
               const nr = RoadSystem.queryNearest(baseWX + tx * CHUNK_SIZE * 0.5, baseWZ + tz * CHUNK_SIZE * 0.5);
-              if (nr.dist < CHUNK_SIZE * 0.9 && getTunnelSpanFactor(nr.s).span) {
+              if (nr.dist < CHUNK_SIZE * 1.15 && getTunnelSpanFactor(nr.s).span) {
                 chunkMayHaveTunnel = true;
               }
             }
@@ -1989,8 +2098,8 @@
               const wz = baseWZ + pos.getZ(i);
               const nr = RoadSystem.queryNearest(wx, wz);
               const tun = getTunnelSpanFactor(nr.s);
-              if (tun.span && nr.s >= tun.span.s0 - 1.5 && nr.s <= tun.span.s1 + 1.5 && nr.dist < 6.85) {
-                vInfo[i] = { inBore: true, isRoof: pos.getY(i) > nr.y + 8.8 };
+              if (tun.span && nr.s >= tun.span.s0 - 2.0 && nr.s <= tun.span.s1 + 2.0 && nr.dist < 7.25) {
+                vInfo[i] = { inBore: true, isRoof: pos.getY(i) > nr.y + 9.4 };
               } else {
                 vInfo[i] = null;
               }
@@ -2306,24 +2415,72 @@
           metalness: 0.56,
           side: THREE.DoubleSide
         });
+        // Procedural ashlar stone masonry texture for long mountain tunnel entrance arches
+        const stoneC = document.createElement('canvas');
+        stoneC.width = 256;
+        stoneC.height = 256;
+        const sctx = stoneC.getContext('2d');
+        sctx.fillStyle = '#5c5a54';
+        sctx.fillRect(0, 0, 256, 256);
+        const rows = 8;
+        const rowH = 256 / rows;
+        for (let r = 0; r < rows; r++) {
+          const cols = 4;
+          const colW = 256 / cols;
+          const off = (r % 2) * (colW * 0.5);
+          for (let c = -1; c <= cols; c++) {
+            const x = c * colW + off;
+            const y = r * rowH;
+            const shade = 112 + ((r * 37 + c * 53) & 31);
+            sctx.fillStyle = `rgb(${shade}, ${shade - 3}, ${shade - 9})`;
+            sctx.fillRect(x + 2, y + 2, colW - 4, rowH - 4);
+            sctx.fillStyle = `rgba(255, 250, 240, 0.08)`;
+            sctx.fillRect(x + 2, y + 2, colW - 4, 4);
+          }
+        }
+        const stoneArchTex = new THREE.CanvasTexture(stoneC);
+        stoneArchTex.colorSpace = THREE.SRGBColorSpace;
+        stoneArchTex.wrapS = THREE.RepeatWrapping;
+        stoneArchTex.wrapT = THREE.RepeatWrapping;
+        stoneArchTex.repeat.set(2.2, 2.2);
+
         this.tunnelWallMat = new THREE.MeshStandardMaterial({
-          color: 0x525558,
-          roughness: 0.92,
+          color: 0x4b4e50,
+          roughness: 0.94,
           metalness: 0.04,
-          side: THREE.DoubleSide
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1
         });
         this.tunnelPortalMat = new THREE.MeshStandardMaterial({
-          color: 0x858987,
-          roughness: 0.88,
+          color: 0xaba79d,
+          map: stoneArchTex,
+          roughness: 0.90,
+          metalness: 0.03
+        });
+        this.tunnelVoussoirMat = new THREE.MeshStandardMaterial({
+          color: 0x7e7a70,
+          map: stoneArchTex,
+          roughness: 0.86,
           metalness: 0.04
         });
         this.tunnelLampMat = new THREE.MeshStandardMaterial({
           color: 0xffe4ad,
           emissive: 0xffaa38,
-          emissiveIntensity: 2.1,
+          emissiveIntensity: 2.35,
           roughness: 0.25,
           metalness: 0.0
         });
+        this.tunnelExitGlowMat = new THREE.MeshBasicMaterial({
+          color: 0xfff6e0,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          fog: false
+        });
+        this.activeExitGlows = new Map();
         this.waterMat = new THREE.MeshStandardMaterial({
           color: 0x205260,
           roughness: 0.14,
@@ -2337,40 +2494,72 @@
         this.pierGeo.translate(0, -11.55, 0);
         this.railPostGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
         this.railPostGeo.translate(0, 0.46, 0);
-        this.tunnelLampGeo = new THREE.BoxGeometry(0.42, 0.12, 2.0);
+        this.tunnelLampGeo = new THREE.BoxGeometry(0.46, 0.14, 2.2);
 
-        // Shared extruded concrete tunnel portal with exact semicircular arch cutout matching tunnel bore
+        // Extruded stone masonry tunnel portal headwall (wider buttresses, deep 4.4m throat, exact arch cutout)
         const pShape = new THREE.Shape();
-        pShape.moveTo(-12.2, -1.2);
-        pShape.lineTo(12.2, -1.2);
-        pShape.lineTo(12.2, 11.4);
-        pShape.lineTo(-12.2, 11.4);
+        pShape.moveTo(-14.2, -1.6);
+        pShape.lineTo(14.2, -1.6);
+        pShape.lineTo(14.2, 13.0);
+        pShape.lineTo(-14.2, 13.0);
         pShape.closePath();
         const pHole = new THREE.Path();
         const tR = 6.05;
         const tSpring = 2.45;
-        pHole.moveTo(-tR, -1.2);
+        pHole.moveTo(-tR, -1.6);
         pHole.lineTo(-tR, tSpring);
-        for (let k = 0; k <= 24; k++) {
-          const ang = Math.PI - (k / 24) * Math.PI;
+        for (let k = 0; k <= 28; k++) {
+          const ang = Math.PI - (k / 28) * Math.PI;
           pHole.lineTo(Math.cos(ang) * tR, tSpring + Math.sin(ang) * 5.15);
         }
-        pHole.lineTo(tR, -1.2);
+        pHole.lineTo(tR, -1.6);
         pHole.closePath();
         pShape.holes.push(pHole);
         this.tunnelPortalGeo = new THREE.ExtrudeGeometry(pShape, {
-          depth: 3.2,
+          depth: 4.4,
           bevelEnabled: true,
-          bevelThickness: 0.16,
-          bevelSize: 0.14,
+          bevelThickness: 0.22,
+          bevelSize: 0.18,
           bevelSegments: 2
         });
-        this.tunnelPortalGeo.translate(0, 0, -1.6);
+        this.tunnelPortalGeo.translate(0, 0, -2.2);
 
-        // Two shared pooled warm sodium PointLights inside the tunnel bore (zero extra chunk lights)
+        // Raised stone arch voussoir ring framing the tunnel entrance & exit
+        const vShape = new THREE.Shape();
+        vShape.moveTo(-tR - 1.35, -1.2);
+        vShape.lineTo(-tR - 1.35, tSpring);
+        for (let k = 0; k <= 28; k++) {
+          const ang = Math.PI - (k / 28) * Math.PI;
+          vShape.lineTo(Math.cos(ang) * (tR + 1.35), tSpring + Math.sin(ang) * 6.50);
+        }
+        vShape.lineTo(tR + 1.35, -1.2);
+        vShape.closePath();
+        vShape.holes.push(pHole);
+        this.tunnelVoussoirGeo = new THREE.ExtrudeGeometry(vShape, {
+          depth: 4.9,
+          bevelEnabled: true,
+          bevelThickness: 0.14,
+          bevelSize: 0.12,
+          bevelSegments: 2
+        });
+        this.tunnelVoussoirGeo.translate(0, 0, -2.45);
+
+        // Bright semicircular exit-light plane matching the bore opening
+        const eShape = new THREE.Shape();
+        eShape.moveTo(-tR + 0.08, -0.2);
+        eShape.lineTo(-tR + 0.08, tSpring);
+        for (let k = 0; k <= 20; k++) {
+          const ang = Math.PI - (k / 20) * Math.PI;
+          eShape.lineTo(Math.cos(ang) * (tR - 0.08), tSpring + Math.sin(ang) * 5.05);
+        }
+        eShape.lineTo(tR - 0.08, -0.2);
+        eShape.closePath();
+        this.tunnelExitGlowGeo = new THREE.ShapeGeometry(eShape);
+
+        // Three shared pooled warm sodium PointLights tracking the SUV through the curving tunnel
         this.tunnelLights = [];
-        for (let i = 0; i < 2; i++) {
-          const pt = new THREE.PointLight(0xffb454, 0.0, 34, 1.55);
+        for (let i = 0; i < 3; i++) {
+          const pt = new THREE.PointLight(0xffb454, 0.0, 46, 1.4);
           scene.add(pt);
           this.tunnelLights.push(pt);
         }
@@ -2415,7 +2604,8 @@
       },
 
       /**
-       * Keeps two pooled warm sodium PointLights tracking the nearest tunnel lamps around the SUV.
+       * Keeps three pooled warm sodium PointLights tracking the SUV inside long curving tunnels
+       * and brightens each exit portal glow smoothly as the driver approaches the mouth.
        */
       updateTunnelLights(carLocalX, carLocalZ) {
         if (!this.tunnelLights || this.tunnelLights.length === 0) return;
@@ -2423,6 +2613,29 @@
         const carWZ = worldOrigin.z + carLocalZ;
         const nearest = this.queryNearest(carWX, carWZ);
         const tun = getTunnelSpanFactor(nearest.s);
+
+        // Update exit-light glow discs for any loaded tunnel portals
+        if (this.activeExitGlows && this.activeExitGlows.size > 0) {
+          const dayTint = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.25)
+            ? 0x7ea0d8
+            : (typeof todCurrent !== 'undefined' && todCurrent.elevation < 10 ? 0xffdfc0 : 0xfff8e6);
+          for (const [endS, mesh] of this.activeExitGlows) {
+            if (!tun.span || tun.bore < 0.02 || endS < tun.span.s0 - 1 || endS > tun.span.s1 + 1) {
+              mesh.visible = false;
+              continue;
+            }
+            const distToExit = Math.abs(endS - nearest.s);
+            // Smoothly brighten from faint pinhole far inside bore up to dazzling daylight at mouth
+            const approach = 1.0 - smoothstep(10, 260, distToExit);
+            const fadeOutMouth = smoothstep(1.5, 14.0, distToExit);
+            const isNight = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.25);
+            const maxOp = isNight ? 0.22 : 0.88;
+            mesh.visible = approach * fadeOutMouth > 0.02;
+            mesh.material.color.setHex(dayTint);
+            mesh.material.opacity = approach * fadeOutMouth * maxOp * tun.bore;
+          }
+        }
+
         if (!tun.span || tun.outer <= 0.01) {
           for (let i = 0; i < this.tunnelLights.length; i++) {
             this.tunnelLights[i].intensity = 0;
@@ -2430,15 +2643,14 @@
           return;
         }
         const sp = tun.span;
-        const l1S = THREE.MathUtils.clamp(nearest.s - 8, sp.s0 + 5, sp.s1 - 5);
-        const l2S = THREE.MathUtils.clamp(nearest.s + 14, sp.s0 + 5, sp.s1 - 5);
-        const p1 = this.sampleAtS(l1S);
-        const p2 = this.sampleAtS(l2S);
-        const glow = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.35 ? 26.0 : 18.0) * tun.bore;
-        this.tunnelLights[0].position.set(p1.x - worldOrigin.x, p1.y + 6.4, p1.z - worldOrigin.z);
-        this.tunnelLights[0].intensity = glow;
-        this.tunnelLights[1].position.set(p2.x - worldOrigin.x, p2.y + 6.4, p2.z - worldOrigin.z);
-        this.tunnelLights[1].intensity = glow;
+        const offsets = [-14, 14, 42];
+        const glowBase = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.35 ? 30.0 : 22.0) * tun.bore;
+        for (let i = 0; i < this.tunnelLights.length; i++) {
+          const ls = THREE.MathUtils.clamp(nearest.s + offsets[i], sp.s0 + 6, sp.s1 - 6);
+          const p = this.sampleAtS(ls);
+          this.tunnelLights[i].position.set(p.x - worldOrigin.x, p.y + 6.5, p.z - worldOrigin.z);
+          this.tunnelLights[i].intensity = glowBase * (i === 1 ? 1.05 : 0.85);
+        }
       },
 
       reset() {
@@ -2469,17 +2681,19 @@
         // Keep tunnels and bridges relatively straight for clean alignment & sightlines
         const br = getBridgeFactorAtS(s, 22);
         const tun = getTunnelSpanFactor(s);
-        const structDamp = Math.min(1.0 - br.factor * 0.78, 1.0 - tun.outer * 0.88);
+        // Allow gentle sweeping bends inside long tunnels while keeping bridges crisp & straight
+        const structDamp = Math.min(1.0 - br.factor * 0.78, 1.0 - tun.outer * 0.56);
 
         const macro = (fbm2D(s * 0.0022, 3.17, 2, WORLD_SEED + 307) * 2.0 - 1.0);
         const detail = (noise2D(s * 0.0074, 11.43, WORLD_SEED + 419) * 2.0 - 1.0) * 0.45;
+        const tunnelBend = tun.core > 0.05 ? Math.sin(s * 0.0075) * 0.0042 * tun.core : 0.0;
         const switchback = rp.primary.id === 'mountain_pass'
           ? Math.sin(s * 0.0195) * 0.55 * (1.0 - rp.blendT)
           : 0.0;
         const straightPocket = smoothstep(0.35, 0.85, noise2D(s * 0.0014, 29.1, WORLD_SEED + 613));
         const bendWeight = rp.primary.id === 'mountain_pass' ? 1.0 : lerp(1.0, 0.25, straightPocket);
 
-        return (macro + detail + switchback) * rp.curveAmp * bendWeight * structDamp * (0.28 + 0.72 * spawnEase);
+        return ((macro + detail + switchback) * rp.curveAmp * bendWeight * structDamp + tunnelBend) * (0.28 + 0.72 * spawnEase);
       },
 
       /**
@@ -2943,9 +3157,9 @@
         const wallSpringY = 2.45;
         const archRise = 5.15;
 
-        // Cross-section profile: vertical left wall buried to -0.8m -> semicircular arch -> vertical right wall buried to -0.8m
+        // Cross-section profile buried deep (-1.15m) so curving tunnel walls never show gaps or flicker
         const tunProfile = [
-          { lat: -archR, ht: -0.80 },
+          { lat: -archR, ht: -1.15 },
           { lat: -archR, ht: wallSpringY * 0.5 },
           { lat: -archR, ht: wallSpringY }
         ];
@@ -2959,7 +3173,7 @@
         tunProfile.push(
           { lat: archR, ht: wallSpringY },
           { lat: archR, ht: wallSpringY * 0.5 },
-          { lat: archR, ht: -0.80 }
+          { lat: archR, ht: -1.15 }
         );
 
         for (let i = 0; i < pts.length - 1; i++) {
@@ -2999,8 +3213,8 @@
               p1.x + p1.nx * innerLat, p1.y - 0.1, p1.z + p1.nz * innerLat
             );
           }
-          // Overhead warm sodium lamps every ~10m inside tunnel
-          if (i % 2 === 0 && p0.isTunnel) {
+          // Overhead warm sodium lamps at regular 20m intervals along the curving tunnel
+          if (i % 4 === 0 && p0.isTunnel) {
             _dummy.position.set(p0.x, p0.y + wallSpringY + archRise - 0.16, p0.z);
             _dummy.rotation.set(0, -p0.heading, 0);
             _dummy.scale.set(1, 1, 1);
@@ -3040,8 +3254,9 @@
           extraInsts.push(inst);
         }
 
-        // Exact extruded concrete arch portals at tunnel entrance/exit (zero corner gaps!)
+        // Stone masonry arch portals, raised voussoir rings & bright exit glow discs
         const checkedPortals = new Set();
+        const chunkExitKeys = [];
         for (const p of pts) {
           if (!p.tunnelSpan) continue;
           const sp = p.tunnelSpan;
@@ -3055,6 +3270,22 @@
             portalMesh.castShadow = true;
             portalMesh.receiveShadow = true;
             chunkGroup.add(portalMesh);
+
+            const voussoirMesh = new THREE.Mesh(this.tunnelVoussoirGeo, this.tunnelVoussoirMat);
+            voussoirMesh.position.set(pp.x, pp.y, pp.z);
+            voussoirMesh.rotation.y = -pp.heading;
+            voussoirMesh.castShadow = true;
+            voussoirMesh.receiveShadow = true;
+            chunkGroup.add(voussoirMesh);
+
+            const exitMat = this.tunnelExitGlowMat.clone();
+            const exitGlow = new THREE.Mesh(this.tunnelExitGlowGeo, exitMat);
+            exitGlow.position.set(pp.x, pp.y, pp.z);
+            exitGlow.rotation.y = -pp.heading;
+            exitGlow.visible = false;
+            chunkGroup.add(exitGlow);
+            this.activeExitGlows.set(endS, exitGlow);
+            chunkExitKeys.push(endS);
           }
         }
 
@@ -3089,6 +3320,63 @@
           m.receiveShadow = true;
           chunkGroup.add(m);
           extraGeos.push(g);
+        }
+
+        // Lake Shore calm wide water sheet flanking right side of road
+        const lakePos = [];
+        const lakeIdx = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i], p1 = pts[i + 1];
+          const l0 = getLakeInfoAtS(p0.s), l1 = getLakeInfoAtS(p1.s);
+          if (!l0.active && !l1.active) continue;
+          const w0 = l0.halfWidth + 8.0, w1 = l1.halfWidth + 8.0;
+          const y0 = p0.y - 2.35, y1 = p1.y - 2.35;
+          pushQuad(
+            lakePos, lakeIdx,
+            p0.x + p0.nx * (l0.offset - w0), y0, p0.z + p0.nz * (l0.offset - w0),
+            p0.x + p0.nx * (l0.offset + w0), y0, p0.z + p0.nz * (l0.offset + w0),
+            p1.x + p1.nx * (l1.offset + w1), y1, p1.z + p1.nz * (l1.offset + w1),
+            p1.x + p1.nx * (l1.offset - w1), y1, p1.z + p1.nz * (l1.offset - w1)
+          );
+        }
+        if (lakePos.length > 0) {
+          const lg = new THREE.BufferGeometry();
+          lg.setAttribute('position', new THREE.Float32BufferAttribute(lakePos, 3));
+          lg.setIndex(lakeIdx);
+          lg.computeVertexNormals();
+          lg.computeBoundingSphere();
+          const lm = new THREE.Mesh(lg, this.waterMat);
+          lm.receiveShadow = true;
+          chunkGroup.add(lm);
+          extraGeos.push(lg);
+        }
+
+        // Coast open ocean water plane stretching across right horizon
+        const seaPos = [];
+        const seaIdx = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[i], p1 = pts[i + 1];
+          const c0 = getCoastInfoAtS(p0.s), c1 = getCoastInfoAtS(p1.s);
+          if (!c0.active && !c1.active) continue;
+          const y0 = p0.y - 3.05, y1 = p1.y - 3.05;
+          pushQuad(
+            seaPos, seaIdx,
+            p0.x + p0.nx * (c0.shoreOffset - 2.0), y0, p0.z + p0.nz * (c0.shoreOffset - 2.0),
+            p0.x + p0.nx * c0.waterOuter, y0, p0.z + p0.nz * c0.waterOuter,
+            p1.x + p1.nx * c1.waterOuter, y1, p1.z + p1.nz * c1.waterOuter,
+            p1.x + p1.nx * (c1.shoreOffset - 2.0), y1, p1.z + p1.nz * (c1.shoreOffset - 2.0)
+          );
+        }
+        if (seaPos.length > 0) {
+          const sg = new THREE.BufferGeometry();
+          sg.setAttribute('position', new THREE.Float32BufferAttribute(seaPos, 3));
+          sg.setIndex(seaIdx);
+          sg.computeVertexNormals();
+          sg.computeBoundingSphere();
+          const sm = new THREE.Mesh(sg, this.waterMat);
+          sm.receiveShadow = true;
+          chunkGroup.add(sm);
+          extraGeos.push(sg);
         }
 
         // Roadside delineator reflector posts spaced along shoulders (skipped on bridges/tunnels)
@@ -3188,7 +3476,8 @@
           studAmberInst,
           studWhiteInst,
           extraGeos,
-          extraInsts
+          extraInsts,
+          chunkExitKeys
         };
         this.chunks.set(chunkIdx, ch);
         return ch;
@@ -3202,6 +3491,16 @@
         if (ch.reflInst) ch.reflInst.dispose();
         if (ch.studAmberInst) ch.studAmberInst.dispose();
         if (ch.studWhiteInst) ch.studWhiteInst.dispose();
+        if (ch.chunkExitKeys && this.activeExitGlows) {
+          for (let i = 0; i < ch.chunkExitKeys.length; i++) {
+            const k = ch.chunkExitKeys[i];
+            const mesh = this.activeExitGlows.get(k);
+            if (mesh) {
+              mesh.material.dispose();
+              this.activeExitGlows.delete(k);
+            }
+          }
+        }
         if (ch.extraGeos) {
           for (let i = 0; i < ch.extraGeos.length; i++) ch.extraGeos[i].dispose();
         }
@@ -5208,6 +5507,9 @@
       animatedRotors: new Set(),
       seasonalTreesByChunk: new Map(),
       bambooStandsByChunk: new Map(),
+      activeChunkLODs: new Map(),
+      lastQualitySetting: null,
+      lodFrameCounter: 0,
       warmLightAnchorsByChunk: new Map(),
       warmLights: [],
       heroWarmAnchors: [],
@@ -5311,6 +5613,43 @@
           }
         }
         return false;
+      },
+
+      hasJungleOrBambooNear(wx, wz, maxDist) {
+        const maxSq = maxDist * maxDist;
+        for (const list of this.bambooStandsByChunk.values()) {
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            const dx = b.wx - wx;
+            const dz = b.wz - wz;
+            if (dx * dx + dz * dz <= maxSq) return true;
+          }
+        }
+        return false;
+      },
+
+      /**
+       * Cheap per-chunk tree LOD swap: full branching trees nearby, 4-tri crossed cards far away.
+       * Uses a tighter threshold inside Jungle Forest / Cedar Forest where fog is denser.
+       */
+      updateLOD(carLocalX, carLocalZ, force = false) {
+        if (!force && (++this.lodFrameCounter % 6 !== 0)) return;
+        const carWX = worldOrigin.x + carLocalX;
+        const carWZ = worldOrigin.z + carLocalZ;
+        const q = (typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'medium';
+        const curReg = getRegionAtS(RoadSystem.queryNearest(carWX, carWZ).s).id;
+        const denseView = (curReg === 'jungle_forest' || curReg === 'cedar_forest');
+        const lodDist = q === 'low' ? (denseView ? 80 : 108) : (denseView ? 98 : 148);
+        const lodDistSq = lodDist * lodDist;
+        for (const entry of this.activeChunkLODs.values()) {
+          const dx = entry.cx - carWX;
+          const dz = entry.cz - carWZ;
+          const useHi = (dx * dx + dz * dz) <= lodDistSq;
+          if (entry.hi.visible !== useHi) {
+            entry.hi.visible = useHi;
+            entry.lod.visible = !useHi;
+          }
+        }
       },
 
       getNearbyBambooStands(wx, wz, maxDist, out) {
@@ -5963,10 +6302,102 @@
         for (const oc of ohCrown) ohParts.push(oc);
         this.geoms.overhangBough = this.mergeParts(ohParts);
 
-        // 21. Dense Forest / Dawn-Dusk soft volumetric light shaft plane
+        // 21. Dense Forest / Jungle / Dawn-Dusk soft volumetric light shaft plane
         const shaftGeo = new THREE.PlaneGeometry(5.6, 26.0);
         shaftGeo.translate(0, 12.0, 0);
         this.geoms.lightShaft = shaftGeo;
+
+        // 22. Jungle Forest curving green-tunnel arch tree (rooted outside road edge, canopy meets overhead!)
+        const jaTrunkLow = new THREE.CylinderGeometry(0.32, 0.56, 5.4, 6);
+        jaTrunkLow.translate(0, 2.5, 0);
+        jaTrunkLow.rotateZ(0.14);
+        const jaTrunkMid = new THREE.CylinderGeometry(0.20, 0.34, 5.8, 6);
+        jaTrunkMid.rotateZ(0.66);
+        jaTrunkMid.translate(-2.4, 6.8, 0);
+        const jaLimb = new THREE.CylinderGeometry(0.10, 0.20, 6.2, 5);
+        jaLimb.rotateZ(1.36);
+        jaLimb.translate(-6.2, 9.0, 0);
+        this.geoms.jungleArchTrunk = this.mergeParts([jaTrunkLow, jaTrunkMid, jaLimb]);
+
+        const jCanParts = [];
+        for (let b = 0; b < 7; b++) {
+          const p = new THREE.PlaneGeometry(4.8 - b * 0.22, 3.6 - b * 0.16, 2, 1);
+          p.rotateX(-1.18 + (b % 2) * 0.34);
+          p.rotateY((b - 3) * 0.36);
+          p.translate(-2.0 - b * 1.48, 9.8 - b * 0.26, (b % 2 === 0 ? 0.95 : -0.95));
+          jCanParts.push(p);
+        }
+        for (const jc of makeCardCluster(-3.8, 10.6, 0, 5.2, 3.6, 0.9, 6, 5120, 0.22, 0.58)) {
+          jCanParts.push(jc);
+        }
+        for (const jc2 of makeCardCluster(-8.6, 9.4, 0, 4.8, 3.2, 0.8, 5, 5160, 0.22, 0.62)) {
+          jCanParts.push(jc2);
+        }
+        this.geoms.jungleArchCanopy = this.mergeParts(jCanParts);
+
+        // 23. Hanging jungle vines draping from overhead edge branches (kept strictly outside car lane!)
+        const vineParts = [];
+        for (let v = 0; v < 4; v++) {
+          const vg = new THREE.PlaneGeometry(0.28 + (v % 2) * 0.12, 3.4 + (v % 3) * 1.1);
+          vg.translate(-1.35 - v * 0.55, 6.2 + (v % 2) * 0.65, (v - 1.5) * 0.85);
+          vg.rotateY((v * 0.8) - 0.5);
+          vineParts.push(vg);
+        }
+        this.geoms.jungleVine = this.mergeParts(vineParts);
+
+        // 24. Fallen jungle leaf litter patch resting gently along road shoulders
+        const litGeo = new THREE.PlaneGeometry(2.6, 3.4);
+        litGeo.rotateX(-Math.PI * 0.5);
+        litGeo.translate(0, 0.045, 0);
+        this.geoms.jungleLeafLitter = litGeo;
+
+        // 25. Distant tree LOD simple crossed-billboard cards (4 tris per tree!)
+        const makeCrossLod = (w, h) => {
+          const a = new THREE.PlaneGeometry(w, h);
+          a.translate(0, h * 0.5, 0);
+          const b = new THREE.PlaneGeometry(w, h);
+          b.translate(0, h * 0.5, 0);
+          b.rotateY(Math.PI * 0.5);
+          return this.mergeParts([a, b]);
+        };
+        this.geoms.pineLod = makeCrossLod(4.8, 12.2);
+        this.geoms.broadLod = makeCrossLod(5.8, 9.6);
+
+        // 26. Lake Shore wooden pier landmark
+        const pierDeck = new THREE.BoxGeometry(16.0, 0.36, 3.6);
+        pierDeck.translate(8.0, 0.55, 0);
+        const pierPostParts = [];
+        for (let px = 1.5; px <= 15.0; px += 4.5) {
+          for (const pz of [-1.45, 1.45]) {
+            const p = new THREE.CylinderGeometry(0.14, 0.16, 4.6, 6);
+            p.translate(px, -1.5, pz);
+            pierPostParts.push(p);
+          }
+        }
+        this.geoms.lakePier = this.mergeParts([pierDeck, ...pierPostParts]);
+
+        // 27. Coast red-and-white lighthouse landmark perched on cliff headland
+        const lhBase = new THREE.CylinderGeometry(3.2, 4.0, 4.5, 10);
+        lhBase.translate(0, 2.25, 0);
+        const lhMid = new THREE.CylinderGeometry(2.3, 3.2, 10.5, 10);
+        lhMid.translate(0, 9.75, 0);
+        const lhTop = new THREE.CylinderGeometry(1.75, 2.3, 7.0, 10);
+        lhTop.translate(0, 18.5, 0);
+        this.geoms.lighthouseWhite = this.mergeParts([lhBase, lhTop]);
+        this.geoms.lighthouseRed = lhMid;
+        const lhGallery = new THREE.CylinderGeometry(2.5, 2.5, 0.65, 10);
+        lhGallery.translate(0, 22.3, 0);
+        const lhRoof = new THREE.ConeGeometry(2.25, 2.4, 10);
+        lhRoof.translate(0, 25.4, 0);
+        this.geoms.lighthouseCap = this.mergeParts([lhGallery, lhRoof]);
+        const lhLamp = new THREE.CylinderGeometry(1.25, 1.25, 1.9, 10);
+        lhLamp.translate(0, 23.4, 0);
+        this.geoms.lighthouseBeacon = lhLamp;
+
+        // 28. Coastal timber guardrail post
+        const cpGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.15, 6);
+        cpGeo.translate(0, 0.50, 0);
+        this.geoms.coastPost = cpGeo;
       },
 
       buildSharedMaterials() {
@@ -6180,6 +6611,49 @@
           side: THREE.DoubleSide
         });
         this.mats.shrub = this.mats.bush;
+        this.mats.vine = new THREE.MeshStandardMaterial({
+          color: 0x264c21,
+          roughness: 0.90,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
+        this.mats.leafLitter = new THREE.MeshStandardMaterial({
+          color: 0x624e28,
+          map: this.foliageTex.broad,
+          alphaTest: 0.36,
+          roughness: 0.92,
+          metalness: 0.0,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2
+        });
+        this.mats.lighthouseWhite = new THREE.MeshStandardMaterial({ color: 0xedeae0, roughness: 0.72, metalness: 0.04 });
+        this.mats.lighthouseRed = new THREE.MeshStandardMaterial({ color: 0xc23828, roughness: 0.65, metalness: 0.06 });
+        this.mats.lighthouseCap = new THREE.MeshStandardMaterial({ color: 0x2d3238, roughness: 0.55, metalness: 0.25 });
+        this.mats.lighthouseBeacon = new THREE.MeshStandardMaterial({
+          color: 0xfff6d8,
+          emissive: 0xffd27a,
+          emissiveIntensity: 3.0,
+          roughness: 0.2
+        });
+        this.mats.coastPost = new THREE.MeshStandardMaterial({ color: 0x6e5940, roughness: 0.92, metalness: 0.02 });
+        this.mats.pineLod = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.pine,
+          alphaTest: 0.30,
+          roughness: 0.90,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
+        this.mats.broadLod = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.broad,
+          alphaTest: 0.30,
+          roughness: 0.88,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
 
         // Soft gradient texture for volumetric Dawn/Dusk & Dense Forest light shafts
         const sc = document.createElement('canvas');
@@ -6403,6 +6877,15 @@
             const dRiver = Math.abs(road.signedOffset - river.offset);
             if (dRiver < river.halfWidth + riverPad) return null;
           }
+          const lake = getLakeInfoAtS(road.s);
+          if (lake.active) {
+            const dLake = Math.abs(road.signedOffset - lake.offset);
+            if (dLake < lake.halfWidth + 2.5) return null;
+          }
+          const coast = getCoastInfoAtS(road.s);
+          if (coast.active && road.signedOffset > coast.shoreOffset - 2.0) {
+            return null;
+          }
           return { road, regionId: getRegionAtS(road.s).id, river };
         };
 
@@ -6437,9 +6920,17 @@
         const ferns = [];
         const shrubs = [];
         const overhangBoughs = [];
+        const jungleArches = [];
+        const jungleVines = [];
+        const leafLitters = [];
+        const lakePiers = [];
+        const lighthouses = [];
+        const coastPosts = [];
         const lightShafts = [];
         const chunkSeasonalTrees = [];
         const chunkBambooStands = [];
+        const qSetting = (typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'medium';
+        const qMult = qSetting === 'low' ? 0.50 : (qSetting === 'medium' ? 0.78 : 1.0);
         const occupied = [];
         const extraGeos = [];
         const chunkRotors = [];
@@ -6663,12 +7154,12 @@
           }
         }
 
-        // Farmland: arranged farmsteads (house + barn + shed), rice paddies, crop fields, canals, windmills
-        if (chunkRegion === 'farmland') {
+        // Rice Farmland: arranged farmsteads (house + barn + shed), rice paddies, crop fields, canals, windmills
+        if (chunkRegion === 'rice_farmland') {
           const plotStart = Math.ceil(minS / 28) * 28;
           for (let s = plotStart; s <= maxS; s += 28) {
             const sp = RoadSystem.sampleAtS(s);
-            if (getRegionAtS(s).id !== 'farmland') continue;
+            if (getRegionAtS(s).id !== 'rice_farmland') continue;
 
             // Occasional roadside irrigation canal strip aligned with road slope
             if (Math.round(s) % 56 === 0) {
@@ -6901,7 +7392,82 @@
         }
 
         // Rural Outskirts: warehouses, sheds, elevated water towers, open meadows
-        if (chunkRegion === 'rural_outskirts') {
+        // Lake Shore biome: calm wooden lakeside pier + shore boulders + glowing lanterns + ferns
+        if (chunkRegion === 'lake_shore') {
+          const midS = (minS + maxS) * 0.5;
+          const lInfo = getLakeInfoAtS(midS);
+          if (lInfo.active && Math.floor(midS / 260) !== Math.floor((midS - 110) / 260)) {
+            const sp = RoadSystem.sampleAtS(midS);
+            const shoreLat = lInfo.offset - lInfo.halfWidth + 0.5;
+            const px = sp.x + sp.nx * shoreLat;
+            const pz = sp.z + sp.nz * shoreLat;
+            if (inChunk(px, pz, 4)) {
+              const py = sp.y - 2.35;
+              _dummy.position.set(px - baseWX, py, pz - baseWZ);
+              _dummy.rotation.set(0, -sp.heading, 0);
+              _dummy.scale.set(1, 1, 1);
+              _dummy.updateMatrix();
+              lakePiers.push({ mat: _dummy.matrix.clone() });
+              // Lantern welcoming drivers at pier entry
+              _dummy.position.set(px - baseWX - sp.nx * 1.4, sp.y - 0.1, pz - baseWZ - sp.nz * 1.4);
+              _dummy.scale.setScalar(1.0);
+              _dummy.updateMatrix();
+              lanterns.push({ mat: _dummy.matrix.clone() });
+            }
+          }
+          for (let rs = minS; rs <= maxS; rs += 14) {
+            if (getRegionAtS(rs).id !== 'lake_shore') continue;
+            const l2 = getLakeInfoAtS(rs);
+            if (!l2.active) continue;
+            const sp = RoadSystem.sampleAtS(rs);
+            const lat = l2.offset - l2.halfWidth - 2.0 - rng() * 3.5;
+            const wx = sp.x + sp.nx * lat;
+            const wz = sp.z + sp.nz * lat;
+            if (!inChunk(wx, wz, 2)) continue;
+            const y = getTerrainHeight(wx, wz);
+            _dummy.position.set(wx - baseWX, y - 0.1, wz - baseWZ);
+            _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+            _dummy.scale.setScalar(0.85 + rng() * 0.75);
+            _dummy.updateMatrix();
+            ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+          }
+        }
+
+        // Coast biome: wooden ocean-side guardrail posts, rocky cliff headland & striped lighthouse landmark
+        if (chunkRegion === 'coast') {
+          for (let rs = minS; rs <= maxS; rs += 6.0) {
+            if (getRegionAtS(rs).id !== 'coast') continue;
+            if (getBridgeFactorAtS(rs, 6).factor > 0.25) continue;
+            const sp = RoadSystem.sampleAtS(rs);
+            const wx = sp.x + sp.nx * (ROAD_HALF_WIDTH + 0.65);
+            const wz = sp.z + sp.nz * (ROAD_HALF_WIDTH + 0.65);
+            if (!inChunk(wx, wz, 1.0)) continue;
+            const y = sp.y;
+            _dummy.position.set(wx - baseWX, y, wz - baseWZ);
+            _dummy.rotation.set(0, -sp.heading, 0);
+            _dummy.scale.setScalar(1.0);
+            _dummy.updateMatrix();
+            coastPosts.push({ mat: _dummy.matrix.clone() });
+          }
+          // Iconic striped lighthouse landmark every ~580m on left headland
+          const midS = (minS + maxS) * 0.5;
+          if (getRegionAtS(midS).id === 'coast' && Math.floor(midS / 580) !== Math.floor((midS - 110) / 580)) {
+            const sp = RoadSystem.sampleAtS(midS);
+            const wx = sp.x - sp.nx * 30.0;
+            const wz = sp.z - sp.nz * 30.0;
+            if (inChunk(wx, wz, 6)) {
+              const y = getTerrainHeight(wx, wz);
+              _dummy.position.set(wx - baseWX, y - 1.2, wz - baseWZ);
+              _dummy.rotation.set(0, -sp.heading, 0);
+              _dummy.scale.setScalar(1.0);
+              _dummy.updateMatrix();
+              lighthouses.push({ mat: _dummy.matrix.clone() });
+            }
+          }
+        }
+
+        // Occasional rural storage barns/warehouses tucked along rice farmland edges
+        if (chunkRegion === 'rice_farmland' && rng() < 0.28) {
           const outRoll = hash2D(cx, cz, WORLD_SEED + 2011);
           if (outRoll > 0.35) {
             for (let a = 0; a < 14; a++) {
@@ -6981,11 +7547,120 @@
           }
         }
 
-        // Dense Forest biome: packed tall cedars, overhanging canopy limbs, shrubs, ferns & soft light shafts
-        if (chunkRegion === 'dense_forest') {
+        // Jungle Forest biome: narrow road through towering green canopy tunnel with vines, ferns, bushes & fallen leaves!
+        if (chunkRegion === 'jungle_forest') {
+          // Dense arching canopy trees starting right at road edge (behind any guardrail), meeting overhead!
+          const archStep = qSetting === 'low' ? 9.5 : 6.8;
+          for (let rs = minS; rs <= maxS; rs += archStep) {
+            if (getRegionAtS(rs).id !== 'jungle_forest') continue;
+            if (getBridgeFactorAtS(rs, 8).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(rs);
+            for (const side of [-1, 1]) {
+              const lat = side * (ROAD_HALF_WIDTH + 2.55 + rng() * 1.25);
+              const wx = sp.x + sp.nx * lat;
+              const wz = sp.z + sp.nz * lat;
+              if (!inChunk(wx, wz, 0.8)) continue;
+              const y = getTerrainHeight(wx, wz);
+              const yaw = side > 0 ? -sp.heading : (-sp.heading + Math.PI);
+              _dummy.position.set(wx - baseWX, y - 0.8, wz - baseWZ);
+              _dummy.rotation.set(0, yaw + (rng() - 0.5) * 0.22, 0);
+              const sc = 0.92 + rng() * 0.28;
+              _dummy.scale.set(sc, sc * (0.95 + rng() * 0.18), sc);
+              _dummy.updateMatrix();
+              jungleArches.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+              chunkBambooStands.push({ wx, wy: y + 8.6 * sc, wz, radius: 3.4 });
+
+              // Hanging vines framing both road flanks (kept safely outside driving lane)
+              if (rng() < (qSetting === 'low' ? 0.55 : 0.82)) {
+                jungleVines.push({ mat: _dummy.matrix.clone() });
+              }
+            }
+          }
+          // Fallen leaf litter resting along road shoulders inside Jungle Forest
+          const litStep = qSetting === 'low' ? 12.0 : 7.0;
+          for (let rs = minS; rs <= maxS; rs += litStep) {
+            if (getRegionAtS(rs).id !== 'jungle_forest') continue;
+            if (getBridgeFactorAtS(rs, 6).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(rs);
+            for (const side of [-1, 1]) {
+              const lat = side * (ROAD_HALF_WIDTH - 1.15 + rng() * 1.9);
+              const wx = sp.x + sp.nx * lat;
+              const wz = sp.z + sp.nz * lat;
+              if (!inChunk(wx, wz, 0.5)) continue;
+              _dummy.position.set(wx - baseWX, sp.y + 0.04, wz - baseWZ);
+              _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+              _dummy.scale.set(0.8 + rng() * 0.65, 1.0, 0.8 + rng() * 0.65);
+              _dummy.updateMatrix();
+              leafLitters.push({ mat: _dummy.matrix.clone() });
+            }
+          }
+          // Solid wall of layered roadside shrubs & giant ferns so no bare ground or empty sky peeks through
+          const vergeStep = qSetting === 'low' ? 7.5 : 4.2;
+          for (let rs = minS; rs <= maxS; rs += vergeStep) {
+            if (getRegionAtS(rs).id !== 'jungle_forest') continue;
+            if (getBridgeFactorAtS(rs, 6).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(rs);
+            for (const side of [-1, 1]) {
+              const lat = side * (ROAD_HALF_WIDTH + 2.1 + rng() * 4.5);
+              const wx = sp.x + sp.nx * lat;
+              const wz = sp.z + sp.nz * lat;
+              if (!inChunk(wx, wz, 0.8)) continue;
+              const y = getTerrainHeight(wx, wz);
+              _dummy.position.set(wx - baseWX, y - 0.1, wz - baseWZ);
+              _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+              _dummy.scale.setScalar(1.25 + rng() * 1.15);
+              _dummy.updateMatrix();
+              shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+              if (rng() < 0.85) {
+                _dummy.position.set(wx - baseWX + (rng() - 0.5) * 2.2, y - 0.08, wz - baseWZ + (rng() - 0.5) * 2.2);
+                _dummy.scale.setScalar(1.15 + rng() * 1.05);
+                _dummy.updateMatrix();
+                ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+              }
+            }
+          }
+          // Floor ferns & understory shrubs packing the jungle interior
+          const floorCount = Math.round(78 * qMult);
+          for (let f = 0; f < floorCount; f++) {
+            const lx = 2 + rng() * (CHUNK_SIZE - 4);
+            const lz = 2 + rng() * (CHUNK_SIZE - 4);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 3.0, 2.0);
+            if (!chk) continue;
+            const y = getTerrainHeight(wx, wz);
+            getTerrainNormal(wx, wz, _v1);
+            if (_v1.y < 0.60) continue;
+            _dummy.position.set(lx, y - 0.08, lz);
+            _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+            _dummy.scale.setScalar(1.0 + rng() * 1.2);
+            _dummy.updateMatrix();
+            if (f % 2 === 0) shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+            else ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+          }
+          // Soft angled light shafts piercing the misty green jungle canopy
+          const shaftCount = qSetting === 'low' ? 4 : 9;
+          for (let sh = 0; sh < shaftCount; sh++) {
+            const lx = 10 + rng() * (CHUNK_SIZE - 20);
+            const lz = 10 + rng() * (CHUNK_SIZE - 20);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            const road = RoadSystem.queryNearest(wx, wz);
+            if (road.dist > 22 || getRegionAtS(road.s).id !== 'jungle_forest') continue;
+            const y = getTerrainHeight(wx, wz);
+            _dummy.position.set(lx, y - 0.4, lz);
+            _dummy.rotation.set(0.24, (rng() - 0.5) * 0.9, 0.30);
+            _dummy.scale.set(0.95 + rng() * 0.65, 1.0 + rng() * 0.35, 1.0);
+            _dummy.updateMatrix();
+            lightShafts.push({ mat: _dummy.matrix.clone() });
+          }
+        }
+
+        // Cedar Forest biome: cathedral tall Japanese sugi/cedars, overhanging limbs, shrubs, ferns & soft light shafts
+        if (chunkRegion === 'cedar_forest') {
           // Arching canopy limbs reaching high over road (sampled along road spline, keeping road & guardrails clear)
           for (let rs = minS; rs <= maxS; rs += 10.5) {
-            if (getRegionAtS(rs).id !== 'dense_forest') continue;
+            if (getRegionAtS(rs).id !== 'cedar_forest') continue;
             if (getBridgeFactorAtS(rs, 8).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
             const sp = RoadSystem.sampleAtS(rs);
             for (const side of [-1, 1]) {
@@ -7006,7 +7681,7 @@
           }
           // Extra roadside ferns & undergrowth right along both verges
           for (let rs = minS; rs <= maxS; rs += 6.5) {
-            if (getRegionAtS(rs).id !== 'dense_forest') continue;
+            if (getRegionAtS(rs).id !== 'cedar_forest') continue;
             if (getBridgeFactorAtS(rs, 6).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
             const sp = RoadSystem.sampleAtS(rs);
             for (const side of [-1, 1]) {
@@ -7027,7 +7702,8 @@
             }
           }
           // Undergrowth ferns & shrubs crowding both sides of the forest floor
-          for (let f = 0; f < 56; f++) {
+          const cedarFloor = Math.round(56 * qMult);
+          for (let f = 0; f < cedarFloor; f++) {
             const lx = 2 + rng() * (CHUNK_SIZE - 4);
             const lz = 2 + rng() * (CHUNK_SIZE - 4);
             const wx = baseWX + lx;
@@ -7049,13 +7725,13 @@
             }
           }
           // Soft sunbeams slicing down into the misty cedar corridor
-          for (let sh = 0; sh < 7; sh++) {
+          for (let sh = 0; sh < (qSetting === 'low' ? 3 : 7); sh++) {
             const lx = 10 + rng() * (CHUNK_SIZE - 20);
             const lz = 10 + rng() * (CHUNK_SIZE - 20);
             const wx = baseWX + lx;
             const wz = baseWZ + lz;
             const road = RoadSystem.queryNearest(wx, wz);
-            if (road.dist > 28 || getRegionAtS(road.s).id !== 'dense_forest') continue;
+            if (road.dist > 28 || getRegionAtS(road.s).id !== 'cedar_forest') continue;
             const y = getTerrainHeight(wx, wz);
             _dummy.position.set(lx, y - 0.5, lz);
             _dummy.rotation.set(0.28, (rng() - 0.5) * 0.9, 0.34);
@@ -7133,16 +7809,20 @@
           }
         }
 
-        // Jittered grid scatter for region-weighted pines + seasonal sakura/maple trees
-        const treeDensity = chunkRegion === 'dense_forest' ? 0.94
+        // Jittered grid scatter for region-weighted pines + seasonal sakura/maple trees (scaled by quality)
+        const baseTreeDensity = chunkRegion === 'jungle_forest' ? 0.96
+          : (chunkRegion === 'cedar_forest' ? 0.94
           : (chunkRegion === 'mountain_pass' ? 0.78
           : (chunkRegion === 'shrine_forest' ? 0.72
           : (chunkRegion === 'river_valley' ? 0.52
+          : (chunkRegion === 'lake_shore' ? 0.44
+          : (chunkRegion === 'coast' ? 0.32
           : (chunkRegion === 'bamboo_grove' ? 0.02
-          : (chunkRegion === 'village' ? 0.30
-          : (chunkRegion === 'rural_outskirts' ? 0.24 : 0.18))))));
-        const cell = chunkRegion === 'dense_forest' ? 8.6
-          : (chunkRegion === 'mountain_pass' ? 11.2 : 12.6);
+          : (chunkRegion === 'village' ? 0.30 : 0.18))))))));
+        const treeDensity = baseTreeDensity * (chunkRegion === 'jungle_forest' ? Math.max(0.70, qMult) : qMult);
+        const cell = chunkRegion === 'jungle_forest' ? 7.6
+          : (chunkRegion === 'cedar_forest' ? 8.6
+          : (chunkRegion === 'mountain_pass' ? 11.2 : 12.6));
         const cells = Math.floor(CHUNK_SIZE / cell);
 
         for (let gz = 0; gz < cells; gz++) {
@@ -7154,35 +7834,37 @@
             const wz = baseWZ + lz;
             if (isHeroShrineZone(wx, wz)) continue;
 
-            const minRoadClear = chunkRegion === 'dense_forest' ? (ROAD_HALF_WIDTH + 5.2) : (ROAD_HALF_WIDTH + 6.0);
+            const isDense = (chunkRegion === 'jungle_forest' || chunkRegion === 'cedar_forest');
+            const minRoadClear = chunkRegion === 'jungle_forest' ? (ROAD_HALF_WIDTH + 3.6)
+              : (chunkRegion === 'cedar_forest' ? (ROAD_HALF_WIDTH + 5.2) : (ROAD_HALF_WIDTH + 6.0));
             const chk = isClearOfRoadAndWater(wx, wz, minRoadClear, 3.8);
             if (!chk) continue;
-            if (!canPlace(lx, lz, chunkRegion === 'dense_forest' ? 2.2 : 3.0)) continue;
+            if (!canPlace(lx, lz, isDense ? 2.0 : 3.0)) continue;
 
             const y = getTerrainHeight(wx, wz);
             getTerrainNormal(wx, wz, _v1);
-            const minNy = chunkRegion === 'dense_forest' ? 0.42 : 0.72;
-            if (_v1.y < minNy) continue; // Keep sheer mountain cliffs bare rock (dense forest blankets steeper hills)
+            const minNy = chunkRegion === 'jungle_forest' ? 0.38 : (chunkRegion === 'cedar_forest' ? 0.42 : 0.72);
+            if (_v1.y < minNy) continue;
 
-            const denseTall = chk.regionId === 'dense_forest' ? (1.28 + rng() * 0.58) : 1.0;
+            // Layered jungle canopy: emergent tall trunks + shorter understory trees filling gaps
+            const isUnderstory = chunkRegion === 'jungle_forest' && rng() < 0.36;
+            const denseTall = isUnderstory ? (0.58 + rng() * 0.24)
+              : (isDense ? (1.28 + rng() * 0.58) : 1.0);
             const giantCedar = chk.regionId === 'shrine_forest' && rng() < 0.25 ? 1.38 : 1.0;
             const scale = (0.78 + rng() * 0.62) * giantCedar * denseTall;
             const sy = scale * (0.9 + rng() * 0.28);
-            const slopeSink = (chunkRegion === 'dense_forest' ? 0.65 : 0.30) + (1.0 - _v1.y) * (chunkRegion === 'dense_forest' ? 4.5 : 2.8);
+            const slopeSink = (isDense ? 0.65 : 0.30) + (1.0 - _v1.y) * (isDense ? 4.5 : 2.8);
             _dummy.position.set(lx, y - slopeSink, lz);
             _dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
             _dummy.scale.set(scale * (0.9 + rng() * 0.2), sy, scale * (0.9 + rng() * 0.2));
             _dummy.updateMatrix();
 
-            // Dense forest & bamboo grove keep conifers dominant (sakura/maple only near matching trees)
-            const nearRoadBoost = chk.regionId === 'dense_forest' ? 0.0
-              : (chk.regionId === 'bamboo_grove' ? 0.0
-              : (chk.regionId === 'river_valley' ? 0.65
-              : (chk.regionId === 'mountain_pass' ? 0.22
-              : (chk.road.dist < 24.0 ? 0.55 : 0.26))));
-            // Grove clustering noise so trees form irregular organic groves rather than uniform rows
+            const nearRoadBoost = (chk.regionId === 'jungle_forest' || chk.regionId === 'cedar_forest' || chk.regionId === 'bamboo_grove') ? 0.0
+              : (chk.regionId === 'river_valley' || chk.regionId === 'lake_shore' ? 0.62
+              : (chk.regionId === 'mountain_pass' || chk.regionId === 'coast' ? 0.18
+              : (chk.road.dist < 24.0 ? 0.55 : 0.26)));
             const groveN = noise2D(wx * 0.045, wz * 0.045, WORLD_SEED + 733);
-            if (chunkRegion !== 'dense_forest' && groveN < 0.28 && rng() < 0.62) continue;
+            if (!isDense && groveN < 0.28 && rng() < 0.62) continue;
 
             const seasonalPick = rng() < nearRoadBoost;
             const variantIdx = Math.floor(rng() * 4);
@@ -7202,7 +7884,7 @@
             } else {
               pineVariants[variantIdx].push(item);
             }
-            occupied.push({ x: lx, z: lz, r: chunkRegion === 'dense_forest' ? 1.9 : 2.5 });
+            occupied.push({ x: lx, z: lz, r: isDense ? 1.8 : 2.5 });
           }
         }
 
@@ -7247,7 +7929,7 @@
         }
 
         // Ground-cover instanced grass tufts (compact 0.28-0.46m), wildflowers, bushes & roadside pebbles
-        const grassTarget = chunkRegion === 'bamboo_grove' ? 40 : (chunkRegion === 'farmland' ? 88 : 112);
+        const grassTarget = Math.round((chunkRegion === 'bamboo_grove' ? 40 : (chunkRegion === 'rice_farmland' ? 88 : 112)) * qMult);
         for (let g = 0; g < grassTarget; g++) {
           const lx = 1 + rng() * (CHUNK_SIZE - 2);
           const lz = 1 + rng() * (CHUNK_SIZE - 2);
@@ -7265,7 +7947,7 @@
           _dummy.updateMatrix();
           grassTufts.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
         }
-        const flowerTarget = (chunkRegion === 'farmland' || chunkRegion === 'village' || chunkRegion === 'river_valley') ? 26 : 10;
+        const flowerTarget = Math.round(((chunkRegion === 'rice_farmland' || chunkRegion === 'village' || chunkRegion === 'river_valley' || chunkRegion === 'lake_shore') ? 26 : 10) * qMult);
         for (let f = 0; f < flowerTarget; f++) {
           const lx = 2 + rng() * (CHUNK_SIZE - 4);
           const lz = 2 + rng() * (CHUNK_SIZE - 4);
@@ -7283,7 +7965,7 @@
           _dummy.updateMatrix();
           wildflowers.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
         }
-        const bushTarget = chunkRegion === 'dense_forest' ? 18 : 14;
+        const bushTarget = Math.round((chunkRegion === 'jungle_forest' ? 28 : (chunkRegion === 'cedar_forest' ? 18 : 14)) * qMult);
         for (let b = 0; b < bushTarget; b++) {
           const lx = 3 + rng() * (CHUNK_SIZE - 6);
           const lz = 3 + rng() * (CHUNK_SIZE - 6);
@@ -7318,25 +8000,31 @@
           pebbles.push({ mat: _dummy.matrix.clone(), shade: 0.60 + rng() * 0.35 });
         }
 
-        // Build InstancedMeshes for this chunk
+        // Build InstancedMeshes with per-chunk tree LOD (high-detail branching trees near, 4-tri cards far)
         const meshes = [];
         const trackedSeasonal = [];
         const trackedPine = [];
         const trackedCrops = [];
+        const hiTreeGroup = new THREE.Group();
+        const lodTreeGroup = new THREE.Group();
+        lodTreeGroup.visible = false;
+        const allPineItems = [];
+        const allBroadItems = [];
 
-        const addInst = (inst) => { if (inst) { group.add(inst); meshes.push(inst); } return inst; };
+        const addInst = (inst, target = group) => { if (inst) { target.add(inst); meshes.push(inst); } return inst; };
 
         for (let v = 0; v < 4; v++) {
           const pItems = pineVariants[v];
           if (pItems.length > 0) {
-            addInst(this.makeInstanced(this.geoms.pineTrunkVariants[v], this.mats.trunk, pItems, true, true));
+            for (let i = 0; i < pItems.length; i++) allPineItems.push(pItems[i]);
+            addInst(this.makeInstanced(this.geoms.pineTrunkVariants[v], this.mats.trunk, pItems, true, true), hiTreeGroup);
             const pMesh = addInst(this.makeInstanced(
               this.geoms.pineCanopyVariants[v], this.mats.pineCanopy, pItems, true, true,
               (item, col) => {
                 col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
                 col.offsetHSL(item.jitter * 0.15, item.jitter * 0.2, item.jitter * 0.35);
               }
-            ));
+            ), hiTreeGroup);
             if (pMesh) {
               pMesh.userData.items = pItems;
               trackedPine.push(pMesh);
@@ -7345,14 +8033,15 @@
           }
           const bItems = broadVariants[v];
           if (bItems.length > 0) {
-            addInst(this.makeInstanced(this.geoms.broadTrunkVariants[v], this.mats.trunk, bItems, true, true));
+            for (let i = 0; i < bItems.length; i++) allBroadItems.push(bItems[i]);
+            addInst(this.makeInstanced(this.geoms.broadTrunkVariants[v], this.mats.trunk, bItems, true, true), hiTreeGroup);
             const bMesh = addInst(this.makeInstanced(
               this.geoms.broadCanopyVariants[v], this.mats.seasonalCanopy, bItems, true, true,
               (item, col) => {
                 col.setHex(climate.seasonalPalette[item.colorIdx % climate.seasonalPalette.length]);
                 col.offsetHSL(item.jitter * 0.12, item.jitter * 0.15, item.jitter * 0.30);
               }
-            ));
+            ), hiTreeGroup);
             if (bMesh) {
               bMesh.userData.items = bItems;
               trackedSeasonal.push(bMesh);
@@ -7360,6 +8049,43 @@
             }
           }
         }
+        // Lightweight crossed-billboard distant tree LOD meshes
+        if (allPineItems.length > 0) {
+          const pLodMesh = addInst(this.makeInstanced(
+            this.geoms.pineLod, this.mats.pineLod, allPineItems, false, false,
+            (item, col) => {
+              col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+              col.offsetHSL(item.jitter * 0.15, item.jitter * 0.2, item.jitter * 0.35);
+            }
+          ), lodTreeGroup);
+          if (pLodMesh) {
+            pLodMesh.userData.items = allPineItems;
+            trackedPine.push(pLodMesh);
+            this.activePineMeshes.add(pLodMesh);
+          }
+        }
+        if (allBroadItems.length > 0) {
+          const bLodMesh = addInst(this.makeInstanced(
+            this.geoms.broadLod, this.mats.broadLod, allBroadItems, false, false,
+            (item, col) => {
+              col.setHex(climate.seasonalPalette[item.colorIdx % climate.seasonalPalette.length]);
+              col.offsetHSL(item.jitter * 0.12, item.jitter * 0.15, item.jitter * 0.30);
+            }
+          ), lodTreeGroup);
+          if (bLodMesh) {
+            bLodMesh.userData.items = allBroadItems;
+            trackedSeasonal.push(bLodMesh);
+            this.activeSeasonalMeshes.add(bLodMesh);
+          }
+        }
+        group.add(hiTreeGroup);
+        group.add(lodTreeGroup);
+        this.activeChunkLODs.set(chunkKey, {
+          cx: baseWX + CHUNK_SIZE * 0.5,
+          cz: baseWZ + CHUNK_SIZE * 0.5,
+          hi: hiTreeGroup,
+          lod: lodTreeGroup
+        });
 
         addInst(this.makeInstanced(this.geoms.bambooCulm, this.mats.bambooCulm, bamboos, false, true));
         const bambooLeafMesh = addInst(this.makeInstanced(
@@ -7447,8 +8173,8 @@
             addInst(this.makeInstanced(
               this.geoms.rockVariants[rv], this.mats.rock, rockVariants[rv], true, true,
               (item, col) => {
-                if (chunkRegion === 'dense_forest' || chunkRegion === 'bamboo_grove') {
-                  col.setRGB(item.shade * 0.64, item.shade * 0.78, item.shade * 0.54);
+                if (chunkRegion === 'cedar_forest' || chunkRegion === 'jungle_forest' || chunkRegion === 'bamboo_grove') {
+                  col.setRGB(item.shade * 0.62, item.shade * 0.78, item.shade * 0.52);
                 } else {
                   col.setRGB(item.shade * 0.88, item.shade * 0.90, item.shade * 0.86);
                 }
@@ -7503,6 +8229,31 @@
           trackedPine.push(overhangMesh);
           this.activePineMeshes.add(overhangMesh);
         }
+        // Jungle Forest green-tunnel arches, vines & fallen leaf litter
+        addInst(this.makeInstanced(this.geoms.jungleArchTrunk, this.mats.trunk, jungleArches, false, true));
+        const jArchMesh = addInst(this.makeInstanced(
+          this.geoms.jungleArchCanopy, this.mats.pineCanopy, jungleArches, false, true,
+          (item, col) => {
+            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+            col.offsetHSL(0.02 + item.jitter * 0.1, 0.14, 0.06 + item.jitter * 0.2);
+          }
+        ));
+        if (jArchMesh) {
+          jArchMesh.userData.items = jungleArches;
+          trackedPine.push(jArchMesh);
+          this.activePineMeshes.add(jArchMesh);
+        }
+        addInst(this.makeInstanced(this.geoms.jungleVine, this.mats.vine, jungleVines, false, false));
+        addInst(this.makeInstanced(this.geoms.jungleLeafLitter, this.mats.leafLitter, leafLitters, false, true));
+
+        // Lake Shore wooden pier & Coast lighthouse + coastal guardrail posts
+        addInst(this.makeInstanced(this.geoms.lakePier, this.mats.barnWall, lakePiers, true, true));
+        addInst(this.makeInstanced(this.geoms.coastPost, this.mats.coastPost, coastPosts, true, true));
+        addInst(this.makeInstanced(this.geoms.lighthouseWhite, this.mats.lighthouseWhite, lighthouses, true, true));
+        addInst(this.makeInstanced(this.geoms.lighthouseRed, this.mats.lighthouseRed, lighthouses, true, true));
+        addInst(this.makeInstanced(this.geoms.lighthouseCap, this.mats.lighthouseCap, lighthouses, true, true));
+        addInst(this.makeInstanced(this.geoms.lighthouseBeacon, this.mats.lighthouseBeacon, lighthouses, false, false));
+
         addInst(this.makeInstanced(this.geoms.lightShaft, this.mats.lightShaft, lightShafts, false, false));
 
         if (chunkSeasonalTrees.length > 0) this.seasonalTreesByChunk.set(chunkKey, chunkSeasonalTrees);
@@ -7533,6 +8284,7 @@
           this.seasonalTreesByChunk.delete(scatter.chunkKey);
           this.bambooStandsByChunk.delete(scatter.chunkKey);
           this.warmLightAnchorsByChunk.delete(scatter.chunkKey);
+          this.activeChunkLODs.delete(scatter.chunkKey);
         }
         for (const m of scatter.trackedSeasonal) this.activeSeasonalMeshes.delete(m);
         for (const m of scatter.trackedPine) this.activePineMeshes.delete(m);
@@ -7919,7 +8671,7 @@
         const wx = sp.x + sp.nx * lateral;
         const wz = sp.z + sp.nz * lateral;
         const onSpan = getBridgeSpanAtS(targetS) !== null || getTunnelSpanAtS(targetS) !== null;
-        const nearMatchingTree = !onSpan && ScatterSystem.hasSeasonalTreeNear(wx, wz, 22.0);
+        const nearMatchingTree = !onSpan && (ScatterSystem.hasSeasonalTreeNear(wx, wz, 22.0) || ScatterSystem.hasJungleOrBambooNear(wx, wz, 22.0));
         const lx = wx - worldOrigin.x;
         const lz = wz - worldOrigin.z;
         const gy = getDrivableSurfaceHeight(wx, wz) + 0.05;
@@ -8622,6 +9374,16 @@
         planarRT.setSize(pw, ph);
         planarReflUniforms.uPlanarRes.value.set(window.innerWidth * dpr, window.innerHeight * dpr);
         planarReflUniforms.uPlanarEnabled.value = (!isSoftwareGl && q !== 'low') ? 1.0 : 0.0;
+      }
+      // Rebuild chunk scatter density when quality preset changes (Low/Medium/High)
+      if (typeof ScatterSystem !== 'undefined' && ScatterSystem.lastQualitySetting !== q) {
+        const hadPrev = ScatterSystem.lastQualitySetting !== null;
+        ScatterSystem.lastQualitySetting = q;
+        if (hadPrev && typeof TerrainSystem !== 'undefined' && typeof VehicleSystem !== 'undefined' && VehicleSystem.state) {
+          TerrainSystem.reset();
+          TerrainSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ, true);
+          ScatterSystem.updateLOD(VehicleSystem.state.localX, VehicleSystem.state.localZ, true);
+        }
       }
     }
 
@@ -9821,6 +10583,7 @@
       RoadSystem.update(st.localX, st.localZ, true);
       TerrainSystem.update(st.localX, st.localZ, true);
       ScatterSystem.syncHeroShrineOrigin();
+      ScatterSystem.updateLOD(st.localX, st.localZ, true);
       if (ScatterSystem.particleSystem) ScatterSystem.particleSystem.clearAll();
       if (ScatterSystem.bambooLeaves) ScatterSystem.bambooLeaves.clearAll();
       if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(targetS);
@@ -10105,7 +10868,7 @@
           return;
         }
 
-        // TEMPORARY region-jump hotkey for inspecting all 8 procedural regions (Shift+N toggles tunnel mouth / interior)
+        // TEMPORARY biome-jump hotkey for inspecting all 10 procedural biomes (Shift+N cycles tunnel entrance / interior)
         if (e.code === 'KeyN') {
           if (e.shiftKey) {
             const curS = RoadSystem.queryNearest(
@@ -10113,40 +10876,51 @@
               worldOrigin.z + VehicleSystem.state.localZ
             ).s;
             const curSlot = getRegionSlotAtS(curS);
-            const mpSlot = curSlot.id === 'mountain_pass'
-              ? curSlot
-              : (getRegionSlot(curSlot.idx + 1).id === 'mountain_pass' ? getRegionSlot(curSlot.idx + 1) : null);
+            let mpSlot = curSlot.id === 'mountain_pass' ? curSlot : null;
+            if (!mpSlot) {
+              for (let look = 1; look <= 12; look++) {
+                const cand = getRegionSlot(curSlot.idx + look);
+                if (cand.id === 'mountain_pass') { mpSlot = cand; break; }
+              }
+            }
             if (mpSlot) {
-              const insideNow = Math.abs(curS - (mpSlot.sStart + 732)) < 15;
-              const targetS = insideNow ? (mpSlot.sStart + 784) : (mpSlot.sStart + 732);
-              RoadSystem.extendForward(targetS + 500);
-              const sp = RoadSystem.sampleAtS(targetS);
-              const wx = sp.x + sp.nx * -2.15;
-              const wz = sp.z + sp.nz * -2.15;
-              worldOrigin.x = Math.trunc(wx / CHUNK_SIZE) * CHUNK_SIZE;
-              worldOrigin.z = Math.trunc(wz / CHUNK_SIZE) * CHUNK_SIZE;
-              const st = VehicleSystem.state;
-              st.localX = wx - worldOrigin.x;
-              st.localZ = wz - worldOrigin.z;
-              st.heading = sp.heading;
-              st.speed = 0;
-              st.currentSteer = 0; st.currentThrottle = 0; st.currentBrake = 0; st.currentHandbrake = 0;
-              st.steerAngle = 0; st.bodyPitch = 0; st.bodyRoll = 0; st.bodyHeave = 0; st.braking = false;
-              TerrainSystem.reset();
-              RoadSystem.lastCenterIdx = null;
-              RoadSystem.syncOriginOffset();
-              RoadSystem.update(st.localX, st.localZ, true);
-              TerrainSystem.update(st.localX, st.localZ, true);
-              ScatterSystem.syncHeroShrineOrigin();
-              if (ScatterSystem.particleSystem) ScatterSystem.particleSystem.clearAll();
-              if (ScatterSystem.bambooLeaves) ScatterSystem.bambooLeaves.clearAll();
-              if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(targetS);
-              st.y = getDrivableSurfaceHeight(wx, wz);
-              VehicleSystem.syncTransforms();
-              CameraController.snapToCar();
-              updateHudReadout(true);
-              console.info(`[Tunnel Jump] -> s=${Math.round(targetS)} (tunnel ${mpSlot.sStart + 760}..${mpSlot.sStart + 820})`);
-              return;
+              const tunSpan = getSpecialSpansForSlot(mpSlot.idx).find((sp) => sp.type === 'tunnel');
+              if (tunSpan) {
+                const entranceS = tunSpan.s0 - 34;
+                const insideS = Math.round((tunSpan.s0 + tunSpan.s1) * 0.5);
+                const nearExitS = tunSpan.s1 - 75;
+                const targetS = Math.abs(curS - entranceS) < 25 ? insideS
+                  : (Math.abs(curS - insideS) < 40 ? nearExitS : entranceS);
+                RoadSystem.extendForward(targetS + 500);
+                const sp = RoadSystem.sampleAtS(targetS);
+                const wx = sp.x + sp.nx * -2.15;
+                const wz = sp.z + sp.nz * -2.15;
+                worldOrigin.x = Math.trunc(wx / CHUNK_SIZE) * CHUNK_SIZE;
+                worldOrigin.z = Math.trunc(wz / CHUNK_SIZE) * CHUNK_SIZE;
+                const st = VehicleSystem.state;
+                st.localX = wx - worldOrigin.x;
+                st.localZ = wz - worldOrigin.z;
+                st.heading = sp.heading;
+                st.speed = 0;
+                st.currentSteer = 0; st.currentThrottle = 0; st.currentBrake = 0; st.currentHandbrake = 0;
+                st.steerAngle = 0; st.bodyPitch = 0; st.bodyRoll = 0; st.bodyHeave = 0; st.braking = false;
+                TerrainSystem.reset();
+                RoadSystem.lastCenterIdx = null;
+                RoadSystem.syncOriginOffset();
+                RoadSystem.update(st.localX, st.localZ, true);
+                TerrainSystem.update(st.localX, st.localZ, true);
+                ScatterSystem.syncHeroShrineOrigin();
+                ScatterSystem.updateLOD(st.localX, st.localZ, true);
+                if (ScatterSystem.particleSystem) ScatterSystem.particleSystem.clearAll();
+                if (ScatterSystem.bambooLeaves) ScatterSystem.bambooLeaves.clearAll();
+                if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(targetS);
+                st.y = getDrivableSurfaceHeight(wx, wz);
+                VehicleSystem.syncTransforms();
+                CameraController.snapToCar();
+                updateHudReadout(true);
+                console.info(`[Tunnel Jump] -> s=${Math.round(targetS)} (tunnel ${tunSpan.s0}..${tunSpan.s1}, length=${tunSpan.s1 - tunSpan.s0}m)`);
+                return;
+              }
             }
           }
           jumpToNextRegion();
@@ -10306,6 +11080,7 @@
         if (ScatterSystem.bambooLeaves) {
           ScatterSystem.bambooLeaves.update(dt, elapsedTime, st.localX, st.y, st.localZ);
         }
+        ScatterSystem.updateLOD(st.localX, st.localZ);
         if (ScatterSystem.roadsideLeaves) {
           ScatterSystem.roadsideLeaves.update(dt, elapsedTime, st);
         }
@@ -10447,6 +11222,7 @@
       // Keep neutral RoomEnvironment baked in initRendering() so metals, paint, and terrain stay true-colored
       RoadSystem.update(0, 0, true);
       TerrainSystem.update(0, 0, true);
+      ScatterSystem.updateLOD(0, 0, true);
       if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(0);
       VehicleSystem.init(contactShadowTex);
       CameraController.init(camera);
