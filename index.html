@@ -911,7 +911,9 @@
       'river_valley',
       'farmland',
       'village',
-      'rural_outskirts'
+      'rural_outskirts',
+      'dense_forest',
+      'bamboo_grove'
     ];
     const REGION_DEFS = {
       shrine_forest: {
@@ -925,7 +927,11 @@
         meadowFlat: 0.0,
         ringScaleY: 1.05,
         grassTint: 0x264f2a,
-        vergeTint: 0x6c6556
+        vergeTint: 0x6c6556,
+        lightMult: 1.0,
+        fogDensityBoost: 0.0,
+        mistTint: null,
+        greenTint: [1.0, 1.0, 1.0]
       },
       mountain_pass: {
         id: 'mountain_pass',
@@ -938,7 +944,11 @@
         meadowFlat: 0.0,
         ringScaleY: 1.65,
         grassTint: 0x2e4a2b,
-        vergeTint: 0x6e6a64
+        vergeTint: 0x6e6a64,
+        lightMult: 1.0,
+        fogDensityBoost: 0.0005,
+        mistTint: null,
+        greenTint: [1.0, 1.0, 1.0]
       },
       river_valley: {
         id: 'river_valley',
@@ -951,7 +961,11 @@
         meadowFlat: 0.45,
         ringScaleY: 1.20,
         grassTint: 0x3f6834,
-        vergeTint: 0x7a766a
+        vergeTint: 0x7a766a,
+        lightMult: 1.0,
+        fogDensityBoost: 0.0004,
+        mistTint: null,
+        greenTint: [1.0, 1.0, 1.0]
       },
       farmland: {
         id: 'farmland',
@@ -964,7 +978,11 @@
         meadowFlat: 0.90,
         ringScaleY: 0.85,
         grassTint: 0x5c7c32,
-        vergeTint: 0x807560
+        vergeTint: 0x807560,
+        lightMult: 1.04,
+        fogDensityBoost: 0.0,
+        mistTint: null,
+        greenTint: [1.0, 1.0, 1.0]
       },
       village: {
         id: 'village',
@@ -977,7 +995,11 @@
         meadowFlat: 0.78,
         ringScaleY: 0.95,
         grassTint: 0x4c6e37,
-        vergeTint: 0x817b72
+        vergeTint: 0x817b72,
+        lightMult: 1.0,
+        fogDensityBoost: 0.0,
+        mistTint: null,
+        greenTint: [1.0, 1.0, 1.0]
       },
       rural_outskirts: {
         id: 'rural_outskirts',
@@ -990,7 +1012,45 @@
         meadowFlat: 0.72,
         ringScaleY: 1.0,
         grassTint: 0x577536,
-        vergeTint: 0x7b7264
+        vergeTint: 0x7b7264,
+        lightMult: 1.02,
+        fogDensityBoost: 0.0,
+        mistTint: null,
+        greenTint: [1.0, 1.0, 1.0]
+      },
+      dense_forest: {
+        id: 'dense_forest',
+        label: 'Dense Forest',
+        curveAmp: 0.013,
+        elevAmp: 9.5,
+        valleyLift: 15.0,
+        terrainAmp: 0.92,
+        rockBias: 0.16,
+        meadowFlat: 0.0,
+        ringScaleY: 1.15,
+        grassTint: 0x1b381f,
+        vergeTint: 0x434638,
+        lightMult: 0.60,
+        fogDensityBoost: 0.0040,
+        mistTint: 0x8ea695,
+        greenTint: [0.93, 1.01, 0.94]
+      },
+      bamboo_grove: {
+        id: 'bamboo_grove',
+        label: 'Bamboo Grove',
+        curveAmp: 0.011,
+        elevAmp: 5.8,
+        valleyLift: 11.5,
+        terrainAmp: 0.56,
+        rockBias: 0.07,
+        meadowFlat: 0.15,
+        ringScaleY: 1.02,
+        grassTint: 0x2b5626,
+        vergeTint: 0x5b6147,
+        lightMult: 0.78,
+        fogDensityBoost: 0.0020,
+        mistTint: 0x9ab898,
+        greenTint: [0.89, 1.06, 0.91]
       }
     };
 
@@ -1087,6 +1147,9 @@
         t = 0.5 * smoothstep(slot.sEnd - halfBlend, slot.sEnd + halfBlend, s);
       }
 
+      const curMist = cur.mistTint !== null && cur.mistTint !== undefined ? cur.mistTint : 0x8fa89a;
+      const othMist = other.mistTint !== null && other.mistTint !== undefined ? other.mistTint : 0x8fa89a;
+      const mistWeight = lerp(cur.mistTint ? 1 : 0, other.mistTint ? 1 : 0, t);
       return {
         primary: cur,
         slot,
@@ -1097,6 +1160,14 @@
         rockBias: lerp(cur.rockBias, other.rockBias, t),
         meadowFlat: lerp(cur.meadowFlat, other.meadowFlat, t),
         ringScaleY: lerp(cur.ringScaleY, other.ringScaleY, t),
+        lightMult: lerp(cur.lightMult ?? 1.0, other.lightMult ?? 1.0, t),
+        fogDensityBoost: lerp(cur.fogDensityBoost ?? 0.0, other.fogDensityBoost ?? 0.0, t),
+        mistTint: curMist,
+        mistBlendColor: (cur.mistTint || other.mistTint) ? (cur.mistTint ? curMist : othMist) : null,
+        mistWeight,
+        greenTintR: lerp(cur.greenTint ? cur.greenTint[0] : 1, other.greenTint ? other.greenTint[0] : 1, t),
+        greenTintG: lerp(cur.greenTint ? cur.greenTint[1] : 1, other.greenTint ? other.greenTint[1] : 1, t),
+        greenTintB: lerp(cur.greenTint ? cur.greenTint[2] : 1, other.greenTint ? other.greenTint[2] : 1, t),
         blendOther: other,
         blendT: t
       };
@@ -1185,16 +1256,19 @@
       for (let i = 0; i < spans.length; i++) {
         const sp = spans[i];
         if (sp.type !== 'tunnel') continue;
-        if (s >= sp.s0 - 16 && s <= sp.s1 + 16) {
-          const inF = smoothstep(sp.s0 - 16, sp.s0 + 6, s);
-          const outF = 1.0 - smoothstep(sp.s1 - 6, sp.s1 + 16, s);
-          // Core strictly inside portal headwalls so terrain never slices the open mouth
-          const coreIn = smoothstep(sp.s0 + 3, sp.s0 + 10, s);
-          const coreOut = 1.0 - smoothstep(sp.s1 - 10, sp.s1 - 3, s);
-          return { outer: inF * outF, core: coreIn * coreOut, span: sp };
+        if (s >= sp.s0 - 20 && s <= sp.s1 + 20) {
+          const inF = smoothstep(sp.s0 - 20, sp.s0 + 1, s);
+          const outF = 1.0 - smoothstep(sp.s1 - 1, sp.s1 + 20, s);
+          // Core strictly behind the thick concrete portal headwalls (3.0m deep)
+          const coreIn = smoothstep(sp.s0 + 2.2, sp.s0 + 6.5, s);
+          const coreOut = 1.0 - smoothstep(sp.s1 - 6.5, sp.s1 - 2.2, s);
+          // Bore weight keeps camera inside roof & suppresses mountain roof push-up
+          const boreIn = smoothstep(sp.s0 - 11.0, sp.s0 + 1.0, s);
+          const boreOut = 1.0 - smoothstep(sp.s1 - 1.0, sp.s1 + 11.0, s);
+          return { outer: inF * outF, core: coreIn * coreOut, bore: boreIn * boreOut, span: sp };
         }
       }
-      return { outer: 0, core: 0, span: null };
+      return { outer: 0, core: 0, bore: 0, span: null };
     }
 
     /**
@@ -1382,15 +1456,19 @@
       }
 
       // Mountain pass short tunnel massif lifted high above the concrete arch shell
+      // Keep the roadway approach apron (dist < 7.6m) completely flat at roadShelfY
+      // until strictly behind the thick concrete portal headwalls so terrain never pokes in.
       const tun = getTunnelSpanFactor(nearest.s);
       if (tun.outer > 0.001) {
-        // Side rocky shoulders rise rapidly just past the tunnel portal wing walls
-        const sideWall = smoothstep(ROAD_HALF_WIDTH + 3.0, ROAD_HALF_WIDTH + 14.0, dist);
+        const sideWall = smoothstep(7.4, 15.8, dist);
         const massifShape = 16.5 + Math.sin(nearest.s * 0.06) * 2.5 + noise2D(wx * 0.03, wz * 0.03, WORLD_SEED + 77) * 3.8;
         const sideLift = sideWall * massifShape * tun.outer;
-        // Core strictly inside portal headwalls rises cleanly over tunnel roof (+9.2m)
-        const roofLift = tun.core * (9.2 + Math.max(0, 1.0 - dist / 28.0) * 10.5);
+        const roofLift = tun.core * (11.2 + Math.max(0, 1.0 - dist / 28.0) * 10.5);
         h = Math.max(h + sideLift, roadShelfY + roofLift);
+        // Guarantee open mouth clearance strictly inside portal throat outside core
+        if (tun.core < 0.02 && dist < 7.0) {
+          h = roadShelfY;
+        }
       }
 
       return h;
@@ -1597,6 +1675,51 @@
         }
         pos.needsUpdate = true;
         nrm.needsUpdate = true;
+
+        // Carve hollow tunnel openings out of the heightfield terrain mesh while keeping the mountain roof intact above y = roadY + 8.8m
+        const oldIdx = geom.getIndex();
+        if (oldIdx) {
+          const keptIdx = [];
+          const src = oldIdx.array;
+          const vInfo = new Array(pos.count);
+          const hasTunnelNear = (
+            RoadSystem.queryNearest(baseWX + CHUNK_SIZE * 0.5, baseWZ + CHUNK_SIZE * 0.5)
+          );
+          let chunkMayHaveTunnel = false;
+          for (let tz = 0; tz <= 2 && !chunkMayHaveTunnel; tz++) {
+            for (let tx = 0; tx <= 2 && !chunkMayHaveTunnel; tx++) {
+              const nr = RoadSystem.queryNearest(baseWX + tx * CHUNK_SIZE * 0.5, baseWZ + tz * CHUNK_SIZE * 0.5);
+              if (nr.dist < CHUNK_SIZE * 0.9 && getTunnelSpanFactor(nr.s).span) {
+                chunkMayHaveTunnel = true;
+              }
+            }
+          }
+          if (chunkMayHaveTunnel) {
+            for (let i = 0; i < pos.count; i++) {
+              const wx = baseWX + pos.getX(i);
+              const wz = baseWZ + pos.getZ(i);
+              const nr = RoadSystem.queryNearest(wx, wz);
+              const tun = getTunnelSpanFactor(nr.s);
+              if (tun.span && nr.s >= tun.span.s0 - 1.5 && nr.s <= tun.span.s1 + 1.5 && nr.dist < 6.85) {
+                vInfo[i] = { inBore: true, isRoof: pos.getY(i) > nr.y + 8.8 };
+              } else {
+                vInfo[i] = null;
+              }
+            }
+            for (let t = 0; t < src.length; t += 3) {
+              const a = src[t], b = src[t + 1], c = src[t + 2];
+              const ia = vInfo[a], ib = vInfo[b], ic = vInfo[c];
+              if (ia || ib || ic) {
+                // Keep only pure overhead mountain-roof triangles where all touched bore vertices lie high above the arch
+                const allRoof = (!ia || ia.isRoof) && (!ib || ib.isRoof) && (!ic || ic.isRoof);
+                if (!allRoof) continue;
+              }
+              keptIdx.push(a, b, c);
+            }
+            geom.setIndex(keptIdx);
+          }
+          void hasTunnelNear;
+        }
         geom.computeBoundingSphere();
 
         const mesh = new THREE.Mesh(geom, this.material);
@@ -1738,6 +1861,9 @@
       TerrainSystem.syncOriginOffset();
       RoadSystem.syncOriginOffset();
       if (particles) particles.shiftOrigin(shiftX, shiftZ);
+      if (ScatterSystem && ScatterSystem.bambooLeaves) {
+        ScatterSystem.bambooLeaves.shiftOrigin(shiftX, shiftZ);
+      }
       if (ScatterSystem && ScatterSystem.roadsideLeaves) {
         ScatterSystem.roadsideLeaves.shiftOrigin(shiftX, shiftZ);
       }
@@ -1883,24 +2009,25 @@
         this.railMat = new THREE.MeshStandardMaterial({
           color: 0xcbd0d6,
           roughness: 0.42,
-          metalness: 0.56
+          metalness: 0.56,
+          side: THREE.DoubleSide
         });
         this.tunnelWallMat = new THREE.MeshStandardMaterial({
-          color: 0x45474a,
-          roughness: 0.94,
+          color: 0x525558,
+          roughness: 0.92,
           metalness: 0.04,
           side: THREE.DoubleSide
         });
         this.tunnelPortalMat = new THREE.MeshStandardMaterial({
-          color: 0x8b8e8c,
-          roughness: 0.86,
-          metalness: 0.05
+          color: 0x858987,
+          roughness: 0.88,
+          metalness: 0.04
         });
         this.tunnelLampMat = new THREE.MeshStandardMaterial({
           color: 0xffe4ad,
           emissive: 0xffaa38,
-          emissiveIntensity: 1.55,
-          roughness: 0.28,
+          emissiveIntensity: 2.1,
+          roughness: 0.25,
           metalness: 0.0
         });
         this.waterMat = new THREE.MeshStandardMaterial({
@@ -1916,10 +2043,108 @@
         this.pierGeo.translate(0, -11.55, 0);
         this.railPostGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
         this.railPostGeo.translate(0, 0.46, 0);
-        this.tunnelLampGeo = new THREE.BoxGeometry(0.38, 0.10, 1.6);
+        this.tunnelLampGeo = new THREE.BoxGeometry(0.42, 0.12, 2.0);
+
+        // Shared extruded concrete tunnel portal with exact semicircular arch cutout matching tunnel bore
+        const pShape = new THREE.Shape();
+        pShape.moveTo(-12.2, -1.2);
+        pShape.lineTo(12.2, -1.2);
+        pShape.lineTo(12.2, 11.4);
+        pShape.lineTo(-12.2, 11.4);
+        pShape.closePath();
+        const pHole = new THREE.Path();
+        const tR = 6.05;
+        const tSpring = 2.45;
+        pHole.moveTo(-tR, -1.2);
+        pHole.lineTo(-tR, tSpring);
+        for (let k = 0; k <= 24; k++) {
+          const ang = Math.PI - (k / 24) * Math.PI;
+          pHole.lineTo(Math.cos(ang) * tR, tSpring + Math.sin(ang) * 5.15);
+        }
+        pHole.lineTo(tR, -1.2);
+        pHole.closePath();
+        pShape.holes.push(pHole);
+        this.tunnelPortalGeo = new THREE.ExtrudeGeometry(pShape, {
+          depth: 3.2,
+          bevelEnabled: true,
+          bevelThickness: 0.16,
+          bevelSize: 0.14,
+          bevelSegments: 2
+        });
+        this.tunnelPortalGeo.translate(0, 0, -1.6);
+
+        // Two shared pooled warm sodium PointLights inside the tunnel bore (zero extra chunk lights)
+        this.tunnelLights = [];
+        for (let i = 0; i < 2; i++) {
+          const pt = new THREE.PointLight(0xffb454, 0.0, 34, 1.55);
+          scene.add(pt);
+          this.tunnelLights.push(pt);
+        }
 
         this.reset();
         scene.add(this.group);
+      },
+
+      /**
+       * Exact lateral collision boundaries relative to road centerline for solid guardrails,
+       * bridge railings, overlook outer edge, and concrete tunnel walls.
+       */
+      getLateralBoundsAtS(s) {
+        const carHalfW = 1.38; // Defender width ~2.71m
+        const isBridge = getBridgeSpanAtS(s) !== null;
+        const isTunnel = getTunnelSpanAtS(s) !== null;
+        const regionId = getRegionAtS(s).id;
+
+        if (isTunnel) {
+          const lim = 5.90 - carHalfW; // Solid concrete tunnel side benches/walls
+          return { minOffset: -lim, maxOffset: lim, leftSolid: true, rightSolid: true, isTunnel: true, isBridge: false };
+        }
+        if (isBridge) {
+          const lim = (ROAD_HALF_WIDTH + 0.56) - carHalfW; // Inside concrete bridge curbs/rails
+          return { minOffset: -lim, maxOffset: lim, leftSolid: true, rightSolid: true, isTunnel: false, isBridge: true };
+        }
+        if (regionId === 'mountain_pass') {
+          const slot = getRegionSlotAtS(s);
+          const relS = s - slot.sStart;
+          const inOverlookGap = relS >= 209 && relS <= 246;
+          const lim = (ROAD_HALF_WIDTH + 0.52) - carHalfW; // Solid W-beam steel guardrail
+          return {
+            minOffset: -lim,
+            maxOffset: inOverlookGap ? (8.2 - carHalfW) : lim,
+            leftSolid: true,
+            rightSolid: true,
+            isTunnel: false,
+            isBridge: false
+          };
+        }
+        return { minOffset: -34, maxOffset: 34, leftSolid: false, rightSolid: false, isTunnel: false, isBridge: false };
+      },
+
+      /**
+       * Keeps two pooled warm sodium PointLights tracking the nearest tunnel lamps around the SUV.
+       */
+      updateTunnelLights(carLocalX, carLocalZ) {
+        if (!this.tunnelLights || this.tunnelLights.length === 0) return;
+        const carWX = worldOrigin.x + carLocalX;
+        const carWZ = worldOrigin.z + carLocalZ;
+        const nearest = this.queryNearest(carWX, carWZ);
+        const tun = getTunnelSpanFactor(nearest.s);
+        if (!tun.span || tun.outer <= 0.01) {
+          for (let i = 0; i < this.tunnelLights.length; i++) {
+            this.tunnelLights[i].intensity = 0;
+          }
+          return;
+        }
+        const sp = tun.span;
+        const l1S = THREE.MathUtils.clamp(nearest.s - 8, sp.s0 + 5, sp.s1 - 5);
+        const l2S = THREE.MathUtils.clamp(nearest.s + 14, sp.s0 + 5, sp.s1 - 5);
+        const p1 = this.sampleAtS(l1S);
+        const p2 = this.sampleAtS(l2S);
+        const glow = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.35 ? 26.0 : 18.0) * tun.bore;
+        this.tunnelLights[0].position.set(p1.x - worldOrigin.x, p1.y + 6.4, p1.z - worldOrigin.z);
+        this.tunnelLights[0].intensity = glow;
+        this.tunnelLights[1].position.set(p2.x - worldOrigin.x, p2.y + 6.4, p2.z - worldOrigin.z);
+        this.tunnelLights[1].intensity = glow;
       },
 
       reset() {
@@ -2288,31 +2513,31 @@
                 pushQuad(concPos, concIdx, ix0, p0.y + curbTop, iz0, ix0, p0.y + baseLift, iz0, ix1, p1.y + baseLift, iz1, ix1, p1.y + curbTop, iz1);
               }
 
-              // Twin horizontal bridge guardrail bars (top & mid)
+              // Twin horizontal bridge guardrail bars (top & mid) — single clean DoubleSide quads (no z-fight)
               const rx0 = p0.x + p0.nx * side * (deckW - 0.25);
               const rz0 = p0.z + p0.nz * side * (deckW - 0.25);
               const rx1 = p1.x + p1.nx * side * (deckW - 0.25);
               const rz1 = p1.z + p1.nz * side * (deckW - 0.25);
-              const heights = [[0.58, 0.72], [0.98, 1.14]];
+              const heights = [[0.56, 0.72], [0.96, 1.14]];
               for (const [h0, h1] of heights) {
                 pushQuad(railPos, railIdx, rx0, p0.y + h0, rz0, rx1, p1.y + h0, rz1, rx1, p1.y + h1, rz1, rx0, p0.y + h1, rz0);
-                pushQuad(railPos, railIdx, rx0, p0.y + h1, rz0, rx1, p1.y + h1, rz1, rx1, p1.y + h0, rz1, rx0, p0.y + h0, rz0);
               }
             }
-          } else if (p0.regionId === 'mountain_pass' && !p0.isTunnel && !p1.isTunnel) {
+          } else if (p0.regionId === 'mountain_pass' && (!p0.isTunnel || !p1.isTunnel)) {
             // Mountain Pass W-beam steel guardrails on both shoulders
-            // Leave a scenic overlook pull-off gap on right side around slot offset 210..245
+            // Pull out cleanly around right-side scenic overlook (relS 210..245) with an outer safety rail
             const slot = getRegionSlotAtS(p0.s);
             const relS = p0.s - slot.sStart;
             const inOverlookGap = relS >= 210 && relS <= 245;
             for (let side = -1; side <= 1; side += 2) {
-              if (side > 0 && inOverlookGap) continue;
-              const rx0 = p0.x + p0.nx * side * (ROAD_HALF_WIDTH + 0.56);
-              const rz0 = p0.z + p0.nz * side * (ROAD_HALF_WIDTH + 0.56);
-              const rx1 = p1.x + p1.nx * side * (ROAD_HALF_WIDTH + 0.56);
-              const rz1 = p1.z + p1.nz * side * (ROAD_HALF_WIDTH + 0.56);
-              pushQuad(railPos, railIdx, rx0, p0.y + 0.54, rz0, rx1, p1.y + 0.54, rz1, rx1, p1.y + 0.84, rz1, rx0, p0.y + 0.84, rz0);
-              pushQuad(railPos, railIdx, rx0, p0.y + 0.84, rz0, rx1, p1.y + 0.84, rz1, rx1, p1.y + 0.54, rz1, rx0, p0.y + 0.54, rz0);
+              const lat = (side > 0 && inOverlookGap) ? (8.3) : (ROAD_HALF_WIDTH + 0.54);
+              const rx0 = p0.x + p0.nx * side * lat;
+              const rz0 = p0.z + p0.nz * side * lat;
+              const rx1 = p1.x + p1.nx * side * lat;
+              const rz1 = p1.z + p1.nz * side * lat;
+              if (p0.isTunnel && p1.isTunnel) continue;
+              if (p0.isTunnel !== p1.isTunnel) continue;
+              pushQuad(railPos, railIdx, rx0, p0.y + 0.50, rz0, rx1, p1.y + 0.50, rz1, rx1, p1.y + 0.88, rz1, rx0, p0.y + 0.88, rz0);
             }
           }
         }
@@ -2401,36 +2626,76 @@
           extraInsts.push(inst);
         }
 
-        // Mountain Pass short concrete arch tunnel + portals + warm ceiling lamps
+        // Mountain Pass short concrete arch tunnel (vertical side walls buried below road + arch + extruded portals + ceiling lamps)
         const tunPos = [];
         const tunIdx = [];
+        const tunCurbPos = [];
+        const tunCurbIdx = [];
         const lampMats = [];
-        const archSegs = 12;
-        const archR = 6.35;
-        const archCenterY = 0.55;
+        const archSegs = 16;
+        const archR = 6.05;
+        const wallSpringY = 2.45;
+        const archRise = 5.15;
+
+        // Cross-section profile: vertical left wall buried to -0.8m -> semicircular arch -> vertical right wall buried to -0.8m
+        const tunProfile = [
+          { lat: -archR, ht: -0.80 },
+          { lat: -archR, ht: wallSpringY * 0.5 },
+          { lat: -archR, ht: wallSpringY }
+        ];
+        for (let k = 1; k < archSegs; k++) {
+          const ang = Math.PI - (k / archSegs) * Math.PI;
+          tunProfile.push({
+            lat: Math.cos(ang) * archR,
+            ht: wallSpringY + Math.sin(ang) * archRise
+          });
+        }
+        tunProfile.push(
+          { lat: archR, ht: wallSpringY },
+          { lat: archR, ht: wallSpringY * 0.5 },
+          { lat: archR, ht: -0.80 }
+        );
 
         for (let i = 0; i < pts.length - 1; i++) {
           const p0 = pts[i];
           const p1 = pts[i + 1];
           if (!p0.isTunnel && !p1.isTunnel) continue;
           const b = tunPos.length / 3;
-          for (let k = 0; k <= archSegs; k++) {
-            const ang = (k / archSegs) * Math.PI;
-            const lat = -Math.cos(ang) * archR;
-            const ht = archCenterY + Math.sin(ang) * (archR * 0.96);
+          for (let k = 0; k < tunProfile.length; k++) {
+            const pr = tunProfile[k];
             tunPos.push(
-              p0.x + p0.nx * lat, p0.y + ht, p0.z + p0.nz * lat,
-              p1.x + p1.nx * lat, p1.y + ht, p1.z + p1.nz * lat
+              p0.x + p0.nx * pr.lat, p0.y + pr.ht, p0.z + p0.nz * pr.lat,
+              p1.x + p1.nx * pr.lat, p1.y + pr.ht, p1.z + p1.nz * pr.lat
             );
-            if (k < archSegs) {
+            if (k < tunProfile.length - 1) {
               const r0 = b + k * 2;
               const r1 = r0 + 2;
               tunIdx.push(r0, r1, r0 + 1, r0 + 1, r1, r1 + 1);
             }
           }
-          // Overhead sodium lamps every ~10m inside tunnel
+          // Concrete side curb benches inside tunnel base
+          for (let side = -1; side <= 1; side += 2) {
+            const innerLat = side * (ROAD_HALF_WIDTH + 0.15);
+            const outerLat = side * archR;
+            const cTop = baseLift + 0.42;
+            pushQuad(
+              tunCurbPos, tunCurbIdx,
+              p0.x + p0.nx * innerLat, p0.y + cTop, p0.z + p0.nz * innerLat,
+              p0.x + p0.nx * outerLat, p0.y + cTop, p0.z + p0.nz * outerLat,
+              p1.x + p1.nx * outerLat, p1.y + cTop, p1.z + p1.nz * outerLat,
+              p1.x + p1.nx * innerLat, p1.y + cTop, p1.z + p1.nz * innerLat
+            );
+            pushQuad(
+              tunCurbPos, tunCurbIdx,
+              p0.x + p0.nx * innerLat, p0.y - 0.1, p0.z + p0.nz * innerLat,
+              p0.x + p0.nx * innerLat, p0.y + cTop, p0.z + p0.nz * innerLat,
+              p1.x + p1.nx * innerLat, p1.y + cTop, p1.z + p1.nz * innerLat,
+              p1.x + p1.nx * innerLat, p1.y - 0.1, p1.z + p1.nz * innerLat
+            );
+          }
+          // Overhead warm sodium lamps every ~10m inside tunnel
           if (i % 2 === 0 && p0.isTunnel) {
-            _dummy.position.set(p0.x, p0.y + archCenterY + archR * 0.91, p0.z);
+            _dummy.position.set(p0.x, p0.y + wallSpringY + archRise - 0.16, p0.z);
             _dummy.rotation.set(0, -p0.heading, 0);
             _dummy.scale.set(1, 1, 1);
             _dummy.updateMatrix();
@@ -2444,10 +2709,21 @@
           g.computeVertexNormals();
           g.computeBoundingSphere();
           const m = new THREE.Mesh(g, this.tunnelWallMat);
-          m.castShadow = true;
+          m.castShadow = false;
           m.receiveShadow = true;
           chunkGroup.add(m);
           extraGeos.push(g);
+        }
+        if (tunCurbPos.length > 0) {
+          const cg = new THREE.BufferGeometry();
+          cg.setAttribute('position', new THREE.Float32BufferAttribute(tunCurbPos, 3));
+          cg.setIndex(tunCurbIdx);
+          cg.computeVertexNormals();
+          cg.computeBoundingSphere();
+          const cm = new THREE.Mesh(cg, this.concreteMat);
+          cm.receiveShadow = true;
+          chunkGroup.add(cm);
+          extraGeos.push(cg);
         }
         if (lampMats.length > 0) {
           const inst = new THREE.InstancedMesh(this.tunnelLampGeo, this.tunnelLampMat, lampMats.length);
@@ -2458,7 +2734,7 @@
           extraInsts.push(inst);
         }
 
-        // Solid concrete headwall portals at tunnel entrance/exit
+        // Exact extruded concrete arch portals at tunnel entrance/exit (zero corner gaps!)
         const checkedPortals = new Set();
         for (const p of pts) {
           if (!p.tunnelSpan) continue;
@@ -2467,23 +2743,12 @@
             if (endS < sStart || endS >= sEnd || checkedPortals.has(endS)) continue;
             checkedPortals.add(endS);
             const pp = this.sampleAtS(endS);
-            const pGroup = new THREE.Group();
-            pGroup.position.set(pp.x, pp.y, pp.z);
-            pGroup.rotation.y = -pp.heading;
-
-            const wingGeo = new THREE.BoxGeometry(5.5, 11.0, 2.2);
-            const lintelGeo = new THREE.BoxGeometry(23.5, 4.4, 2.4);
-            const wL = new THREE.Mesh(wingGeo, this.tunnelPortalMat);
-            wL.position.set(-9.0, 5.1, 0);
-            const wR = new THREE.Mesh(wingGeo, this.tunnelPortalMat);
-            wR.position.set(9.0, 5.1, 0);
-            const top = new THREE.Mesh(lintelGeo, this.tunnelPortalMat);
-            top.position.set(0, 8.6, 0);
-            wL.castShadow = wR.castShadow = top.castShadow = true;
-            wL.receiveShadow = wR.receiveShadow = top.receiveShadow = true;
-            pGroup.add(wL, wR, top);
-            chunkGroup.add(pGroup);
-            extraGeos.push(wingGeo, lintelGeo);
+            const portalMesh = new THREE.Mesh(this.tunnelPortalGeo, this.tunnelPortalMat);
+            portalMesh.position.set(pp.x, pp.y, pp.z);
+            portalMesh.rotation.y = -pp.heading;
+            portalMesh.castShadow = true;
+            portalMesh.receiveShadow = true;
+            chunkGroup.add(portalMesh);
           }
         }
 
@@ -2808,11 +3073,11 @@
           metalness: 0.1
         });
         this.taillightMat = new THREE.MeshStandardMaterial({
-          color: 0x8a1814,
-          emissive: 0xe62b1c,
-          emissiveIntensity: 0.95,
+          color: 0x3a0000,
+          emissive: 0xff0000,
+          emissiveIntensity: 0.0,
           roughness: 0.22,
-          metalness: 0.15
+          metalness: 0.08
         });
 
         this.bodyPivot.position.y = 0.42; // Pivot near axle/center of gravity
@@ -3121,7 +3386,7 @@
                 console.log(`[SUV GLTF] Applied matte black finish to: ${paintNames.join(', ')}`);
               }
 
-              // Collect real rear brake & taillight materials on the imported SUV GLB
+              // Collect real rear brake & taillight materials on the imported SUV GLB (pure #ff0000 red)
               const tailSet = new Set();
               const brakeSet = new Set();
               allMeshes.forEach((mObj) => {
@@ -3130,15 +3395,21 @@
                   const mName = (m.name || '').trim();
                   const oName = (mObj.name || '').trim();
                   if (/^break_light$/i.test(mName) || /^break_light$/i.test(oName)) {
-                    m.emissive = new THREE.Color(0xe60016);
+                    m.color = new THREE.Color(0x3a0000);
+                    m.emissive = new THREE.Color(0xff0000);
+                    m.emissiveMap = null;
                     m.emissiveIntensity = 0.0;
+                    m.needsUpdate = true;
                     brakeSet.add(m);
                   } else if (
                     /^red_part/i.test(mName) || /^inner_light_tex/i.test(mName) ||
                     /^red_part/i.test(oName) || /^inner_light_tex/i.test(oName)
                   ) {
-                    m.emissive = new THREE.Color(0xe60016);
+                    m.color = new THREE.Color(0x3a0000);
+                    m.emissive = new THREE.Color(0xff0000);
+                    m.emissiveMap = null;
                     m.emissiveIntensity = 0.0;
+                    m.needsUpdate = true;
                     tailSet.add(m);
                   }
                 });
@@ -3702,6 +3973,58 @@
         st.localX += dx;
         st.localZ += dz;
 
+        // Solid guardrail, bridge railing, overlook barrier, and tunnel wall sliding collision
+        const wxPost = worldOrigin.x + st.localX;
+        const wzPost = worldOrigin.z + st.localZ;
+        const postNearest = RoadSystem.queryNearest(wxPost, wzPost);
+        const latBounds = RoadSystem.getLateralBoundsAtS(postNearest.s);
+        let hitBarrier = false;
+        let clampedOffset = postNearest.signedOffset;
+        let sideHit = 0;
+
+        if (postNearest.signedOffset < latBounds.minOffset && latBounds.leftSolid) {
+          clampedOffset = latBounds.minOffset;
+          sideHit = -1;
+          hitBarrier = true;
+        } else if (postNearest.signedOffset > latBounds.maxOffset && latBounds.rightSolid) {
+          clampedOffset = latBounds.maxOffset;
+          sideHit = 1;
+          hitBarrier = true;
+        }
+
+        if (hitBarrier) {
+          // Hard positional clamp so the SUV never penetrates or climbs over rails even at TOP_SPEED
+          const corr = clampedOffset - postNearest.signedOffset;
+          st.localX += postNearest.nx * corr;
+          st.localZ += postNearest.nz * corr;
+
+          // Road tangent vector along +s (forward toward -Z when heading=0)
+          const tx = postNearest.nz;
+          const tz = -postNearest.nx;
+          const fwdX = Math.sin(st.heading);
+          const fwdZ = -Math.cos(st.heading);
+          const travelSign = st.speed >= 0 ? 1 : -1;
+          const velDotN = fwdX * travelSign * postNearest.nx + fwdZ * travelSign * postNearest.nz;
+          const pushingOut = velDotN * sideHit > 0;
+
+          if (pushingOut) {
+            // Slide along tangent with modest impact speed loss, zero bounce/jitter
+            const impactSin = Math.min(1, Math.abs(velDotN));
+            st.speed *= Math.max(0.45, 1.0 - impactSin * 0.24 - 1.15 * dt);
+
+            const tangentDot = fwdX * tx + fwdZ * tz;
+            const targetRoadHeading = tangentDot >= 0
+              ? postNearest.heading
+              : postNearest.heading + Math.PI;
+            let hDiff = targetRoadHeading - st.heading;
+            while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+            while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+            const alignRate = 1.0 - Math.exp(-(6.5 + impactSin * 12.0) * dt);
+            st.heading += hDiff * alignRate;
+            st.bodyRoll *= 0.72;
+          }
+        }
+
         const stepDist = Math.hypot(dx, dz);
         if (st.speed >= 0) {
           st.distanceMeters += stepDist;
@@ -3786,10 +4109,10 @@
           w.spinGroup.rotation.x = st.wheelSpin;
         }
 
-        // Dynamic emissive brake light & headlight glow (0 in Day, dim at Dusk/Night, vivid ruby-red snap when braking)
+        // Dynamic emissive brake light & headlight glow (0 in Day, dim pure red at Dusk/Night, vivid pure red snap when braking)
         const baseTail = typeof todCurrent !== 'undefined' ? todCurrent.taillightBase : 0.0;
-        const tailIntensity = lerp(baseTail, 2.75, st.brakeGlow);
-        const chmslIntensity = lerp(0.0, 3.15, st.brakeGlow);
+        const tailIntensity = lerp(baseTail, 1.32, st.brakeGlow);
+        const chmslIntensity = lerp(0.0, 1.46, st.brakeGlow);
         if (this.taillightMat) {
           this.taillightMat.emissiveIntensity = tailIntensity;
         }
@@ -3967,10 +4290,44 @@
           st.localZ - forwardZ * backDist + rightZ * turnShift
         );
 
-        // Keep camera cleanly above terrain even on steep crests
-        const camGround = getTerrainHeight(worldOrigin.x + targetPos.x, worldOrigin.z + targetPos.z);
-        if (targetPos.y < camGround + 1.45) {
-          targetPos.y = camGround + 1.45;
+        // Tunnel-aware camera clamping: never rocket up onto the mountain roof over a tunnel!
+        const carWX = worldOrigin.x + st.localX;
+        const carWZ = worldOrigin.z + st.localZ;
+        const carNearest = RoadSystem.queryNearest(carWX, carWZ);
+        const carTun = getTunnelSpanFactor(carNearest.s);
+
+        const camWX = worldOrigin.x + targetPos.x;
+        const camWZ = worldOrigin.z + targetPos.z;
+        const camNearest = RoadSystem.queryNearest(camWX, camWZ);
+        const camTun = getTunnelSpanFactor(camNearest.s);
+        const insideTunnel = Math.max(carTun.bore, camTun.bore);
+
+        if (insideTunnel > 0.01) {
+          // Pull camera cleanly beneath the 7.6m concrete arch & between the ±6.05m tunnel walls
+          const maxCamY = camNearest.y + 4.25;
+          const minCamY = camNearest.y + 1.35;
+          const safeOffset = THREE.MathUtils.clamp(camNearest.signedOffset, -3.75, 3.75);
+          const corrLat = safeOffset - camNearest.signedOffset;
+          targetPos.x += camNearest.nx * corrLat * insideTunnel;
+          targetPos.z += camNearest.nz * corrLat * insideTunnel;
+          if (targetPos.y > maxCamY) {
+            targetPos.y = lerp(targetPos.y, maxCamY, insideTunnel);
+          }
+          if (targetPos.y < minCamY) {
+            targetPos.y = minCamY;
+          }
+          // Slightly tighter follow inside bore in Scenic mode so walls frame the SUV smoothly
+          if (this.mode === 1) {
+            const pull = 5.4 * insideTunnel;
+            targetPos.x += forwardX * pull;
+            targetPos.z += forwardZ * pull;
+          }
+        } else {
+          // Keep camera cleanly above terrain even on steep crests outside tunnels
+          const camGround = getTerrainHeight(camWX, camWZ);
+          if (targetPos.y < camGround + 1.45) {
+            targetPos.y = camGround + 1.45;
+          }
         }
 
         const targetLook = _v2.set(
@@ -4088,8 +4445,12 @@
       activePineMeshes: new Set(),
       activeCropMeshes: new Set(),
       animatedRotors: new Set(),
+      seasonalTreesByChunk: new Map(),
+      bambooStandsByChunk: new Map(),
+      bambooUniforms: { uTime: { value: 0 } },
       heroShrineGroup: null,
       particleSystem: null,
+      bambooLeaves: null,
       roadsideLeaves: null,
 
       init(initialClimate) {
@@ -4099,8 +4460,55 @@
         this.buildHeroSpawnShrine();
         this.particleSystem = createSeasonalParticles(initialClimate);
         scene.add(this.particleSystem.mesh);
+        this.bambooLeaves = createBambooLeafSystem();
+        scene.add(this.bambooLeaves.mesh);
         this.roadsideLeaves = createRoadsideLeafSystem(initialClimate);
         scene.add(this.roadsideLeaves.mesh);
+      },
+
+      getNearbySeasonalTrees(wx, wz, maxDist, out) {
+        out.length = 0;
+        const maxSq = maxDist * maxDist;
+        for (const list of this.seasonalTreesByChunk.values()) {
+          for (let i = 0; i < list.length; i++) {
+            const t = list[i];
+            const dx = t.wx - wx;
+            const dz = t.wz - wz;
+            if (dx * dx + dz * dz <= maxSq) {
+              out.push(t);
+            }
+          }
+        }
+        return out;
+      },
+
+      hasSeasonalTreeNear(wx, wz, maxDist) {
+        const maxSq = maxDist * maxDist;
+        for (const list of this.seasonalTreesByChunk.values()) {
+          for (let i = 0; i < list.length; i++) {
+            const t = list[i];
+            const dx = t.wx - wx;
+            const dz = t.wz - wz;
+            if (dx * dx + dz * dz <= maxSq) return true;
+          }
+        }
+        return false;
+      },
+
+      getNearbyBambooStands(wx, wz, maxDist, out) {
+        out.length = 0;
+        const maxSq = maxDist * maxDist;
+        for (const list of this.bambooStandsByChunk.values()) {
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            const dx = b.wx - wx;
+            const dz = b.wz - wz;
+            if (dx * dx + dz * dz <= maxSq) {
+              out.push(b);
+            }
+          }
+        }
+        return out;
       },
 
       normalizeForMerge(g) {
@@ -4506,21 +4914,38 @@
         lanGlow.translate(0, 1.85, 0);
         this.geoms.lanternGlow = lanGlow;
 
-        // 15. Bamboo clump (culms + top feathery foliage)
+        // 15. Bamboo clump (tall slender culms + feathery multi-tuft bamboo foliage)
         const culms = [];
         const bLeaf = [];
-        for (let k = 0; k < 5; k++) {
-          const ang = (k / 5) * Math.PI * 2 + 0.3;
-          const dist = k === 0 ? 0 : 0.48 + (k % 2) * 0.28;
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2 + 0.35;
+          const dist = k === 0 ? 0.0 : 0.42 + (k % 2) * 0.30;
           const ox = Math.cos(ang) * dist;
           const oz = Math.sin(ang) * dist;
-          const h = 7.5 + (k % 3) * 1.4;
-          const c = new THREE.CylinderGeometry(0.06, 0.09, h, 5);
-          c.translate(ox, h * 0.5, oz);
+          const h = 8.4 + (k % 3) * 1.3;
+          const leanX = Math.cos(ang) * (0.28 + (k % 2) * 0.16);
+          const leanZ = Math.sin(ang) * (0.28 + (k % 2) * 0.16);
+          const c = new THREE.CylinderGeometry(0.048, 0.082, h, 5);
+          c.rotateZ(-leanX * 0.09);
+          c.rotateX(leanZ * 0.09);
+          c.translate(ox + leanX * 0.4, h * 0.5, oz + leanZ * 0.4);
           culms.push(c);
-          const lf = new THREE.ConeGeometry(1.15, 2.8, 5);
-          lf.translate(ox, h - 0.6, oz);
-          bLeaf.push(lf);
+          // Graceful layered bamboo leaf sprays along upper 40% of each culm
+          for (let t = 0; t < 4; t++) {
+            const frac = 0.62 + t * 0.125;
+            const sAng = ang + t * 1.9 + (k % 2) * 0.8;
+            const reach = 0.48 + (t === 1 || t === 2 ? 0.32 : 0.12);
+            const lf = new THREE.IcosahedronGeometry(0.58 - t * 0.05, 0);
+            lf.scale(1.65, 0.34, 0.88);
+            lf.rotateZ(-0.18);
+            lf.rotateY(sAng);
+            lf.translate(
+              ox + leanX * (frac * 0.9) + Math.cos(sAng) * reach,
+              h * frac,
+              oz + leanZ * (frac * 0.9) - Math.sin(sAng) * reach
+            );
+            bLeaf.push(lf);
+          }
         }
         this.geoms.bambooCulm = this.mergeParts(culms);
         this.geoms.bambooLeaf = this.mergeParts(bLeaf);
@@ -4544,6 +4969,57 @@
         const mSignBoard = new THREE.BoxGeometry(1.6, 0.95, 0.16);
         mSignBoard.translate(2.5, 1.9, 0);
         this.geoms.overlook = this.mergeParts([mBench, mSignPost, mSignBoard]);
+
+        // 18. Dense Forest fern cluster (5 fanned arching blades)
+        const fernParts = [];
+        for (let f = 0; f < 5; f++) {
+          const ang = (f / 5) * Math.PI * 2;
+          const fg = new THREE.PlaneGeometry(0.45, 1.15);
+          fg.translate(0, 0.50, 0);
+          fg.rotateX(0.68);
+          fg.rotateY(ang);
+          fernParts.push(fg);
+        }
+        this.geoms.fern = this.mergeParts(fernParts);
+
+        // 19. Dense Forest undergrowth shrub mound
+        const sh1 = new THREE.IcosahedronGeometry(0.95, 1);
+        sh1.scale(1.25, 0.68, 1.15);
+        sh1.translate(0, 0.42, 0);
+        const sh2 = new THREE.IcosahedronGeometry(0.68, 0);
+        sh2.translate(0.62, 0.34, 0.25);
+        this.geoms.shrub = this.mergeParts([sh1, sh2]);
+
+        // 20. Dense Forest grounded leaning cedar (trunk + high layered canopy arching over road)
+        const lcTr = new THREE.CylinderGeometry(0.24, 0.52, 13.5, 6);
+        lcTr.translate(0, 6.0, 0);
+        lcTr.rotateZ(0.20); // Leans gently toward local -X (road center)
+        const lcBranch = new THREE.CylinderGeometry(0.11, 0.20, 4.8, 5);
+        lcBranch.rotateZ(1.22);
+        lcBranch.translate(-3.9, 9.6, 0);
+        this.geoms.leaningCedarTrunk = this.mergeParts([lcTr, lcBranch]);
+
+        const ohParts = [];
+        // Main upper cedar crown anchored on top of leaning trunk
+        for (let tier = 0; tier < 3; tier++) {
+          const crown = new THREE.ConeGeometry(2.8 - tier * 0.55, 2.9 - tier * 0.3, 7);
+          crown.translate(-2.45 - tier * 0.12, 9.8 + tier * 1.95, 0);
+          ohParts.push(crown);
+        }
+        // Broad layered canopy boughs extending horizontally over the road lane (>= 8.2m clear)
+        for (let b = 0; b < 3; b++) {
+          const pad = new THREE.IcosahedronGeometry(1.55 - b * 0.18, 0);
+          pad.scale(1.65, 0.36, 1.18);
+          pad.rotateZ(0.08);
+          pad.translate(-3.8 - b * 1.45, 9.35 - b * 0.28, (b - 1) * 0.72);
+          ohParts.push(pad);
+        }
+        this.geoms.overhangBough = this.mergeParts(ohParts);
+
+        // 21. Dense Forest soft volumetric light shaft plane
+        const shaftGeo = new THREE.PlaneGeometry(4.4, 22.0);
+        shaftGeo.translate(0, 10.5, 0);
+        this.geoms.lightShaft = shaftGeo;
       },
 
       buildSharedMaterials() {
@@ -4613,15 +5089,79 @@
           roughness: 0.48,
           metalness: 0.20
         });
+        const attachBambooSway = (mat, amp) => {
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uBambooTime = this.bambooUniforms.uTime;
+            shader.uniforms.uBambooAmp = { value: amp };
+            shader.vertexShader = 'uniform float uBambooTime;\nuniform float uBambooAmp;\n' + shader.vertexShader;
+            shader.vertexShader = shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+              float swayH = clamp(position.y / 10.0, 0.0, 1.5);
+              float instPhase = 0.0;
+              #ifdef USE_INSTANCING
+                instPhase = instanceMatrix[3].x * 0.23 + instanceMatrix[3].z * 0.19;
+              #endif
+              float gust = sin(uBambooTime * 1.15 + instPhase) * 0.65 + sin(uBambooTime * 2.1 + instPhase * 1.7) * 0.35;
+              transformed.x += gust * uBambooAmp * swayH * swayH;
+              transformed.z += cos(uBambooTime * 0.95 + instPhase * 1.3) * uBambooAmp * 0.45 * swayH * swayH;`
+            );
+          };
+        };
         this.mats.bambooCulm = new THREE.MeshStandardMaterial({
-          color: 0x6f8f41,
-          roughness: 0.68,
+          color: 0x5c8b36,
+          roughness: 0.62,
           metalness: 0.04
         });
+        attachBambooSway(this.mats.bambooCulm, 0.38);
         this.mats.bambooLeaf = new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          roughness: 0.82,
+          roughness: 0.80,
           metalness: 0.02
+        });
+        attachBambooSway(this.mats.bambooLeaf, 0.40);
+
+        this.mats.fern = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.84,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
+        this.mats.shrub = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.88,
+          metalness: 0.0
+        });
+        // Soft gradient texture for Dense Forest volumetric light shafts
+        const sc = document.createElement('canvas');
+        sc.width = 64;
+        sc.height = 128;
+        const sctx = sc.getContext('2d');
+        const sg = sctx.createLinearGradient(0, 0, 0, 128);
+        sg.addColorStop(0.0, 'rgba(235, 250, 222, 0.0)');
+        sg.addColorStop(0.28, 'rgba(235, 250, 222, 0.65)');
+        sg.addColorStop(0.75, 'rgba(218, 240, 210, 0.28)');
+        sg.addColorStop(1.0, 'rgba(200, 232, 200, 0.0)');
+        sctx.fillStyle = sg;
+        sctx.fillRect(0, 0, 64, 128);
+        // Soft horizontal feathering so shaft edges never read as sharp planes
+        sctx.globalCompositeOperation = 'destination-in';
+        const hg = sctx.createLinearGradient(0, 0, 64, 0);
+        hg.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+        hg.addColorStop(0.5, 'rgba(255,255,255,1.0)');
+        hg.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        sctx.fillStyle = hg;
+        sctx.fillRect(0, 0, 64, 128);
+        const shaftTex = new THREE.CanvasTexture(sc);
+        shaftTex.colorSpace = THREE.SRGBColorSpace;
+        this.mats.lightShaft = new THREE.MeshBasicMaterial({
+          map: shaftTex,
+          color: 0xdff3d2,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide
         });
         this.mats.soil = new THREE.MeshStandardMaterial({
           color: 0x5c4a38,
@@ -4805,10 +5345,17 @@
         const lanterns = [];
         const rocks = [];
         const overlooks = [];
+        const ferns = [];
+        const shrubs = [];
+        const overhangBoughs = [];
+        const lightShafts = [];
+        const chunkSeasonalTrees = [];
+        const chunkBambooStands = [];
         const occupied = [];
         const extraGeos = [];
         const chunkRotors = [];
         const group = new THREE.Group();
+        const chunkKey = `${cx},${cz}`;
 
         const canPlace = (lx, lz, radius) => {
           for (let i = 0; i < occupied.length; i++) {
@@ -5284,13 +5831,168 @@
           }
         }
 
+        // Dense Forest biome: packed tall cedars, overhanging canopy limbs, shrubs, ferns & soft light shafts
+        if (chunkRegion === 'dense_forest') {
+          // Arching canopy limbs reaching high over road (sampled along road spline, keeping road & guardrails clear)
+          for (let rs = minS; rs <= maxS; rs += 10.5) {
+            if (getRegionAtS(rs).id !== 'dense_forest') continue;
+            if (getBridgeFactorAtS(rs, 8).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(rs);
+            for (const side of [-1, 1]) {
+              if (rng() < 0.24) continue;
+              const lat = side * (ROAD_HALF_WIDTH + 4.9 + rng() * 1.8);
+              const wx = sp.x + sp.nx * lat;
+              const wz = sp.z + sp.nz * lat;
+              if (!inChunk(wx, wz, 1.0)) continue;
+              const y = getTerrainHeight(wx, wz);
+              const yaw = side > 0 ? -sp.heading : (-sp.heading + Math.PI);
+              _dummy.position.set(wx - baseWX, y - 0.85, wz - baseWZ);
+              _dummy.rotation.set(0, yaw + (rng() - 0.5) * 0.24, 0);
+              const sc = 0.88 + rng() * 0.34;
+              _dummy.scale.set(sc, sc * (0.94 + rng() * 0.16), sc);
+              _dummy.updateMatrix();
+              overhangBoughs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.10 });
+            }
+          }
+          // Extra roadside ferns & undergrowth right along both verges
+          for (let rs = minS; rs <= maxS; rs += 6.5) {
+            if (getRegionAtS(rs).id !== 'dense_forest') continue;
+            if (getBridgeFactorAtS(rs, 6).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(rs);
+            for (const side of [-1, 1]) {
+              const lat = side * (ROAD_HALF_WIDTH + 2.8 + rng() * 3.6);
+              const wx = sp.x + sp.nx * lat;
+              const wz = sp.z + sp.nz * lat;
+              if (!inChunk(wx, wz, 1.0)) continue;
+              const y = getTerrainHeight(wx, wz);
+              _dummy.position.set(wx - baseWX, y - 0.08, wz - baseWZ);
+              _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+              _dummy.scale.setScalar(0.95 + rng() * 0.9);
+              _dummy.updateMatrix();
+              if (rng() < 0.32) {
+                shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+              } else {
+                ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+              }
+            }
+          }
+          // Undergrowth ferns & shrubs crowding both sides of the forest floor
+          for (let f = 0; f < 56; f++) {
+            const lx = 2 + rng() * (CHUNK_SIZE - 4);
+            const lz = 2 + rng() * (CHUNK_SIZE - 4);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 4.2, 2.5);
+            if (!chk) continue;
+            const y = getTerrainHeight(wx, wz);
+            getTerrainNormal(wx, wz, _v1);
+            if (_v1.y < 0.72) continue;
+            _dummy.position.set(lx, y - 0.08, lz);
+            _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+            const sc = 0.8 + rng() * 0.95;
+            _dummy.scale.setScalar(sc);
+            _dummy.updateMatrix();
+            if (f % 3 === 0) {
+              shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+            } else {
+              ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+            }
+          }
+          // Soft sunbeams slicing down into the misty cedar corridor
+          for (let sh = 0; sh < 7; sh++) {
+            const lx = 10 + rng() * (CHUNK_SIZE - 20);
+            const lz = 10 + rng() * (CHUNK_SIZE - 20);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            const road = RoadSystem.queryNearest(wx, wz);
+            if (road.dist > 28 || getRegionAtS(road.s).id !== 'dense_forest') continue;
+            const y = getTerrainHeight(wx, wz);
+            _dummy.position.set(lx, y - 0.5, lz);
+            _dummy.rotation.set(0.28, (rng() - 0.5) * 0.9, 0.34);
+            _dummy.scale.set(0.85 + rng() * 0.65, 1.0 + rng() * 0.35, 1.0);
+            _dummy.updateMatrix();
+            lightShafts.push({ mat: _dummy.matrix.clone() });
+          }
+        }
+
+        // Bamboo Grove biome: densely packed swaying bamboo walls + alternating stone lanterns + ferns
+        if (chunkRegion === 'bamboo_grove') {
+          const bCell = 5.6;
+          const bCells = Math.floor(CHUNK_SIZE / bCell);
+          for (let gz = 0; gz < bCells; gz++) {
+            for (let gx = 0; gx < bCells; gx++) {
+              if (rng() > 0.80) continue;
+              const lx = (gx + 0.15 + rng() * 0.70) * bCell;
+              const lz = (gz + 0.15 + rng() * 0.70) * bCell;
+              const wx = baseWX + lx;
+              const wz = baseWZ + lz;
+              const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 4.5, 3.0);
+              if (!chk) continue;
+              if (chk.regionId !== 'bamboo_grove' && rng() > 0.45) continue;
+              const y = getTerrainHeight(wx, wz);
+              getTerrainNormal(wx, wz, _v1);
+              if (_v1.y < 0.72) continue;
+              const scXZ = 0.88 + rng() * 0.36;
+              const scY = 1.18 + rng() * 0.52; // Towering 11–16m bamboo stalks
+              _dummy.position.set(lx, y - 0.25, lz);
+              _dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
+              _dummy.scale.set(scXZ, scY, scXZ);
+              _dummy.updateMatrix();
+              bamboos.push({
+                mat: _dummy.matrix.clone(),
+                colorIdx: Math.floor(rng() * 4),
+                jitter: (rng() - 0.5) * 0.12
+              });
+              chunkBambooStands.push({ wx, wy: y + 8.6 * scY, wz, radius: 2.2 * scXZ });
+            }
+          }
+          // Stone lanterns lining both shoulders inside Bamboo Grove (glowing warmly at night)
+          for (let k = 0; k < 5; k++) {
+            const wxSample = baseWX + 50;
+            const wzSample = baseWZ + 12 + k * 20;
+            const road = RoadSystem.queryNearest(wxSample, wzSample);
+            if (road.dist > 60 || getRegionAtS(road.s).id !== 'bamboo_grove') continue;
+            if (getBridgeFactorAtS(road.s, 8).factor > 0.25 || getTunnelSpanFactor(road.s).outer > 0.15) continue;
+            const side = k % 2 === 0 ? 1 : -1;
+            const lxW = road.x + road.nx * side * (ROAD_HALF_WIDTH + 2.8);
+            const lzW = road.z + road.nz * side * (ROAD_HALF_WIDTH + 2.8);
+            if (!inChunk(lxW, lzW, 3)) continue;
+            const lx = lxW - baseWX;
+            const lz = lzW - baseWZ;
+            const ly = getTerrainHeight(lxW, lzW);
+            _dummy.position.set(lx, ly - 0.08, lz);
+            _dummy.rotation.set(0, -road.heading, 0);
+            _dummy.scale.setScalar(1.05);
+            _dummy.updateMatrix();
+            lanterns.push({ mat: _dummy.matrix.clone() });
+          }
+          // Low ferns beneath the bamboo stalks
+          for (let f = 0; f < 34; f++) {
+            const lx = 2 + rng() * (CHUNK_SIZE - 4);
+            const lz = 2 + rng() * (CHUNK_SIZE - 4);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 3.8, 2.5);
+            if (!chk) continue;
+            const y = getTerrainHeight(wx, wz);
+            _dummy.position.set(lx, y - 0.06, lz);
+            _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+            _dummy.scale.setScalar(0.75 + rng() * 0.65);
+            _dummy.updateMatrix();
+            ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+          }
+        }
+
         // Jittered grid scatter for region-weighted pines + seasonal sakura/maple trees
-        const treeDensity = chunkRegion === 'mountain_pass' ? 0.78
+        const treeDensity = chunkRegion === 'dense_forest' ? 0.94
+          : (chunkRegion === 'mountain_pass' ? 0.78
           : (chunkRegion === 'shrine_forest' ? 0.72
           : (chunkRegion === 'river_valley' ? 0.52
+          : (chunkRegion === 'bamboo_grove' ? 0.02
           : (chunkRegion === 'village' ? 0.30
-          : (chunkRegion === 'rural_outskirts' ? 0.24 : 0.18))));
-        const cell = chunkRegion === 'mountain_pass' ? 11.2 : 12.6;
+          : (chunkRegion === 'rural_outskirts' ? 0.24 : 0.18))))));
+        const cell = chunkRegion === 'dense_forest' ? 8.6
+          : (chunkRegion === 'mountain_pass' ? 11.2 : 12.6);
         const cells = Math.floor(CHUNK_SIZE / cell);
 
         for (let gz = 0; gz < cells; gz++) {
@@ -5302,34 +6004,63 @@
             const wz = baseWZ + lz;
             if (isHeroShrineZone(wx, wz)) continue;
 
-            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 6.0, 3.8);
+            const minRoadClear = chunkRegion === 'dense_forest' ? (ROAD_HALF_WIDTH + 5.2) : (ROAD_HALF_WIDTH + 6.0);
+            const chk = isClearOfRoadAndWater(wx, wz, minRoadClear, 3.8);
             if (!chk) continue;
-            if (!canPlace(lx, lz, 3.0)) continue;
+            if (!canPlace(lx, lz, chunkRegion === 'dense_forest' ? 2.2 : 3.0)) continue;
 
             const y = getTerrainHeight(wx, wz);
             getTerrainNormal(wx, wz, _v1);
-            if (_v1.y < 0.72) continue; // Keep sheer mountain cliffs bare rock (zero floating trunks)
+            const minNy = chunkRegion === 'dense_forest' ? 0.42 : 0.72;
+            if (_v1.y < minNy) continue; // Keep sheer mountain cliffs bare rock (dense forest blankets steeper hills)
 
+            const denseTall = chk.regionId === 'dense_forest' ? (1.28 + rng() * 0.58) : 1.0;
             const giantCedar = chk.regionId === 'shrine_forest' && rng() < 0.25 ? 1.38 : 1.0;
-            const scale = (0.78 + rng() * 0.62) * giantCedar;
-            const slopeSink = 0.30 + (1.0 - _v1.y) * 2.8;
+            const scale = (0.78 + rng() * 0.62) * giantCedar * denseTall;
+            const sy = scale * (0.9 + rng() * 0.28);
+            const slopeSink = (chunkRegion === 'dense_forest' ? 0.65 : 0.30) + (1.0 - _v1.y) * (chunkRegion === 'dense_forest' ? 4.5 : 2.8);
             _dummy.position.set(lx, y - slopeSink, lz);
             _dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
-            _dummy.scale.set(scale * (0.9 + rng() * 0.2), scale * (0.9 + rng() * 0.28), scale * (0.9 + rng() * 0.2));
+            _dummy.scale.set(scale * (0.9 + rng() * 0.2), sy, scale * (0.9 + rng() * 0.2));
             _dummy.updateMatrix();
 
-            const nearRoadBoost = chk.regionId === 'river_valley' ? 0.65
+            // Dense forest & bamboo grove keep conifers dominant (sakura/maple only near matching trees)
+            const nearRoadBoost = chk.regionId === 'dense_forest' ? 0.0
+              : (chk.regionId === 'bamboo_grove' ? 0.0
+              : (chk.regionId === 'river_valley' ? 0.65
               : (chk.regionId === 'mountain_pass' ? 0.22
-              : (chk.road.dist < 24.0 ? 0.55 : 0.26));
+              : (chk.road.dist < 24.0 ? 0.55 : 0.26))));
             const seasonalPick = rng() < nearRoadBoost;
             const item = {
               mat: _dummy.matrix.clone(),
               colorIdx: Math.floor(rng() * 5),
               jitter: (rng() - 0.5) * 0.12
             };
-            if (seasonalPick) broads.push(item);
-            else pines.push(item);
-            occupied.push({ x: lx, z: lz, r: 2.5 });
+            if (seasonalPick) {
+              broads.push(item);
+              chunkSeasonalTrees.push({
+                wx,
+                wy: y - slopeSink + sy * 4.8,
+                wz,
+                radius: scale * 2.9
+              });
+            } else {
+              pines.push(item);
+            }
+            occupied.push({ x: lx, z: lz, r: chunkRegion === 'dense_forest' ? 1.9 : 2.5 });
+          }
+        }
+
+        // Also record Shrine Forest bamboo clumps for falling narrow bamboo leaves
+        if (bamboos.length > 0 && chunkBambooStands.length === 0) {
+          for (let i = 0; i < bamboos.length; i++) {
+            const m = bamboos[i].mat.elements;
+            chunkBambooStands.push({
+              wx: baseWX + m[12],
+              wy: m[13] + 8.0,
+              wz: baseWZ + m[14],
+              radius: 2.0
+            });
           }
         }
 
@@ -5475,18 +6206,59 @@
         addInst(this.makeInstanced(this.geoms.lanternStone, this.mats.stone, lanterns, true, true));
         addInst(this.makeInstanced(this.geoms.lanternGlow, this.mats.lanternGlow, lanterns, false, false));
 
-        // Scenic overlook & rocks
+        // Scenic overlook, mossy/grey rocks, undergrowth ferns/shrubs, overhanging boughs & light shafts
         addInst(this.makeInstanced(this.geoms.overlook, this.mats.trunk, overlooks, true, true));
         addInst(this.makeInstanced(
           this.geoms.rock, this.mats.rock, rocks, false, true,
-          (item, col) => col.setRGB(item.shade, item.shade * 0.98, item.shade * 0.94)
+          (item, col) => {
+            if (chunkRegion === 'dense_forest' || chunkRegion === 'bamboo_grove') {
+              col.setRGB(item.shade * 0.66, item.shade * 0.86, item.shade * 0.56); // Mossy forest stone
+            } else {
+              col.setRGB(item.shade, item.shade * 0.98, item.shade * 0.94);
+            }
+          }
         ));
+        addInst(this.makeInstanced(
+          this.geoms.fern, this.mats.fern, ferns, false, true,
+          (item, col) => {
+            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+            col.offsetHSL(0.02, 0.12, 0.10 + item.jitter * 0.25);
+          }
+        ));
+        addInst(this.makeInstanced(
+          this.geoms.shrub, this.mats.shrub, shrubs, false, true,
+          (item, col) => {
+            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+            col.offsetHSL(-0.01, 0.08, 0.03 + item.jitter * 0.2);
+          }
+        ));
+        addInst(this.makeInstanced(this.geoms.leaningCedarTrunk, this.mats.trunk, overhangBoughs, false, true));
+        const overhangMesh = addInst(this.makeInstanced(
+          this.geoms.overhangBough, this.mats.pineCanopy, overhangBoughs, false, true,
+          (item, col) => {
+            col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
+            col.offsetHSL(item.jitter * 0.12, item.jitter * 0.18, item.jitter * 0.22);
+          }
+        ));
+        if (overhangMesh) {
+          overhangMesh.userData.items = overhangBoughs;
+          trackedPine.push(overhangMesh);
+          this.activePineMeshes.add(overhangMesh);
+        }
+        addInst(this.makeInstanced(this.geoms.lightShaft, this.mats.lightShaft, lightShafts, false, false));
+
+        if (chunkSeasonalTrees.length > 0) this.seasonalTreesByChunk.set(chunkKey, chunkSeasonalTrees);
+        if (chunkBambooStands.length > 0) this.bambooStandsByChunk.set(chunkKey, chunkBambooStands);
 
         container.add(group);
-        return { group, meshes, trackedSeasonal, trackedPine, trackedCrops, chunkRotors, extraGeos };
+        return { group, chunkKey, meshes, trackedSeasonal, trackedPine, trackedCrops, chunkRotors, extraGeos };
       },
 
       disposeChunkScatter(scatter) {
+        if (scatter.chunkKey) {
+          this.seasonalTreesByChunk.delete(scatter.chunkKey);
+          this.bambooStandsByChunk.delete(scatter.chunkKey);
+        }
         for (const m of scatter.trackedSeasonal) this.activeSeasonalMeshes.delete(m);
         for (const m of scatter.trackedPine) this.activePineMeshes.delete(m);
         if (scatter.trackedCrops) {
@@ -5549,19 +6321,41 @@
       const mesh = new THREE.InstancedMesh(geo, mat, count);
       mesh.frustumCulled = false;
 
+      const nearbyTrees = [];
       const data = [];
       const rng = createRng(WORLD_SEED + 777);
       for (let i = 0; i < count; i++) {
         data.push({
-          x: (rng() - 0.5) * 48,
-          y: 1.0 + rng() * 14,
-          z: (rng() - 0.5) * 48,
-          vy: 0.55 + rng() * 0.65,
+          x: 0,
+          y: -999,
+          z: 0,
+          vy: 0.52 + rng() * 0.62,
           phase: rng() * Math.PI * 2,
           spin: (rng() - 0.5) * 2.4,
-          colorIdx: i % 3
+          colorIdx: i % 3,
+          state: 'inactive', // 'inactive' | 'falling' | 'settled'
+          restTimer: 0,
+          spawnDelay: rng() * 3.8
         });
+        _dummy.position.set(0, -999, 0);
+        _dummy.scale.setScalar(0);
+        _dummy.updateMatrix();
+        mesh.setMatrixAt(i, _dummy.matrix);
       }
+      mesh.instanceMatrix.needsUpdate = true;
+
+      const spawnFromTree = (p, tree) => {
+        const ang = rng() * Math.PI * 2;
+        const rad = Math.sqrt(rng()) * (tree.radius || 2.8);
+        const wx = tree.wx + Math.cos(ang) * rad;
+        const wz = tree.wz + Math.sin(ang) * rad;
+        p.x = wx - worldOrigin.x;
+        p.z = wz - worldOrigin.z;
+        p.y = tree.wy + (rng() - 0.35) * 2.2;
+        p.vy = 0.50 + rng() * 0.58;
+        p.state = 'falling';
+        p.restTimer = 0;
+      };
 
       const api = {
         mesh,
@@ -5574,37 +6368,215 @@
         },
         shiftOrigin(shiftX, shiftZ) {
           for (let i = 0; i < count; i++) {
-            data[i].x -= shiftX;
-            data[i].z -= shiftZ;
+            if (data[i].state !== 'inactive') {
+              data[i].x -= shiftX;
+              data[i].z -= shiftZ;
+            }
+          }
+        },
+        clearAll() {
+          for (let i = 0; i < count; i++) {
+            data[i].state = 'inactive';
+            data[i].spawnDelay = rng() * 2.2;
           }
         },
         update(dt, time, carX, carY, carZ) {
-          const span = 48;
-          const half = span * 0.5;
+          const carWX = worldOrigin.x + carX;
+          const carWZ = worldOrigin.z + carZ;
+          ScatterSystem.getNearbySeasonalTrees(carWX, carWZ, 46.0, nearbyTrees);
+          const hasTrees = nearbyTrees.length > 0;
+          let activeAny = false;
+
           for (let i = 0; i < count; i++) {
             const p = data[i];
-            p.x += Math.sin(time * 0.75 + p.phase) * 0.85 * dt + 0.55 * dt;
-            p.y -= p.vy * dt;
-            p.z += Math.cos(time * 0.6 + p.phase) * 0.55 * dt;
 
-            // Wrap seamlessly around the SUV position
-            if (p.x - carX > half) p.x -= span;
-            if (p.x - carX < -half) p.x += span;
-            if (p.z - carZ > half) p.z -= span;
-            if (p.z - carZ < -half) p.z += span;
-            if (p.y < carY - 0.5) p.y = carY + 13.5;
+            if (p.state === 'inactive') {
+              if (hasTrees) {
+                p.spawnDelay -= dt;
+                if (p.spawnDelay <= 0) {
+                  spawnFromTree(p, nearbyTrees[Math.floor(rng() * nearbyTrees.length)]);
+                }
+              }
+            } else if (p.state === 'falling') {
+              p.x += Math.sin(time * 0.78 + p.phase) * 0.72 * dt + 0.35 * dt;
+              p.y -= p.vy * dt;
+              p.z += Math.cos(time * 0.62 + p.phase) * 0.52 * dt;
 
-            _dummy.position.set(p.x, p.y, p.z);
-            _dummy.rotation.set(time * p.spin, time * p.spin * 0.7 + p.phase, p.phase);
-            _dummy.scale.setScalar(1);
+              const wx = worldOrigin.x + p.x;
+              const wz = worldOrigin.z + p.z;
+              // Fade out immediately if drifted very far from player
+              const dCarSq = (p.x - carX) * (p.x - carX) + (p.z - carZ) * (p.z - carZ);
+              if (dCarSq > 58 * 58) {
+                p.state = 'inactive';
+                p.spawnDelay = rng() * 1.4;
+              } else {
+                const gy = getDrivableSurfaceHeight(wx, wz) + 0.05;
+                if (p.y <= gy) {
+                  p.y = gy;
+                  p.state = 'settled';
+                  p.restTimer = 1.4 + rng() * 1.6;
+                }
+              }
+            } else if (p.state === 'settled') {
+              p.restTimer -= dt;
+              if (p.restTimer <= 0) {
+                if (hasTrees) {
+                  spawnFromTree(p, nearbyTrees[Math.floor(rng() * nearbyTrees.length)]);
+                } else {
+                  p.state = 'inactive';
+                  p.spawnDelay = 0.4 + rng() * 1.2;
+                }
+              }
+            }
+
+            if (p.state === 'inactive') {
+              _dummy.position.set(carX, -999, carZ);
+              _dummy.scale.setScalar(0);
+            } else if (p.state === 'settled') {
+              activeAny = true;
+              const fadeScale = Math.min(1, p.restTimer * 1.5);
+              _dummy.position.set(p.x, p.y, p.z);
+              _dummy.rotation.set(-Math.PI * 0.5, p.phase, 0);
+              _dummy.scale.setScalar(fadeScale);
+            } else {
+              activeAny = true;
+              _dummy.position.set(p.x, p.y, p.z);
+              _dummy.rotation.set(time * p.spin, time * p.spin * 0.7 + p.phase, p.phase);
+              _dummy.scale.setScalar(1);
+            }
             _dummy.updateMatrix();
             mesh.setMatrixAt(i, _dummy.matrix);
           }
+          mesh.visible = activeAny || hasTrees;
           mesh.instanceMatrix.needsUpdate = true;
         }
       };
       api.applyClimate(initialClimate);
       return api;
+    }
+
+    /**
+     * Narrow green bamboo leaves emitted strictly from nearby bamboo grove canopies.
+     */
+    function createBambooLeafSystem() {
+      const count = 72;
+      const geo = new THREE.PlaneGeometry(0.40, 0.085);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.78,
+        metalness: 0.0,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      mesh.frustumCulled = false;
+
+      const nearby = [];
+      const data = [];
+      const rng = createRng(WORLD_SEED + 4491);
+      const palette = [0x4c8a36, 0x62a341, 0x76b34d, 0x3f782d];
+      for (let i = 0; i < count; i++) {
+        _c1.setHex(palette[i % palette.length]);
+        mesh.setColorAt(i, _c1);
+        data.push({
+          x: 0, y: -999, z: 0,
+          vy: 0.42 + rng() * 0.45,
+          phase: rng() * Math.PI * 2,
+          spin: (rng() - 0.5) * 3.0,
+          state: 'inactive',
+          restTimer: 0,
+          spawnDelay: rng() * 3.2
+        });
+        _dummy.position.set(0, -999, 0);
+        _dummy.scale.setScalar(0);
+        _dummy.updateMatrix();
+        mesh.setMatrixAt(i, _dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+
+      const spawn = (p, stand) => {
+        const ang = rng() * Math.PI * 2;
+        const rad = Math.sqrt(rng()) * (stand.radius || 2.0);
+        p.x = stand.wx + Math.cos(ang) * rad - worldOrigin.x;
+        p.z = stand.wz + Math.sin(ang) * rad - worldOrigin.z;
+        p.y = stand.wy + (rng() - 0.4) * 3.0;
+        p.vy = 0.42 + rng() * 0.42;
+        p.state = 'falling';
+        p.restTimer = 0;
+      };
+
+      return {
+        mesh,
+        shiftOrigin(shiftX, shiftZ) {
+          for (let i = 0; i < count; i++) {
+            if (data[i].state !== 'inactive') {
+              data[i].x -= shiftX;
+              data[i].z -= shiftZ;
+            }
+          }
+        },
+        clearAll() {
+          for (let i = 0; i < count; i++) {
+            data[i].state = 'inactive';
+            data[i].spawnDelay = rng() * 1.8;
+          }
+        },
+        update(dt, time, carX, carY, carZ) {
+          ScatterSystem.getNearbyBambooStands(worldOrigin.x + carX, worldOrigin.z + carZ, 40.0, nearby);
+          const hasStands = nearby.length > 0;
+          let activeAny = false;
+          for (let i = 0; i < count; i++) {
+            const p = data[i];
+            if (p.state === 'inactive') {
+              if (hasStands) {
+                p.spawnDelay -= dt;
+                if (p.spawnDelay <= 0) spawn(p, nearby[Math.floor(rng() * nearby.length)]);
+              }
+            } else if (p.state === 'falling') {
+              p.x += Math.sin(time * 1.05 + p.phase) * 0.58 * dt + 0.22 * dt;
+              p.y -= p.vy * dt;
+              p.z += Math.cos(time * 0.85 + p.phase) * 0.44 * dt;
+              const dSq = (p.x - carX) * (p.x - carX) + (p.z - carZ) * (p.z - carZ);
+              if (dSq > 50 * 50) {
+                p.state = 'inactive';
+                p.spawnDelay = rng() * 1.2;
+              } else {
+                const gy = getDrivableSurfaceHeight(worldOrigin.x + p.x, worldOrigin.z + p.z) + 0.04;
+                if (p.y <= gy) {
+                  p.y = gy;
+                  p.state = 'settled';
+                  p.restTimer = 1.2 + rng() * 1.4;
+                }
+              }
+            } else {
+              p.restTimer -= dt;
+              if (p.restTimer <= 0) {
+                if (hasStands) spawn(p, nearby[Math.floor(rng() * nearby.length)]);
+                else { p.state = 'inactive'; p.spawnDelay = 0.5 + rng() * 1.2; }
+              }
+            }
+
+            if (p.state === 'inactive') {
+              _dummy.position.set(carX, -999, carZ);
+              _dummy.scale.setScalar(0);
+            } else if (p.state === 'settled') {
+              activeAny = true;
+              _dummy.position.set(p.x, p.y, p.z);
+              _dummy.rotation.set(-Math.PI * 0.5, p.phase, 0);
+              _dummy.scale.setScalar(Math.min(1, p.restTimer * 1.4));
+            } else {
+              activeAny = true;
+              _dummy.position.set(p.x, p.y, p.z);
+              _dummy.rotation.set(time * p.spin * 0.7, time * p.spin + p.phase, p.phase);
+              _dummy.scale.setScalar(1);
+            }
+            _dummy.updateMatrix();
+            mesh.setMatrixAt(i, _dummy.matrix);
+          }
+          mesh.visible = activeAny || hasStands;
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      };
     }
 
     // ---- ROADSIDE LEAVES KICKED UP BY THE CAR (fixed pool, 1 InstancedMesh) ----
@@ -5667,10 +6639,12 @@
       const placeLeafAtS = (leaf, targetS) => {
         const sp = RoadSystem.sampleAtS(targetS);
         const side = rng() < 0.5 ? -1 : 1;
-        // Cluster along road gutter/shoulders where fallen leaves collect and car wake hits cleanly
+        // Cluster along road gutter/shoulders ONLY where matching seasonal trees stand nearby
         const lateral = side * (ROAD_HALF_WIDTH - 0.9 + rng() * 2.2);
         const wx = sp.x + sp.nx * lateral;
         const wz = sp.z + sp.nz * lateral;
+        const onSpan = getBridgeSpanAtS(targetS) !== null || getTunnelSpanAtS(targetS) !== null;
+        const nearMatchingTree = !onSpan && ScatterSystem.hasSeasonalTreeNear(wx, wz, 22.0);
         const lx = wx - worldOrigin.x;
         const lz = wz - worldOrigin.z;
         const gy = getDrivableSurfaceHeight(wx, wz) + 0.05;
@@ -5691,6 +6665,7 @@
         leaf.angY = 0;
         leaf.angZ = 0;
         leaf.state = 'idle';
+        leaf.active = nearMatchingTree;
         leaf.phase = rng() * Math.PI * 2;
         leaf.scale = 0.72 + rng() * 0.62;
       };
@@ -5703,6 +6678,7 @@
           rotX: 0, rotY: 0, rotZ: 0,
           angX: 0, angY: 0, angZ: 0,
           state: 'idle',
+          active: false,
           cooldown: 0,
           phase: 0,
           scale: 1,
@@ -5711,9 +6687,9 @@
         const initialS = -8 + (i / count) * 86 + (rng() - 0.5) * 3.0;
         placeLeafAtS(leaf, initialS);
         leaves.push(leaf);
-        _dummy.position.set(leaf.x, leaf.y, leaf.z);
+        _dummy.position.set(leaf.x, leaf.active ? leaf.y : -999, leaf.z);
         _dummy.rotation.set(leaf.rotX, leaf.rotY, leaf.rotZ);
-        _dummy.scale.setScalar(leaf.scale);
+        _dummy.scale.setScalar(leaf.active ? leaf.scale : 0);
         _dummy.updateMatrix();
         mesh.setMatrixAt(i, _dummy.matrix);
       }
@@ -5745,6 +6721,20 @@
             p.restX -= shiftX;
             p.restZ -= shiftZ;
           }
+        },
+        clearAndReseed(carS) {
+          for (let i = 0; i < count; i++) {
+            const p = leaves[i];
+            const targetS = carS - 8 + (i / count) * 86 + (rng() - 0.5) * 3.0;
+            placeLeafAtS(p, targetS);
+            p.cooldown = 0;
+            _dummy.position.set(p.x, p.active ? p.y : -999, p.z);
+            _dummy.rotation.set(p.rotX, p.rotY, p.rotZ);
+            _dummy.scale.setScalar(p.active ? p.scale : 0);
+            _dummy.updateMatrix();
+            mesh.setMatrixAt(i, _dummy.matrix);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
         },
         update(dt, time, carState) {
           if (activeWinterSkip) return;
@@ -5834,9 +6824,14 @@
               }
             }
 
-            _dummy.position.set(p.x, p.y, p.z);
-            _dummy.rotation.set(p.rotX, p.rotY, p.rotZ);
-            _dummy.scale.setScalar(p.scale);
+            if (!p.active) {
+              _dummy.position.set(carX, -999, carZ);
+              _dummy.scale.setScalar(0);
+            } else {
+              _dummy.position.set(p.x, p.y, p.z);
+              _dummy.rotation.set(p.rotX, p.rotY, p.rotZ);
+              _dummy.scale.setScalar(p.scale);
+            }
             _dummy.updateMatrix();
             mesh.setMatrixAt(i, _dummy.matrix);
           }
@@ -5907,20 +6902,26 @@
           vec4 texel = texture2D(tDiffuse, vUv);
           vec3 col = max(texel.rgb, vec3(0.0));
 
-          // Per-climate RGB tint
-          col *= tint;
+          // Preserve pure-red emissive tail/brake lights before tint & ACESFilmic tone mapping
+          float redDom = smoothstep(0.28, 0.72, col.r) *
+                         step(max(col.g, col.b) * 2.6, col.r);
+          vec3 graded = col * tint;
 
           // Saturation around Rec.709 luminance
-          float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-          col = mix(vec3(luma), col, saturation);
+          float luma = dot(graded, vec3(0.2126, 0.7152, 0.0722));
+          graded = mix(vec3(luma), graded, saturation);
 
           // Gentle mid-pivot contrast (stays HDR-safe before OutputPass tone mapping)
-          col = max((col - 0.18) * contrast + 0.18, vec3(0.0));
+          graded = max((graded - 0.18) * contrast + 0.18, vec3(0.0));
 
           // Subtle cinematic edge vignette
           vec2 d = vUv - 0.5;
           float vig = 1.0 - dot(d, d) * vignette * 1.65;
-          col *= clamp(vig, 0.72, 1.0);
+          graded *= clamp(vig, 0.72, 1.0);
+
+          // Lock strongly red-dominant HDR tail/brake light pixels to pure red (#ff0000)
+          vec3 pureRed = vec3(min(col.r, 1.38), col.g * 0.08, col.b * 0.08);
+          col = mix(graded, pureRed, redDom);
 
           gl_FragColor = vec4(col, texel.a);
         }
@@ -6179,7 +7180,7 @@
         houseWinEmissive: 1.65,
         lanternEmissive: 2.3,
         headlightEmissive: 2.4,
-        taillightBase: 0.35,
+        taillightBase: 0.26,
         headlightSpot: 22.0,
         reflStrength: 0.0,
         birdsLevel: 1.0,
@@ -6208,7 +7209,7 @@
         houseWinEmissive: 2.5,
         lanternEmissive: 2.9,
         headlightEmissive: 3.2,
-        taillightBase: 0.58,
+        taillightBase: 0.38,
         headlightSpot: 48.0,
         reflStrength: 0.55,
         birdsLevel: 0.30,
@@ -6236,7 +7237,7 @@
         houseWinEmissive: 3.8,
         lanternEmissive: 4.0,
         headlightEmissive: 4.2,
-        taillightBase: 0.85,
+        taillightBase: 0.50,
         headlightSpot: 140.0,
         reflStrength: 1.0,
         birdsLevel: 0.0,
@@ -6471,32 +7472,52 @@
         sunDirection.set(-0.28, 0.40, -0.87).normalize();
       }
 
+      // Blend regional atmosphere (Dense Forest dimming/mist/light-shafts, Bamboo Grove green tint)
+      const stAtmo = typeof VehicleSystem !== 'undefined' ? VehicleSystem.state : null;
+      const regAtmo = stAtmo
+        ? getBlendedRegionParams(RoadSystem.queryNearest(worldOrigin.x + stAtmo.localX, worldOrigin.z + stAtmo.localZ).s)
+        : null;
+      const lightMult = regAtmo ? regAtmo.lightMult : 1.0;
+      const fogBoost = regAtmo ? regAtmo.fogDensityBoost : 0.0;
+
       sunLight.color.copy(todCurrent.sunColor);
-      sunLight.intensity = todCurrent.sunIntensity;
+      sunLight.intensity = todCurrent.sunIntensity * lightMult;
 
       hemiLight.color.copy(todCurrent.hemiSky);
       hemiLight.groundColor.copy(todCurrent.hemiGround);
-      hemiLight.intensity = todCurrent.hemiIntensity;
+      hemiLight.intensity = todCurrent.hemiIntensity * lerp(1.0, lightMult, 0.65);
 
       // Scale PMREM environment lighting so Night actually turns dark & moody instead of daylight-lit
       if ('environmentIntensity' in scene) {
-        scene.environmentIntensity = todCurrent.envIntensity;
+        scene.environmentIntensity = todCurrent.envIntensity * lerp(1.0, lightMult, 0.45);
       }
 
       scene.fog.color.copy(todCurrent.fogColor);
-      scene.fog.density = todCurrent.fogDensity;
-      scene.background.copy(todCurrent.fogColor);
+      if (regAtmo && regAtmo.mistWeight > 0.01 && todCurrent.skyOpacity > 0.08) {
+        _c1.setHex(regAtmo.mistTint).multiplyScalar(0.35 + todCurrent.envIntensity * 0.65);
+        scene.fog.color.lerp(_c1, regAtmo.mistWeight * 0.42 * todCurrent.skyOpacity);
+      }
+      scene.fog.density = todCurrent.fogDensity + fogBoost;
+      scene.background.copy(scene.fog.color);
       renderer.toneMappingExposure = todCurrent.exposure;
 
       if (colorGradePass) {
+        const gR = regAtmo ? regAtmo.greenTintR : 1.0;
+        const gG = regAtmo ? regAtmo.greenTintG : 1.0;
+        const gB = regAtmo ? regAtmo.greenTintB : 1.0;
         colorGradePass.uniforms.contrast.value = climate.grade.contrast;
         colorGradePass.uniforms.saturation.value = climate.grade.saturation;
         colorGradePass.uniforms.tint.value.set(
-          climate.grade.tint[0],
-          climate.grade.tint[1],
-          climate.grade.tint[2]
+          climate.grade.tint[0] * gR,
+          climate.grade.tint[1] * gG,
+          climate.grade.tint[2] * gB
         );
         colorGradePass.uniforms.vignette.value = climate.grade.vignette;
+      }
+
+      // Soft sunbeam light shafts fade gracefully to 0 at Night
+      if (ScatterSystem.mats.lightShaft) {
+        ScatterSystem.mats.lightShaft.opacity = 0.14 * Math.max(0, todCurrent.skyOpacity);
       }
 
       if (starField) {
@@ -7172,6 +8193,9 @@
       RoadSystem.update(st.localX, st.localZ, true);
       TerrainSystem.update(st.localX, st.localZ, true);
       ScatterSystem.syncHeroShrineOrigin();
+      if (ScatterSystem.particleSystem) ScatterSystem.particleSystem.clearAll();
+      if (ScatterSystem.bambooLeaves) ScatterSystem.bambooLeaves.clearAll();
+      if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(targetS);
       st.y = getDrivableSurfaceHeight(wx, wz);
       VehicleSystem.syncTransforms();
       CameraController.snapToCar();
@@ -7307,8 +8331,50 @@
           return;
         }
 
-        // TEMPORARY region-jump hotkey for inspecting all 6 procedural regions
+        // TEMPORARY region-jump hotkey for inspecting all 8 procedural regions (Shift+N toggles tunnel mouth / interior)
         if (e.code === 'KeyN') {
+          if (e.shiftKey) {
+            const curS = RoadSystem.queryNearest(
+              worldOrigin.x + VehicleSystem.state.localX,
+              worldOrigin.z + VehicleSystem.state.localZ
+            ).s;
+            const curSlot = getRegionSlotAtS(curS);
+            const mpSlot = curSlot.id === 'mountain_pass'
+              ? curSlot
+              : (getRegionSlot(curSlot.idx + 1).id === 'mountain_pass' ? getRegionSlot(curSlot.idx + 1) : null);
+            if (mpSlot) {
+              const insideNow = Math.abs(curS - (mpSlot.sStart + 732)) < 15;
+              const targetS = insideNow ? (mpSlot.sStart + 784) : (mpSlot.sStart + 732);
+              RoadSystem.extendForward(targetS + 500);
+              const sp = RoadSystem.sampleAtS(targetS);
+              const wx = sp.x + sp.nx * -2.15;
+              const wz = sp.z + sp.nz * -2.15;
+              worldOrigin.x = Math.trunc(wx / CHUNK_SIZE) * CHUNK_SIZE;
+              worldOrigin.z = Math.trunc(wz / CHUNK_SIZE) * CHUNK_SIZE;
+              const st = VehicleSystem.state;
+              st.localX = wx - worldOrigin.x;
+              st.localZ = wz - worldOrigin.z;
+              st.heading = sp.heading;
+              st.speed = 0;
+              st.currentSteer = 0; st.currentThrottle = 0; st.currentBrake = 0; st.currentHandbrake = 0;
+              st.steerAngle = 0; st.bodyPitch = 0; st.bodyRoll = 0; st.bodyHeave = 0; st.braking = false;
+              TerrainSystem.reset();
+              RoadSystem.lastCenterIdx = null;
+              RoadSystem.syncOriginOffset();
+              RoadSystem.update(st.localX, st.localZ, true);
+              TerrainSystem.update(st.localX, st.localZ, true);
+              ScatterSystem.syncHeroShrineOrigin();
+              if (ScatterSystem.particleSystem) ScatterSystem.particleSystem.clearAll();
+              if (ScatterSystem.bambooLeaves) ScatterSystem.bambooLeaves.clearAll();
+              if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(targetS);
+              st.y = getDrivableSurfaceHeight(wx, wz);
+              VehicleSystem.syncTransforms();
+              CameraController.snapToCar();
+              updateHudReadout(true);
+              console.info(`[Tunnel Jump] -> s=${Math.round(targetS)} (tunnel ${mpSlot.sStart + 760}..${mpSlot.sStart + 820})`);
+              return;
+            }
+          }
           jumpToNextRegion();
           return;
         }
@@ -7430,6 +8496,11 @@
 
         const st = VehicleSystem.state;
         updateTimeOfDayBlend(todDt, CLIMATES[gameState.climateId]);
+        // Keep blended biome mist/dimming/green tint synchronized while driving between regions
+        if (todBlendProgress >= 1.0 && gameState.phase !== 'title') {
+          applyTimeOfDayToScene(CLIMATES[gameState.climateId]);
+        }
+        RoadSystem.updateTunnelLights(st.localX, st.localZ);
         if (RoadSystem.reflUniforms) {
           const fwdX = Math.sin(st.heading);
           const fwdZ = -Math.cos(st.heading);
@@ -7444,8 +8515,14 @@
           }
         }
         updateSunFollow(st.localX, st.y, st.localZ);
+        if (ScatterSystem.bambooUniforms) {
+          ScatterSystem.bambooUniforms.uTime.value = elapsedTime;
+        }
         if (ScatterSystem.particleSystem) {
           ScatterSystem.particleSystem.update(dt, elapsedTime, st.localX, st.y, st.localZ);
+        }
+        if (ScatterSystem.bambooLeaves) {
+          ScatterSystem.bambooLeaves.update(dt, elapsedTime, st.localX, st.y, st.localZ);
         }
         if (ScatterSystem.roadsideLeaves) {
           ScatterSystem.roadsideLeaves.update(dt, elapsedTime, st);
@@ -7507,6 +8584,7 @@
       TerrainSystem.init(terrainMaterial, initialClimate);
       RoadSystem.update(0, 0, true);
       TerrainSystem.update(0, 0, true);
+      if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(0);
       VehicleSystem.init(contactShadowTex);
       CameraController.init(camera);
       bindUIEvents();
