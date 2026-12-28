@@ -313,7 +313,7 @@
       border-color: rgba(217, 76, 44, 0.55);
     }
 
-    /* Bottom-center compact translucent digital SVG instrument cluster (<= 18vh) */
+    /* Bottom-center compact translucent digital SVG instrument cluster + high-contrast fuel bar */
     .cluster-wrap {
       position: fixed;
       left: 50%;
@@ -323,8 +323,8 @@
       flex-direction: column;
       align-items: center;
       gap: 3px;
-      width: min(82vw, 310px);
-      max-height: 18vh;
+      width: min(88vw, 356px);
+      max-height: 22vh;
       z-index: 11;
       pointer-events: none;
       transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -340,11 +340,9 @@
       align-items: center;
       gap: 6px;
       padding: 2px 9px;
-      border-radius: 999px;
-      background: rgba(10, 14, 18, 0.40);
-      -webkit-backdrop-filter: blur(6px);
-      backdrop-filter: blur(6px);
-      border: 1px solid rgba(244, 240, 233, 0.14);
+      border-radius: 6px;
+      background: rgba(10, 14, 18, 0.54);
+      border: 1px solid rgba(244, 240, 233, 0.16);
       font-size: clamp(8.5px, 1.05vh, 10px);
       font-weight: 600;
       letter-spacing: 0.08em;
@@ -361,20 +359,118 @@
 
     .cluster-panel {
       width: 100%;
-      padding: 4px 6px 3px;
-      border-radius: 18px;
-      background: rgba(10, 14, 18, 0.40);
-      -webkit-backdrop-filter: blur(6px);
-      backdrop-filter: blur(6px);
-      border: 1px solid rgba(232, 238, 246, 0.16);
+      padding: 5px 8px 3px;
+      border-radius: 14px;
+      background: rgba(10, 14, 18, 0.56);
+      border: 1px solid rgba(232, 238, 246, 0.18);
       box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+    }
+
+    .cluster-fuel-hdr-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 2px 4px 4px;
+      margin-bottom: 2px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .cluster-fuel-hdr {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      line-height: 1.1;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    }
+
+    .cluster-fuel-left {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .cluster-fuel-tag {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.10em;
+      color: rgba(226, 234, 244, 0.82);
+    }
+
+    .cluster-fuel-liters-lg {
+      font-family: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .cluster-fuel-liters-lg.is-amber {
+      color: #ffd07a;
+    }
+
+    .cluster-fuel-liters-lg.is-red {
+      color: #ff5b4d;
+    }
+
+    .cluster-fuel-right {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      font-family: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #f4efe5;
+      white-space: nowrap;
+    }
+
+    .cluster-fuel-station-lg {
+      color: #ffcf88;
+    }
+
+    .cluster-fuel-track-lg {
+      position: relative;
+      width: 100%;
+      height: 8px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      overflow: hidden;
+    }
+
+    .cluster-fuel-reserve-mark {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 16.7%;
+      background: rgba(255, 92, 56, 0.42);
+      border-right: 1px solid rgba(255, 160, 110, 0.7);
+      pointer-events: none;
+    }
+
+    .cluster-fuel-fill-lg {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #e7edf5 0%, #ffffff 100%);
+      transition: width 120ms linear, background 150ms ease;
+    }
+
+    .cluster-fuel-fill-lg.is-amber {
+      background: linear-gradient(90deg, #e89626 0%, #ffca62 100%);
+    }
+
+    .cluster-fuel-fill-lg.is-red {
+      background: linear-gradient(90deg, #e63529 0%, #ff6854 100%);
     }
 
     .cluster-svg {
       display: block;
       width: 100%;
       height: auto;
-      max-height: calc(18vh - 28px);
+      max-height: calc(22vh - 64px);
     }
 
     .cluster-num {
@@ -843,18 +939,30 @@
 
     @media (max-width: 640px) {
       .cluster-wrap {
-        width: min(86vw, 276px);
+        width: min(92vw, 304px);
         bottom: 8px;
-        max-height: 18vh;
+        max-height: 22vh;
       }
 
       .cluster-panel {
-        padding: 3px 5px 2px;
-        border-radius: 15px;
+        padding: 4px 6px 2px;
+        border-radius: 12px;
+      }
+
+      .cluster-fuel-liters-lg {
+        font-size: 12.5px;
+      }
+
+      .cluster-fuel-right {
+        font-size: 10.5px;
+      }
+
+      .cluster-fuel-track-lg {
+        height: 7px;
       }
 
       .cluster-svg {
-        max-height: calc(18vh - 26px);
+        max-height: calc(22vh - 58px);
       }
 
       .cluster-meta-strip {
@@ -1552,6 +1660,28 @@
       </div>
 
       <div class="cluster-panel">
+        <div id="cluster-fuel-bar-wrap" class="cluster-fuel-hdr-wrap">
+          <div class="cluster-fuel-hdr">
+            <div class="cluster-fuel-left">
+              <svg width="13" height="13" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" style="color:#ffcf88;align-self:center">
+                <rect x="1" y="1" width="7" height="10" rx="1"/>
+                <rect x="2.2" y="2.2" width="4.6" height="3" fill="#12151a"/>
+                <path d="M8,3.2 L10.2,3.2 L10.6,8.8 C10.6,9.6 9.8,10.2 9.2,9.4 L8.8,4.8" fill="none" stroke="currentColor" stroke-width="1.2"/>
+              </svg>
+              <span class="cluster-fuel-tag">FUEL</span>
+              <span id="cluster-fuel-wide-liters" class="cluster-fuel-liters-lg">90 L</span>
+            </div>
+            <div class="cluster-fuel-right">
+              <span id="cluster-fuel-wide-range">Range 38 km</span>
+              <span aria-hidden="true" style="opacity:0.45">·</span>
+              <span id="cluster-fuel-wide-station" class="cluster-fuel-station-lg">Fuel 5.0 km</span>
+            </div>
+          </div>
+          <div class="cluster-fuel-track-lg" aria-hidden="true">
+            <div class="cluster-fuel-reserve-mark"></div>
+            <div id="cluster-fuel-wide-fill" class="cluster-fuel-fill-lg"></div>
+          </div>
+        </div>
         <svg id="cluster-svg" class="cluster-svg" viewBox="0 0 464 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Speedometer and tachometer">
           <defs>
             <!-- Brushed translucent dark dial face (~65% opacity so road shows softly through) -->
@@ -1611,12 +1741,12 @@
               <path d="M8,3 L10.5,3 L11,8.5 C11,9.5 10,10 9.4,9.2 L9,4.5" fill="none" stroke="#ffffff" stroke-width="1.2" />
               <line x1="-1" y1="10.2" x2="9" y2="10.2" stroke="#ffffff" stroke-width="1.2" />
             </g>
-            <text class="cluster-num" x="67" y="173" fill="#eef2f7" font-size="9" font-weight="700" text-anchor="middle">E</text>
-            <text class="cluster-num" x="173" y="173" fill="#eef2f7" font-size="9" font-weight="700" text-anchor="middle">F</text>
-            <text id="cluster-fuel-liters" class="cluster-mono" x="120" y="151" fill="#eef2f7" font-size="9.5" font-weight="600" text-anchor="middle">90 L</text>
-            <path id="cluster-fuel-track" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="4.5" stroke-linecap="butt" />
-            <path id="cluster-fuel-reserve" fill="none" stroke="#ff6838" stroke-width="4.5" stroke-linecap="butt" />
-            <path id="cluster-fuel-fill" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="butt" />
+            <text class="cluster-num" x="67" y="173" fill="#eef2f7" font-size="9.5" font-weight="700" text-anchor="middle">E</text>
+            <text class="cluster-num" x="173" y="173" fill="#eef2f7" font-size="9.5" font-weight="700" text-anchor="middle">F</text>
+            <text id="cluster-fuel-liters" class="cluster-mono" x="120" y="152" fill="#eef2f7" font-size="11.5" font-weight="700" text-anchor="middle">90 L</text>
+            <path id="cluster-fuel-track" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="6.5" stroke-linecap="butt" />
+            <path id="cluster-fuel-reserve" fill="none" stroke="#ff6838" stroke-width="6.5" stroke-linecap="butt" />
+            <path id="cluster-fuel-fill" fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="butt" />
 
             <!-- Solid perimeter speedometer needle -->
             <g id="cluster-speed-needle" transform="rotate(138 120 106)">
@@ -1903,12 +2033,12 @@
     const STATION_FIRST_S = 5000;
     const STATION_MIN_SPACING = 12000;
     const STATION_MAX_SPACING = 18000;
-    const STATION_LATERAL_OFFSET = 50.0;
+    const STATION_LATERAL_OFFSET = 30.0;
     const STATION_ACCESS_HALF_LEN = 128.0;
-    const STATION_LANE_HALF_WIDTH = 4.2;
-    const STATION_APRON_HALF_X = 13.0;
+    const STATION_LANE_HALF_WIDTH = 4.4;
+    const STATION_APRON_HALF_X = 14.5;
     const STATION_APRON_HALF_S = 26.0;
-    const STATION_GAP_LEN = 30.0; // Entry & exit guardrail gap length (m)
+    const STATION_GAP_LEN = 38.0; // Entry & exit guardrail gap length (m)
 
     // Curvy road constants (Task 1)
     const ROAD_MIN_RADIUS = 60.0;
@@ -2565,7 +2695,7 @@
     const StationData = {
       stations: [],
       nextTargetS: STATION_FIRST_S,
-      // Single-valued smooth offset curve from main road centerline (0) -> side * 50m -> 0
+      // Single-valued smooth offset curve from main road centerline (0) -> side * STATION_LATERAL_OFFSET -> 0
       getAccessOffset(st, s) {
         const halfLen = STATION_ACCESS_HALF_LEN;
         const apHalf = STATION_APRON_HALF_S;
@@ -2577,6 +2707,12 @@
           : (1.0 - smoothstep(apHalf, halfLen, rel));
         return st.side * STATION_LATERAL_OFFSET * t;
       },
+      // Exact centerline lateral offset of the paved access bay road (includes bay shift beside pumps)
+      getAccessLaneOffset(st, s) {
+        const rel = Math.abs(s - st.sCenter);
+        const flatT = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, rel);
+        return this.getAccessOffset(st, s) - st.side * 3.4 * flatT;
+      },
       // Returns active station whose [sEntry..sExit] span contains s (with optional pad)
       getAtS(s, pad = 0) {
         for (let i = 0; i < this.stations.length; i++) {
@@ -2585,41 +2721,38 @@
         }
         return null;
       },
-      // True if (s, signedOffset) sits inside a station apron or curved access lane (keeps cozy island clear!)
+      // True if (s, signedOffset) sits inside a station apron or curved access lane (keeps apron/lane clear of greenery!)
       isClearanceBlocked(s, signedOffset, extraPad = 2.0) {
-        const st = this.getAtS(s, extraPad + 4.0);
+        const st = this.getAtS(s, extraPad + 6.0);
         if (!st) return false;
         const rel = Math.abs(s - st.sCenter);
-        // Apron check
-        if (rel <= STATION_APRON_HALF_S + extraPad) {
+        if (rel <= STATION_APRON_HALF_S + extraPad + 2.0) {
           const dLat = Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET);
-          if (dLat <= STATION_APRON_HALF_X + extraPad) return true;
+          if (dLat <= STATION_APRON_HALF_X + extraPad + 2.0) return true;
         }
-        // Curved access lane check
-        if (rel <= STATION_ACCESS_HALF_LEN + extraPad) {
-          const accLat = this.getAccessOffset(st, s);
-          if (Math.abs(signedOffset - accLat) <= STATION_LANE_HALF_WIDTH + extraPad + 1.4) return true;
+        if (rel <= STATION_ACCESS_HALF_LEN + extraPad + 4.0) {
+          const accLat = this.getAccessLaneOffset(st, s);
+          if (Math.abs(signedOffset - accLat) <= STATION_LANE_HALF_WIDTH + extraPad + 2.2) return true;
         }
         return false;
       },
-      // Returns flat terrain target blend under station apron & curved access lanes
-      applyTerrainFlatten(st, s, signedOffset, h) {
+      // Returns smooth terrain target blend under station apron & curved access lanes matching road height at entry/exit
+      applyTerrainFlatten(st, s, signedOffset, h, roadY = st.y) {
         const rel = Math.abs(s - st.sCenter);
-        const targetY = st.y - 0.08;
+        const flatT = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, rel);
+        const targetY = lerp((Number.isFinite(roadY) ? roadY : st.y) - 0.08, st.y - 0.08, flatT);
         let flatW = 0.0;
-        // Apron flat pad + smooth blend rim
-        if (rel <= STATION_APRON_HALF_S + 18.0) {
+        if (rel <= STATION_APRON_HALF_S + 20.0) {
           const dLatA = Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET);
-          const wS = 1.0 - smoothstep(STATION_APRON_HALF_S + 2.0, STATION_APRON_HALF_S + 18.0, rel);
-          const wL = 1.0 - smoothstep(STATION_APRON_HALF_X + 2.5, STATION_APRON_HALF_X + 18.0, dLatA);
+          const wS = 1.0 - smoothstep(STATION_APRON_HALF_S + 2.5, STATION_APRON_HALF_S + 20.0, rel);
+          const wL = 1.0 - smoothstep(STATION_APRON_HALF_X + 3.0, STATION_APRON_HALF_X + 20.0, dLatA);
           flatW = Math.max(flatW, wS * wL);
         }
-        // Access lane flat bed + gentle shoulder blend (leaves natural greenery island between road & apron!)
-        if (rel <= STATION_ACCESS_HALF_LEN + 8.0) {
-          const accLat = this.getAccessOffset(st, s);
+        if (rel <= STATION_ACCESS_HALF_LEN + 10.0) {
+          const accLat = this.getAccessLaneOffset(st, s);
           const dLane = Math.abs(signedOffset - accLat);
-          const wEnd = 1.0 - smoothstep(STATION_ACCESS_HALF_LEN - 2.0, STATION_ACCESS_HALF_LEN + 8.0, rel);
-          const wLane = 1.0 - smoothstep(STATION_LANE_HALF_WIDTH + 2.2, STATION_LANE_HALF_WIDTH + 10.5, dLane);
+          const wEnd = 1.0 - smoothstep(STATION_ACCESS_HALF_LEN - 2.0, STATION_ACCESS_HALF_LEN + 10.0, rel);
+          const wLane = 1.0 - smoothstep(STATION_LANE_HALF_WIDTH + 3.2, STATION_LANE_HALF_WIDTH + 13.5, dLane);
           flatW = Math.max(flatW, wEnd * wLane);
         }
         return flatW > 0.001 ? lerp(h, targetY, flatW) : h;
@@ -2630,11 +2763,9 @@
         while (this.nextTargetS <= targetS + 3000) {
           const idx = this.stations.length;
           const prevS = idx === 0 ? 0 : this.stations[idx - 1].sCenter;
-          // Search safe flat, straight, non-tunnel, non-bridge window respecting 12-18 km cap
           const minAllowed = idx === 0 ? 4400 : (prevS + STATION_MIN_SPACING);
           const maxAllowed = idx === 0 ? 5800 : (prevS + STATION_MAX_SPACING);
           const idealS = this.nextTargetS;
-          // Ensure road spline covers candidate search window
           if (RoadSystem.maxS < maxAllowed + 400) {
             RoadSystem.extendForward(maxAllowed + 400);
           }
@@ -2644,7 +2775,6 @@
           for (let cand = minAllowed; cand <= maxAllowed; cand += 80) {
             if (getTunnelSpanAtS(cand) || getTunnelSpanAtS(cand - 170) || getTunnelSpanAtS(cand + 170)) continue;
             if (getBridgeSpanAtS(cand) || getBridgeSpanAtS(cand - 170) || getBridgeSpanAtS(cand + 170)) continue;
-            // Measure flatness & straightness over entire access loop
             let maxAbsCurve = 0;
             let maxSlope = 0;
             const y0 = RoadSystem.sampleAtS(cand - 120).y;
@@ -2655,21 +2785,20 @@
               if (c > maxAbsCurve) maxAbsCurve = c;
             }
             maxSlope = Math.max(Math.abs(yMid - y0), Math.abs(y1 - yMid)) / 120.0;
-            // Prefer left side (-1 for Japan left-hand drive), switch to right (+1) if river/lake/coast blocks left
             const riv = getRiverInfoAtS(cand);
             const lak = getLakeInfoAtS(cand);
             const cst = getCoastInfoAtS(cand);
             let side = -1;
-            const leftBlocked = (riv.active && Math.abs(-STATION_LATERAL_OFFSET - riv.offset) < riv.halfWidth + 24)
-              || (lak.active && Math.abs(-STATION_LATERAL_OFFSET - lak.offset) < lak.halfWidth + 28)
+            const leftBlocked = (riv.active && Math.abs(-STATION_LATERAL_OFFSET - riv.offset) < riv.halfWidth + 20)
+              || (lak.active && Math.abs(-STATION_LATERAL_OFFSET - lak.offset) < lak.halfWidth + 24)
               || (cst.active && -STATION_LATERAL_OFFSET < -ROAD_HALF_WIDTH - 14);
-            const rightBlocked = (riv.active && Math.abs(STATION_LATERAL_OFFSET - riv.offset) < riv.halfWidth + 24)
-              || (lak.active && Math.abs(STATION_LATERAL_OFFSET - lak.offset) < lak.halfWidth + 28)
-              || (cst.active && STATION_LATERAL_OFFSET > cst.shoreOffset - 22);
+            const rightBlocked = (riv.active && Math.abs(STATION_LATERAL_OFFSET - riv.offset) < riv.halfWidth + 20)
+              || (lak.active && Math.abs(STATION_LATERAL_OFFSET - lak.offset) < lak.halfWidth + 24)
+              || (cst.active && STATION_LATERAL_OFFSET > cst.shoreOffset - 20);
             if (leftBlocked && !rightBlocked) side = 1;
             else if (leftBlocked && rightBlocked) continue;
             const distPenalty = Math.abs(cand - idealS) * 0.00015;
-            const score = maxAbsCurve * 420.0 + maxSlope * 55.0 + distPenalty;
+            const score = maxAbsCurve * 420.0 + maxSlope * 140.0 + distPenalty;
             if (score < bestScore) {
               bestScore = score;
               bestS = cand;
@@ -2714,8 +2843,8 @@
         if (!st) return null;
         const rel = Math.abs(s - st.sCenter);
         const onApron = rel <= STATION_APRON_HALF_S && Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET) <= STATION_APRON_HALF_X;
-        const accLat = this.getAccessOffset(st, s);
-        const onAccessLane = rel <= STATION_ACCESS_HALF_LEN + 2.0 && Math.abs(signedOffset - accLat) <= STATION_LANE_HALF_WIDTH + 0.8;
+        const accLat = this.getAccessLaneOffset(st, s);
+        const onAccessLane = rel <= STATION_ACCESS_HALF_LEN + 2.0 && Math.abs(signedOffset - accLat) <= STATION_LANE_HALF_WIDTH + 1.0;
         if (!onApron && !onAccessLane) return null;
         return { station: st, y: st.y + 0.09, onApron, onAccessLane };
       },
@@ -2851,9 +2980,9 @@
       }
 
       // Flatten terrain cleanly beneath tucked-away petrol stations & curved access lanes
-      const stNear = StationData.getAtS(nearest.s, 26.0);
+      const stNear = StationData.getAtS(nearest.s, 28.0);
       if (stNear) {
-        h = StationData.applyTerrainFlatten(stNear, nearest.s, nearest.signedOffset, h);
+        h = StationData.applyTerrainFlatten(stNear, nearest.s, nearest.signedOffset, h, nearest.y);
       }
 
       return h;
@@ -2870,6 +2999,28 @@
       const hD = getTerrainHeight(wx, wz - eps);
       const hU = getTerrainHeight(wx, wz + eps);
       return out.set(hL - hR, 2.0 * eps, hD - hU).normalize();
+    }
+
+    /**
+     * Exact triangle-interpolated height on the rendered CHUNK_SIZE / CHUNK_SEGMENTS
+     * terrain mesh so rocks & boulders on steep Mountain Pass slopes never hover above faceted quads.
+     */
+    function getTerrainMeshSurfaceHeight(wx, wz) {
+      const step = CHUNK_SIZE / CHUNK_SEGMENTS;
+      const gx = Math.floor(wx / step);
+      const gz = Math.floor(wz / step);
+      const u = (wx - gx * step) / step;
+      const v = (wz - gz * step) / step;
+      const x0 = gx * step;
+      const z0 = gz * step;
+      const hb = getTerrainHeight(x0 + step, z0);
+      const hc = getTerrainHeight(x0, z0 + step);
+      if (u + v <= 1.0) {
+        const ha = getTerrainHeight(x0, z0);
+        return ha + u * (hb - ha) + v * (hc - ha);
+      }
+      const hd = getTerrainHeight(x0 + step, z0 + step);
+      return hd + (1.0 - u) * (hc - hd) + (1.0 - v) * (hb - hd);
     }
 
     // =========================================================================
@@ -3248,18 +3399,25 @@
             }
           }
           if (stations && stations.length > 0) {
+            const stLat = CFG.stationLateralOffset || 30.0;
+            const stHalfLen = CFG.stationAccessHalfLen || 128.0;
+            const stApS = CFG.stationApronHalfS || 26.0;
+            const stApX = CFG.stationApronHalfX || 14.5;
+            const stLaneHW = CFG.stationLaneHalfWidth || 4.4;
             for (let i = 0; i < stations.length; i++) {
               const st = stations[i];
-              if (nearest.s >= st.sEntry - 26 && nearest.s <= st.sExit + 26) {
+              if (nearest.s >= st.sEntry - 28 && nearest.s <= st.sExit + 28) {
                 const rel = Math.abs(nearest.s - st.sCenter);
-                const tY = st.y - 0.08;
+                const flatT = 1.0 - smoothstep(stApS, stHalfLen, rel);
+                const tY = lerp(roadShelfY, st.y - 0.08, flatT);
                 let fw = 0;
-                if (rel <= 44) {
-                  fw = Math.max(fw, (1 - smoothstep(28, 44, rel)) * (1 - smoothstep(15.5, 31, Math.abs(nearest.signedOffset - st.side * 50))));
+                if (rel <= stApS + 20.0) {
+                  fw = Math.max(fw, (1 - smoothstep(stApS + 2.5, stApS + 20.0, rel)) * (1 - smoothstep(stApX + 3.0, stApX + 20.0, Math.abs(nearest.signedOffset - st.side * stLat))));
                 }
-                if (rel <= 136) {
-                  const accLat = rel <= 26 ? st.side * 50 : st.side * 50 * (1 - smoothstep(26, 128, rel));
-                  fw = Math.max(fw, (1 - smoothstep(126, 136, rel)) * (1 - smoothstep(6.4, 14.7, Math.abs(nearest.signedOffset - accLat))));
+                if (rel <= stHalfLen + 10.0) {
+                  const baseAcc = rel <= stApS ? st.side * stLat : st.side * stLat * (1 - smoothstep(stApS, stHalfLen, rel));
+                  const accLat = baseAcc - st.side * 3.4 * flatT;
+                  fw = Math.max(fw, (1 - smoothstep(stHalfLen - 2.0, stHalfLen + 10.0, rel)) * (1 - smoothstep(stLaneHW + 3.2, stLaneHW + 13.5, Math.abs(nearest.signedOffset - accLat))));
                 }
                 if (fw > 0.001) h = lerp(h, tY, fw);
               }
@@ -3384,6 +3542,30 @@
             const wx = baseWX + lx, wz = baseWZ + lz;
             const nr = queryNearest(samples, count, wx, wz);
             if (nr.dist < CFG.roadHalfWidth + 1.8) continue;
+            if (stations && stations.length > 0) {
+              const stLat = CFG.stationLateralOffset || 30.0;
+              const stHalfLen = CFG.stationAccessHalfLen || 128.0;
+              const stApS = CFG.stationApronHalfS || 26.0;
+              const stApX = CFG.stationApronHalfX || 14.5;
+              const stLaneHW = CFG.stationLaneHalfWidth || 4.4;
+              let blockedSt = false;
+              for (let si = 0; si < stations.length; si++) {
+                const st = stations[si];
+                if (nr.s >= st.sEntry - 8 && nr.s <= st.sExit + 8) {
+                  const rel = Math.abs(nr.s - st.sCenter);
+                  if (rel <= stApS + 4.5 && Math.abs(nr.signedOffset - st.side * stLat) <= stApX + 4.5) {
+                    blockedSt = true; break;
+                  }
+                  const flatT = 1.0 - smoothstep(stApS, stHalfLen, rel);
+                  const baseAcc = rel <= stApS ? st.side * stLat : st.side * stLat * (1 - smoothstep(stApS, stHalfLen, rel));
+                  const accLat = baseAcc - st.side * 3.4 * flatT;
+                  if (Math.abs(nr.signedOffset - accLat) <= stLaneHW + 4.0) {
+                    blockedSt = true; break;
+                  }
+                }
+              }
+              if (blockedSt) continue;
+            }
             if (getBridgeFactorAtS(spans, nr.s, 10).factor > 0.25) continue;
             if (getTunnelSpanFactor(spans, nr.s).outer > 0.1) continue;
             const riv = getRiverInfo(slots, spans, nr.s);
@@ -3532,7 +3714,12 @@
             chunkSegs: CHUNK_SEGMENTS,
             roadHalfWidth: ROAD_HALF_WIDTH,
             regionBlendWidth: REGION_BLEND_WIDTH,
-            regionDefs: REGION_DEFS
+            regionDefs: REGION_DEFS,
+            stationLateralOffset: STATION_LATERAL_OFFSET,
+            stationAccessHalfLen: STATION_ACCESS_HALF_LEN,
+            stationLaneHalfWidth: STATION_LANE_HALF_WIDTH,
+            stationApronHalfX: STATION_APRON_HALF_X,
+            stationApronHalfS: STATION_APRON_HALF_S
           };
           const count = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
           for (let i = 0; i < count; i++) {
@@ -3557,6 +3744,7 @@
       },
       pendingCount() { return this.callbacks.size; },
       _collectContextForRange(sMin, sMax) {
+        StationData.ensureUpToS(sMax + 600);
         const slotA = getRegionSlotAtS(sMin - 300);
         const slotB = getRegionSlotAtS(sMax + 300);
         const slots = [];
@@ -3852,8 +4040,9 @@
         const baseWX = cx * CHUNK_SIZE;
         const baseWZ = cz * CHUNK_SIZE;
 
-        // Ensure road spline covers this chunk's Z band (+ padding for smooth shelf queries)
+        // Ensure road spline & petrol stations cover this chunk's band (+ padding for smooth flattening)
         RoadSystem.ensureCoverageForZ(baseWZ - 50, baseWZ + CHUNK_SIZE + 50);
+        StationData.ensureUpToS(RoadSystem.maxS);
 
         // Plane spanning [0, CHUNK_SIZE] x [0, CHUNK_SIZE] in local chunk space
         const geom = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, CHUNK_SEGMENTS, CHUNK_SEGMENTS);
@@ -4056,7 +4245,19 @@
       },
 
       /**
-       * Streams chunks inside LOAD_RADIUS around the SUV and disposes distant ones.
+       * Minecraft-style directional chunk mask: keeps an immediate 3x3 ring around the SUV
+       * plus forward-biased terrain chunks along heading while pruning distant chunks behind.
+       */
+      isChunkWanted(dx, dz, fwdX, fwdZ, radius) {
+        if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1) return true;
+        if (Math.abs(dx) > radius || Math.abs(dz) > radius) return false;
+        const fwdProj = dx * fwdX + dz * fwdZ;
+        const sideProj = Math.abs(dx * -fwdZ + dz * fwdX);
+        return fwdProj >= -0.75 && fwdProj <= radius + 0.85 && sideProj <= Math.max(1.35, radius * 0.72 + 0.35);
+      },
+
+      /**
+       * Streams chunks inside the directional LOAD_RADIUS mask around the SUV and disposes distant ones.
        * When not forced, offloads generation to Web Workers and mounts max 2/frame.
        */
       update(carLocalX, carLocalZ, force = false) {
@@ -4081,11 +4282,12 @@
         this.lastCenterCX = centerCX;
         this.lastCenterCZ = centerCZ;
 
-        // Pre-extend road spline generously ahead of player (extra forward buffer for 180 km/h)
+        // Pre-extend road spline & petrol station metadata generously ahead of player
         const vFwdX = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? Math.sin(VehicleSystem.state.heading) : 0;
         const vFwdZ = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? -Math.cos(VehicleSystem.state.heading) : -1;
         const aheadExtra = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state && Math.abs(VehicleSystem.state.speed) > 22) ? 300 : 120;
         RoadSystem.ensureCoverageForZ(carWZ - (LOAD_RADIUS + 2) * CHUNK_SIZE - aheadExtra, carWZ + (LOAD_RADIUS + 2) * CHUNK_SIZE);
+        StationData.ensureUpToS(RoadSystem.maxS);
 
         // Load chunks ahead of the vehicle first so high-speed driving never pops scenery in
         const biasScale = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state)
@@ -4096,6 +4298,7 @@
         const coords = [];
         for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
           for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
+            if (!this.isChunkWanted(dx, dz, vFwdX, vFwdZ, LOAD_RADIUS)) continue;
             const pdx = dx - focusDX;
             const pdz = dz - focusDZ;
             coords.push({ cx: centerCX + dx, cz: centerCZ + dz, d2: pdx * pdx + pdz * pdz });
@@ -4144,16 +4347,16 @@
           }
         }
 
-        // Dispose chunks far outside active window
+        // Dispose chunks outside active directional window
         for (const chunk of this.chunks.values()) {
-          if (Math.abs(chunk.cx - centerCX) > DISPOSE_RADIUS || Math.abs(chunk.cz - centerCZ) > DISPOSE_RADIUS) {
+          if (!this.isChunkWanted(chunk.cx - centerCX, chunk.cz - centerCZ, vFwdX, vFwdZ, DISPOSE_RADIUS)) {
             this.disposeChunk(chunk);
           }
         }
       },
 
       /**
-       * Dispatches missing chunks inside LOAD_RADIUS nearest-first to the Web Worker pool
+       * Dispatches missing chunks inside directional LOAD_RADIUS nearest-first to the Web Worker pool
        * (with synchronous fallback) so distant terrain & scatter stream with zero stutter.
        */
       stepStream(carLocalX, carLocalZ, maxBuilds = 1) {
@@ -4163,10 +4366,14 @@
         const centerCZ = Math.floor(carWZ / CHUNK_SIZE);
 
         RoadSystem.ensureCoverageForZ(carWZ - (LOAD_RADIUS + 2) * CHUNK_SIZE, carWZ + (LOAD_RADIUS + 2) * CHUNK_SIZE);
+        StationData.ensureUpToS(RoadSystem.maxS);
 
+        const vFwdX = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? Math.sin(VehicleSystem.state.heading) : 0;
+        const vFwdZ = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? -Math.cos(VehicleSystem.state.heading) : -1;
         const missing = [];
         for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
           for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
+            if (!this.isChunkWanted(dx, dz, vFwdX, vFwdZ, LOAD_RADIUS)) continue;
             const cx = centerCX + dx;
             const cz = centerCZ + dz;
             const k = this.chunkKey(cx, cz);
@@ -4753,14 +4960,49 @@
           roughness: 0.25,
           metalness: 0.0
         });
-        this.tunnelLampHazeMat = new THREE.MeshBasicMaterial({
-          map: tTex.hazeTex,
-          color: 0xffb858,
+        this.tunnelLampHazeMat = new THREE.ShaderMaterial({
+          uniforms: {
+            uColor: { value: new THREE.Color(0xffb858) },
+            uOpacity: { value: 0.16 }
+          },
+          vertexShader: /* glsl */`
+            varying vec2 vUv;
+            varying vec3 vNormalV;
+            varying vec3 vViewPos;
+            void main() {
+              vUv = uv;
+              #ifdef USE_INSTANCING
+                mat4 mv = modelViewMatrix * instanceMatrix;
+                mat3 nMat = mat3(mv);
+              #else
+                mat4 mv = modelViewMatrix;
+                mat3 nMat = normalMatrix;
+              #endif
+              vec4 mvPos = mv * vec4(position, 1.0);
+              vViewPos = -mvPos.xyz;
+              vNormalV = normalize(nMat * normal);
+              gl_Position = projectionMatrix * mvPos;
+            }
+          `,
+          fragmentShader: /* glsl */`
+            uniform vec3 uColor;
+            uniform float uOpacity;
+            varying vec2 vUv;
+            varying vec3 vNormalV;
+            varying vec3 vViewPos;
+            void main() {
+              float radial = pow(abs(dot(normalize(vNormalV), normalize(vViewPos))), 1.75);
+              float vertFade = smoothstep(0.0, 0.34, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+              float alpha = radial * vertFade * uOpacity;
+              if (alpha < 0.002) discard;
+              gl_FragColor = vec4(uColor * alpha, alpha);
+            }
+          `,
           transparent: true,
-          opacity: 0.14,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
-          side: THREE.DoubleSide
+          side: THREE.FrontSide,
+          fog: false
         });
         this.tunnelRayMat = new THREE.MeshBasicMaterial({
           map: tTex.rayTex,
@@ -4803,8 +5045,8 @@
         this.tunnelLampHousingGeo = new THREE.BoxGeometry(0.64, 0.16, 2.55);
         this.tunnelLampGlowGeo = new THREE.BoxGeometry(0.42, 0.10, 2.15);
         this.tunnelLampGlowGeo.translate(0, -0.06, 0);
-        this.tunnelHazeConeGeo = new THREE.ConeGeometry(4.2, 6.2, 12, 1, true);
-        this.tunnelHazeConeGeo.translate(0, -3.15, 0);
+        this.tunnelHazeConeGeo = new THREE.ConeGeometry(1.45, 2.75, 16, 1, true);
+        this.tunnelHazeConeGeo.translate(0, -1.42, 0);
 
         this.tunnelPlaqueMats = new Map();
         this.activeTunnels = new Map();
@@ -4911,29 +5153,21 @@
           return { minOffset: -lim, maxOffset: lim, leftSolid: true, rightSolid: true, isTunnel: false, isBridge: true };
         }
 
-        // Guardrail gap ONLY at station entry & exit; cars behind the rail on the access road/apron drive freely
-        const st = StationData.getAtS(s, 4.0);
+        // Open petrol station side cleanly across [sEntry - 16 .. sExit + 16] so cars turn in, refuel, and merge freely
+        const st = StationData.getAtS(s, 16.0);
         if (st) {
-          const inEntryGap = s >= st.sEntry - 4.0 && s <= st.sEntry + STATION_GAP_LEN;
-          const inExitGap = s >= st.sExit - STATION_GAP_LEN && s <= st.sExit + 4.0;
           const curvSt = this.curveAtS(s);
           const onSharpSt = Math.abs(curvSt) >= 0.0055;
-          const hasMainGuard = regionId === 'mountain_pass' || onSharpSt;
+          const hasOppGuard = regionId === 'mountain_pass' || onSharpSt;
           const roadLim = (ROAD_HALF_WIDTH + 0.52) - carHalfW;
-          const outerStationBound = STATION_LATERAL_OFFSET + STATION_APRON_HALF_X + 3.0;
-          const onAccessSide = (st.side < 0 ? (curOffset <= -roadLim - 1.1) : (curOffset >= roadLim + 1.1));
-          const stationRailSolid = !inEntryGap && !inExitGap && !onAccessSide;
-          const minOff = st.side < 0
-            ? (stationRailSolid ? -roadLim : -outerStationBound)
-            : (hasMainGuard ? -roadLim : -34);
-          const maxOff = st.side > 0
-            ? (stationRailSolid ? roadLim : outerStationBound)
-            : (hasMainGuard ? roadLim : 34);
+          const outerStationBound = STATION_LATERAL_OFFSET + STATION_APRON_HALF_X + 2.5;
+          const minOff = st.side < 0 ? -outerStationBound : (hasOppGuard ? -roadLim : -34);
+          const maxOff = st.side > 0 ? outerStationBound : (hasOppGuard ? roadLim : 34);
           return {
             minOffset: minOff,
             maxOffset: maxOff,
-            leftSolid: st.side < 0 ? stationRailSolid : hasMainGuard,
-            rightSolid: st.side > 0 ? stationRailSolid : hasMainGuard,
+            leftSolid: st.side < 0 ? false : hasOppGuard,
+            rightSolid: st.side > 0 ? false : hasOppGuard,
             isTunnel: false,
             isBridge: false
           };
@@ -6319,16 +6553,12 @@
               }
             }
           } else if (!p0.isTunnel && !p1.isTunnel) {
-            // Profiled corrugated Japanese W-beam steel guardrails on Mountain Pass & outside of sharp bends
-              const stAtP = StationData.getAtS(p0.s, 4.0);
-              const inStationGap = stAtP && (
-                (p0.s >= stAtP.sEntry - 4 && p0.s <= stAtP.sEntry + STATION_GAP_LEN) ||
-                (p0.s >= stAtP.sExit - STATION_GAP_LEN && p0.s <= stAtP.sExit + 4)
-              );
+            // Profiled corrugated Japanese W-beam steel guardrails on Mountain Pass & outside of sharp bends (clear on station side)
+              const stAtP = StationData.getAtS(p0.s, 16.0);
               const curv0 = p0.curv || 0;
               const sharpBend = Math.abs(curv0) >= 0.0055;
-              const needLeft = p0.regionId === 'mountain_pass' || (sharpBend && curv0 > 0) || Boolean(stAtP && stAtP.side < 0);
-              const needRight = p0.regionId === 'mountain_pass' || (sharpBend && curv0 < 0) || Boolean(stAtP && stAtP.side > 0);
+              const needLeft = (p0.regionId === 'mountain_pass' || (sharpBend && curv0 > 0)) && !(stAtP && stAtP.side < 0);
+              const needRight = (p0.regionId === 'mountain_pass' || (sharpBend && curv0 < 0)) && !(stAtP && stAtP.side > 0);
             if (needLeft || needRight) {
               const slot = p0.regionId === 'mountain_pass' ? getRegionSlotAtS(p0.s) : null;
               const relS = slot ? (p0.s - slot.sStart) : 0;
@@ -6339,7 +6569,6 @@
               for (let side = -1; side <= 1; side += 2) {
                 if (side < 0 && !needLeft) continue;
                 if (side > 0 && !needRight) continue;
-                if (inStationGap && side === stAtP.side) continue;
                 const lat = (side > 0 && inOverlookGap) ? (8.3) : (ROAD_HALF_WIDTH + 0.54);
                 const bankY0 = -Math.sin(p0.bank || 0) * side * lat;
                 const bankY1 = -Math.sin(p1.bank || 0) * side * lat;
@@ -6384,15 +6613,11 @@
               }
             }
           } else if (!p.isTunnel) {
-            const stAtP = StationData.getAtS(p.s, 4.0);
-            const inStationGap = stAtP && (
-              (p.s >= stAtP.sEntry - 4 && p.s <= stAtP.sEntry + STATION_GAP_LEN) ||
-              (p.s >= stAtP.sExit - STATION_GAP_LEN && p.s <= stAtP.sExit + 4)
-            );
+            const stAtP = StationData.getAtS(p.s, 16.0);
             const curv = p.curv || 0;
             const sharpBend = Math.abs(curv) >= 0.0055;
-            const needLeft = p.regionId === 'mountain_pass' || (sharpBend && curv > 0) || Boolean(stAtP && stAtP.side < 0);
-            const needRight = p.regionId === 'mountain_pass' || (sharpBend && curv < 0) || Boolean(stAtP && stAtP.side > 0);
+            const needLeft = (p.regionId === 'mountain_pass' || (sharpBend && curv > 0)) && !(stAtP && stAtP.side < 0);
+            const needRight = (p.regionId === 'mountain_pass' || (sharpBend && curv < 0)) && !(stAtP && stAtP.side > 0);
             const slot = p.regionId === 'mountain_pass' ? getRegionSlotAtS(p.s) : null;
             const relS = slot ? (p.s - slot.sStart) : 0;
             const inOverlookGap = p.regionId === 'mountain_pass' && relS >= 210 && relS <= 245;
@@ -6400,7 +6625,6 @@
               if (side < 0 && !needLeft) continue;
               if (side > 0 && !needRight) continue;
               if (side > 0 && inOverlookGap) continue;
-              if (inStationGap && side === stAtP.side) continue;
               const lat = ROAD_HALF_WIDTH + 0.56;
               const bankY = -Math.sin(p.bank || 0) * side * lat;
               const rx = p.x + p.nx * side * lat;
@@ -6711,9 +6935,9 @@
         this.lastCenterIdx = centerIdx;
         this.syncTunnelsAroundS(nearest.s);
 
-        // Build chunks far ahead (700m = 14s at 180 km/h) so curving ribbons, bridges, and tunnels never pop in.
+        // Build chunks far ahead (600m) while trimming trailing chunks promptly behind the car
         // While driving, worker computes road/river/lake/sea typed arrays off the main thread.
-        for (let i = centerIdx - 2; i <= centerIdx + 7; i++) {
+        for (let i = centerIdx - 1; i <= centerIdx + 6; i++) {
           if (this.chunks.has(i)) continue;
           if (!force && WorldGenWorkerPool.workers.length > 0 && Math.abs(i - centerIdx) >= 2) {
             WorldGenWorkerPool.requestRoadChunk(i, (data) => {
@@ -6745,7 +6969,7 @@
           }
         }
         for (const ch of this.chunks.values()) {
-          if (ch.idx < centerIdx - 3 || ch.idx > centerIdx + 8) {
+          if (ch.idx < centerIdx - 2 || ch.idx > centerIdx + 7) {
             this.disposeRoadChunk(ch);
           }
         }
@@ -6842,6 +7066,7 @@
       group: null,
       activeStations: new Map(), // idx -> { st, group, markerRing, markerDisc, lamps, lights }
       assets: null,
+      lastScanS: null,
 
       init() {
         if (!this.group) {
@@ -6990,7 +7215,7 @@
           // Blend vertical height smoothly from main road height to station flat apron
           const rel = Math.abs(s - st.sCenter);
           const flatT = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, rel);
-          const off = StationData.getAccessOffset(st, s) - st.side * 3.4 * flatT;
+          const off = StationData.getAccessLaneOffset(st, s);
           const cx = sp.x + sp.nx * off;
           const cz = sp.z + sp.nz * off;
           const cy = lerp(sp.y + 0.095, st.y + 0.088, flatT);
@@ -6999,9 +7224,7 @@
 
           // Approximate lane tangent using finite difference for crisp perpendicular cross-section
           const spNext = RoadSystem.sampleAtS(s + 2.0);
-          const relNext = Math.abs((s + 2.0) - st.sCenter);
-          const flatNext = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, relNext);
-          const offNext = StationData.getAccessOffset(st, s + 2.0) - st.side * 3.4 * flatNext;
+          const offNext = StationData.getAccessLaneOffset(st, s + 2.0);
           const tx = (spNext.x + spNext.nx * offNext) - cx;
           const tz = (spNext.z + spNext.nz * offNext) - cz;
           const tLen = Math.hypot(tx, tz) || 1;
@@ -7182,14 +7405,14 @@
         }
         localDisposables.push(vendGeo, vendFrontGeo);
 
-        // Tall Mori Sekiyu price/beacon totem sign at the edge of the apron
+        // Tall Mori Sekiyu price/beacon totem sign placed on the outer back corner by the shop so the entry bay is unobstructed
         const totemGeo = new THREE.BoxGeometry(1.1, 6.2, 2.2);
         const totem = new THREE.Mesh(totemGeo, a.greenMat);
-        totem.position.set(-outDir * 7.8, 3.1, 14.5);
+        totem.position.set(outDir * 10.6, 3.1, 16.5);
         site.add(totem);
         const totemCapGeo = new THREE.BoxGeometry(1.2, 1.1, 2.3);
         const totemCap = new THREE.Mesh(totemCapGeo, a.redMat);
-        totemCap.position.set(-outDir * 7.8, 5.7, 14.5);
+        totemCap.position.set(outDir * 10.6, 5.7, 16.5);
         site.add(totemCap);
         localDisposables.push(totemGeo, totemCapGeo);
 
@@ -7208,14 +7431,14 @@
         localDisposables.push(lampPoleGeo, lampHeadGeo);
 
         // Glowing animated pulsing ring marker beside the pumps (stop here to refuel!)
-        const ringGeo = new THREE.RingGeometry(2.35, 2.88, 36);
+        const ringGeo = new THREE.RingGeometry(2.55, 3.20, 36);
         ringGeo.rotateX(-Math.PI / 2);
         const markerRing = new THREE.Mesh(ringGeo, a.markerRingMat);
         markerRing.position.set(-outDir * 3.4, 0.15, 0);
         site.add(markerRing);
         localDisposables.push(ringGeo);
 
-        const discGeo = new THREE.CircleGeometry(2.4, 32);
+        const discGeo = new THREE.CircleGeometry(2.6, 32);
         discGeo.rotateX(-Math.PI / 2);
         const markerDisc = new THREE.Mesh(discGeo, a.markerDiscMat);
         markerDisc.position.set(-outDir * 3.4, 0.13, 0);
@@ -7248,6 +7471,7 @@
       },
 
       syncOriginOffset() {
+        this.lastScanS = null;
         for (const rec of this.activeStations.values()) {
           rec.group.position.set(-worldOrigin.x, 0, -worldOrigin.z);
         }
@@ -7258,32 +7482,36 @@
         const wx = worldOrigin.x + carLocalX;
         const wz = worldOrigin.z + carLocalZ;
         const curS = RoadSystem.queryNearest(wx, wz).s;
-        StationData.ensureUpToS(curS + 2200);
-
-        // Mount stations within 2400m (ensures "Fuel 2 km" sign is always visible!)
-        const wanted = new Set();
-        for (let i = 0; i < StationData.stations.length; i++) {
-          const st = StationData.stations[i];
-          if (Math.abs(st.sCenter - curS) <= 2450) {
-            wanted.add(st.idx);
-            if (!this.activeStations.has(st.idx)) {
-              this.activeStations.set(st.idx, this.buildStationGroup(st));
+        if (this.lastScanS === null || Math.abs(curS - this.lastScanS) >= 80) {
+          this.lastScanS = curS;
+          StationData.ensureUpToS(curS + 2200);
+          // Mount stations within 2400m (ensures "Fuel 2 km" sign is always visible!)
+          const wanted = new Set();
+          for (let i = 0; i < StationData.stations.length; i++) {
+            const st = StationData.stations[i];
+            if (Math.abs(st.sCenter - curS) <= 2450) {
+              wanted.add(st.idx);
+              if (!this.activeStations.has(st.idx)) {
+                this.activeStations.set(st.idx, this.buildStationGroup(st));
+              }
             }
           }
-        }
-        for (const [idx, rec] of Array.from(this.activeStations.entries())) {
-          if (!wanted.has(idx)) this.disposeStation(rec);
+          for (const [idx, rec] of Array.from(this.activeStations.entries())) {
+            if (!wanted.has(idx)) this.disposeStation(rec);
+          }
         }
 
-        // Animate glowing marker ring & warm night lights
+        // Animate glowing marker ring & warm night lights only for stations near player
         const nightBoost = todCurrent ? Math.max(0, 1.0 - todCurrent.skyOpacity * 0.9) : 0;
         const lightInt = lerp(0.0, 22.0, nightBoost);
         const pulse = 1.0 + Math.sin(timeSec * 3.1) * 0.08;
         const refuelling = typeof FuelSystem !== 'undefined' && FuelSystem.refuelling;
         for (const rec of this.activeStations.values()) {
-          rec.markerRing.scale.set(pulse, 1, pulse);
+          const isClose = Math.abs(rec.st.sCenter - curS) <= 260;
+          if (isClose) rec.markerRing.scale.set(pulse, 1, pulse);
           if (rec.lights) {
-            for (let i = 0; i < rec.lights.length; i++) rec.lights[i].intensity = lightInt;
+            const li = isClose ? lightInt : 0;
+            for (let i = 0; i < rec.lights.length; i++) rec.lights[i].intensity = li;
           }
         }
         if (this.assets) {
@@ -7295,6 +7523,7 @@
       },
 
       reset() {
+        this.lastScanS = null;
         for (const rec of Array.from(this.activeStations.values())) {
           this.disposeStation(rec);
         }
@@ -7429,8 +7658,8 @@
         const speedAbs = Math.abs(carState.speed);
 
         // Check if parked on the glowing ring marker beside the pumps
-        const onMarker = Boolean(nearSt && Math.hypot(wx - nearSt.markerX, wz - nearSt.markerZ) <= 5.0);
-        if (onMarker && speedAbs < 0.38 && this.liters < FUEL_TANK_LITERS - 0.01) {
+        const onMarker = Boolean(nearSt && Math.hypot(wx - nearSt.markerX, wz - nearSt.markerZ) <= 6.8);
+        if (onMarker && speedAbs < 0.75 && this.liters < FUEL_TANK_LITERS - 0.01) {
           if (!this.refuelling) {
             this.refuelling = true;
             this.refuelAdded = 0;
@@ -7509,6 +7738,7 @@
             st.y = getDrivableSurfaceHeight(nextSt.markerX, nextSt.markerZ);
             VehicleSystem.syncTransforms();
             CameraController.snapToCar();
+            forceShadowRefresh = true;
           }
           this.liters = FUEL_ROADSIDE_RESCUE_L;
           this.warnAmberPlayed = true;
@@ -10731,7 +10961,7 @@
         const q = (typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'medium';
         const curReg = getRegionAtS(RoadSystem.queryNearest(carWX, carWZ).s).id;
         const denseView = (curReg === 'jungle_forest' || curReg === 'cedar_forest');
-        const lodDist = q === 'low' ? (denseView ? 80 : 108) : (denseView ? 98 : 148);
+        const lodDist = q === 'low' ? (denseView ? 68 : 96) : (denseView ? 84 : 124);
         const lodDistSq = lodDist * lodDist;
         for (const entry of this.activeChunkLODs.values()) {
           const dx = entry.cx - carWX;
@@ -11220,7 +11450,7 @@
             rPos.setXYZ(i, vx, vy, vz);
           }
           rg.computeVertexNormals();
-          rg.translate(0, 0.20, 0);
+          rg.translate(0, -0.08, 0);
           this.geoms.rockVariants.push(rg);
         }
         this.geoms.rock = this.geoms.rockVariants[0];
@@ -12678,7 +12908,7 @@
         const isClearOfRoadAndWater = (wx, wz, minRoadDist, riverPad = 4.5, allowOnBridge = false) => {
           const road = RoadSystem.queryNearest(wx, wz);
           if (!allowOnBridge && getBridgeFactorAtS(road.s, 10).factor > 0.25) return null;
-          if (StationData.isClearanceBlocked(road.s, road.signedOffset, 2.8)) return null;
+          if (StationData.isClearanceBlocked(road.s, road.signedOffset, 5.2)) return null;
           const tun = getTunnelSpanFactor(road.s);
           const roofH = tun.span ? getTerrainHeight(wx, wz) : -9999;
           const isHighTunnelRidge = Boolean(
@@ -13709,12 +13939,12 @@
               const wx = sp.x + sp.nx * lat;
               const wz = sp.z + sp.nz * lat;
               if (!inChunk(wx, wz, 1.2)) continue;
-              const y = getTerrainHeight(wx, wz);
-              const yEdge = getTerrainHeight(wx - sp.nx * side * 2.2, wz - sp.nz * side * 2.2);
+              const y = getTerrainMeshSurfaceHeight(wx, wz);
+              const yEdge = getTerrainMeshSurfaceHeight(wx - sp.nx * side * 2.2, wz - sp.nz * side * 2.2);
               const yBase = Math.min(y, yEdge);
               getTerrainNormal(wx, wz, _v1);
               const bScale = 1.45 + rng() * 1.65;
-              const sink = 1.25 + (1.0 - _v1.y) * 3.6 + bScale * 0.22;
+              const sink = 1.45 + (1.0 - _v1.y) * 3.8 + bScale * 0.26;
               _dummy.position.set(wx - baseWX, yBase - sink, wz - baseWZ);
               _dummy.rotation.set((rng() - 0.5) * 0.28, rng() * Math.PI * 2, (rng() - 0.5) * 0.28);
               _dummy.scale.set(bScale * (0.95 + rng() * 0.3), bScale * (0.88 + rng() * 0.34), bScale * (0.92 + rng() * 0.3));
@@ -13746,7 +13976,7 @@
           }
 
           // Extra interior slender forest depth filling slopes so no bare hillside or sky leaks through the sides
-          const deepCount = Math.round(105 * qMult);
+          const deepCount = Math.round(72 * qMult);
           for (let d = 0; d < deepCount; d++) {
             const lx = 2 + rng() * (CHUNK_SIZE - 4);
             const lz = 2 + rng() * (CHUNK_SIZE - 4);
@@ -13798,7 +14028,7 @@
 
           // Thick layered undergrowth right up to the ragged gravel edge (large ferns, broadleaf hostas, tall grass & shrubs)
           // Left side keeps |lat| >= 3.85m so SUV driving in left lane (-2.15m) stays completely clear!
-          const vergeStep = qSetting === 'low' ? 4.4 : 2.2;
+          const vergeStep = qSetting === 'low' ? 5.2 : 2.8;
           for (let vrs = minS; vrs <= maxS; vrs += vergeStep) {
             if (getRegionAtS(vrs).id !== 'jungle_forest') continue;
             if (getBridgeFactorAtS(vrs, 6).factor > 0.25 || getTunnelSpanFactor(vrs).outer > 0.15) continue;
@@ -13852,7 +14082,7 @@
           }
 
           // Floor ferns, broadleaf plants & understory shrubs carpeting the jungle interior slopes
-          const floorCount = Math.round(115 * qMult);
+          const floorCount = Math.round(76 * qMult);
           for (let f = 0; f < floorCount; f++) {
             const lx = 2 + rng() * (CHUNK_SIZE - 4);
             const lz = 2 + rng() * (CHUNK_SIZE - 4);
@@ -14127,9 +14357,9 @@
         // Irregular clustered interior tree scatter (NO regular grid rows!) across all forest & countryside biomes
         const isDenseBiome = (chunkRegion === 'jungle_forest' || chunkRegion === 'cedar_forest');
         const isForestBiome = (chunkRegion === 'jungle_forest' || chunkRegion === 'cedar_forest' || chunkRegion === 'shrine_forest');
-        const baseTreeCount = chunkRegion === 'jungle_forest' ? 115
-          : (chunkRegion === 'cedar_forest' ? 92
-          : (chunkRegion === 'shrine_forest' ? 62
+        const baseTreeCount = chunkRegion === 'jungle_forest' ? 82
+          : (chunkRegion === 'cedar_forest' ? 70
+          : (chunkRegion === 'shrine_forest' ? 52
           : (chunkRegion === 'mountain_pass' ? 54
           : (chunkRegion === 'river_valley' ? 34
           : (chunkRegion === 'lake_shore' ? 26
@@ -14237,15 +14467,21 @@
           if (!chk) continue;
           if (!canPlace(lx, lz, 1.6)) continue;
 
-          const y = getTerrainHeight(wx, wz);
+          const yMesh = getTerrainMeshSurfaceHeight(wx, wz);
+          const rSign = chk.road.signedOffset >= 0 ? 1 : -1;
+          const yLow = Math.min(
+            yMesh,
+            getTerrainMeshSurfaceHeight(wx - chk.road.nx * rSign * 1.15, wz - chk.road.nz * rSign * 1.15),
+            getTerrainMeshSurfaceHeight(wx + chk.road.nx * rSign * 1.15, wz + chk.road.nz * rSign * 1.15)
+          );
           getTerrainNormal(wx, wz, _v1);
-          if (_v1.y < (chunkRegion === 'jungle_forest' ? 0.38 : 0.72)) continue;
-          const big = chunkRegion === 'mountain_pass' ? 1.32 : (chunkRegion === 'jungle_forest' ? 1.48 : 1.0);
-          const sx = (0.68 + rng() * 1.42) * big;
-          const sy = (0.58 + rng() * 0.96) * big;
-          const sz = (0.68 + rng() * 1.42) * big;
-          _dummy.position.set(lx, y - (0.58 + (1.0 - _v1.y) * 1.95), lz);
-          _dummy.rotation.set((rng() - 0.5) * 0.28, rng() * Math.PI * 2, (rng() - 0.5) * 0.28);
+          if (_v1.y < (chunkRegion === 'jungle_forest' ? 0.48 : 0.78)) continue;
+          const big = chunkRegion === 'mountain_pass' ? 1.24 : (chunkRegion === 'jungle_forest' ? 1.42 : 1.0);
+          const sx = (0.68 + rng() * 1.38) * big;
+          const sy = (0.58 + rng() * 0.92) * big;
+          const sz = (0.68 + rng() * 1.38) * big;
+          _dummy.position.set(lx, yLow - (0.72 * sy + (1.0 - _v1.y) * 2.6), lz);
+          _dummy.rotation.set((rng() - 0.5) * 0.24, rng() * Math.PI * 2, (rng() - 0.5) * 0.24);
           _dummy.scale.set(sx, sy, sz);
           _dummy.updateMatrix();
           rockVariants[Math.floor(rng() * 3)].push({ mat: _dummy.matrix.clone(), shade: 0.42 + rng() * 0.28 });
@@ -14354,7 +14590,7 @@
             for (let i = 0; i < pItems.length; i++) allPineItems.push(pItems[i]);
             addInst(this.makeInstanced(this.geoms.pineTrunkVariants[v], this.mats.trunk, pItems, true, true), hiTreeGroup);
             const pMesh = addInst(this.makeInstanced(
-              this.geoms.pineCanopyVariants[v], this.mats.pineCanopy, pItems, true, true,
+              this.geoms.pineCanopyVariants[v], this.mats.pineCanopy, pItems, false, true,
               (item, col) => {
                 col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
                 col.offsetHSL(item.jitter * 0.15, item.jitter * 0.2, item.jitter * 0.35);
@@ -14371,7 +14607,7 @@
             for (let i = 0; i < bItems.length; i++) allBroadItems.push(bItems[i]);
             addInst(this.makeInstanced(this.geoms.broadTrunkVariants[v], this.mats.trunk, bItems, true, true), hiTreeGroup);
             const bMesh = addInst(this.makeInstanced(
-              this.geoms.broadCanopyVariants[v], this.mats.seasonalCanopy, bItems, true, true,
+              this.geoms.broadCanopyVariants[v], this.mats.seasonalCanopy, bItems, false, true,
               (item, col) => {
                 col.setHex(climate.seasonalPalette[item.colorIdx % climate.seasonalPalette.length]);
                 col.offsetHSL(item.jitter * 0.12, item.jitter * 0.15, item.jitter * 0.30);
@@ -14399,7 +14635,7 @@
             : (arch.canopyMat === 'palm' ? this.mats.palm
             : (arch.canopyMat === 'fern' ? this.mats.fern : this.mats.forestLeaf));
           addInst(this.makeInstanced(
-            arch.canopy, cMat, items, !arch.isLog, true,
+            arch.canopy, cMat, items, false, true,
             (item, col) => {
               col.setHex(item.leafHex);
               col.offsetHSL(item.jitter * 0.14, item.jitter * 0.18, item.jitter * 0.24);
@@ -14470,7 +14706,7 @@
 
         addInst(this.makeInstanced(this.geoms.bambooCulm, this.mats.bambooCulm, bamboos, false, true));
         const bambooLeafMesh = addInst(this.makeInstanced(
-          this.geoms.bambooLeaf, this.mats.bambooLeaf, bamboos, true, true,
+          this.geoms.bambooLeaf, this.mats.bambooLeaf, bamboos, false, true,
           (item, col) => {
             col.setHex(climate.pinePalette[item.colorIdx % climate.pinePalette.length]);
             col.offsetHSL(0.05, 0.12, 0.08 + item.jitter * 0.2);
@@ -14504,8 +14740,8 @@
         addInst(this.makeInstanced(this.geoms.vendingBody, this.mats.barnWall, vendings, true, true, (i, c) => c.setHex(i.tint)));
         addInst(this.makeInstanced(this.geoms.vendingGlow, this.mats.vendingGlow, vendings, false, false));
 
-        addInst(this.makeInstanced(this.geoms.stoneWall, this.mats.stone, walls, true, true));
-        addInst(this.makeInstanced(this.geoms.utilityPole, this.mats.stone, poles, true, true));
+        addInst(this.makeInstanced(this.geoms.stoneWall, this.mats.stone, walls, false, true));
+        addInst(this.makeInstanced(this.geoms.utilityPole, this.mats.stone, poles, false, true));
 
         // Farm buildings, rice paddies, crop fields, canals, windmills
         addInst(this.makeInstanced(this.geoms.barnBody, this.mats.barnWall, barns, true, true, (i, c) => c.setHex(i.tint)));
@@ -14552,7 +14788,7 @@
         for (let rv = 0; rv < 3; rv++) {
           if (rockVariants[rv].length > 0) {
             addInst(this.makeInstanced(
-              this.geoms.rockVariants[rv], this.mats.rock, rockVariants[rv], true, true,
+              this.geoms.rockVariants[rv], this.mats.rock, rockVariants[rv], false, true,
               (item, col) => {
                 if (chunkRegion === 'jungle_forest') {
                   col.setRGB(item.shade * 0.42, item.shade * 0.54, item.shade * 0.40);
@@ -14633,7 +14869,7 @@
             (item, col) => col.setHex(item.barkHex)
           ), hiTreeGroup);
           addInst(this.makeInstanced(
-            this.geoms.jungleSlender[sv].canopy, this.mats.leafyBranch, items, true, true,
+            this.geoms.jungleSlender[sv].canopy, this.mats.leafyBranch, items, false, true,
             (item, col) => {
               col.setHex(item.leafHex);
               col.offsetHSL(item.jitter * 0.08, item.jitter * 0.14, item.jitter * 0.22);
@@ -14653,7 +14889,7 @@
             (item, col) => col.setHex(item.barkHex)
           ), hiTreeGroup);
           addInst(this.makeInstanced(
-            this.geoms.jungleConifer.canopy, this.mats.coniferBough, jungleConiferItems, true, true,
+            this.geoms.jungleConifer.canopy, this.mats.coniferBough, jungleConiferItems, false, true,
             (item, col) => col.setHex(item.leafHex)
           ), hiTreeGroup);
           addInst(this.makeInstanced(
@@ -15340,6 +15576,9 @@
     let planarRT = null;
     let planarCam = null;
     let planarFrameCounter = 0;
+    let shadowFrameCounter = 0;
+    let forceShadowRefresh = true;
+    let _lastAtmoTickAt = 0;
     const planarReflUniforms = {
       uPlanarMap: { value: null },
       uPlanarRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
@@ -15544,7 +15783,9 @@
       renderer.setPixelRatio(1);
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
       container.appendChild(renderer.domElement);
 
       // Context loss safety
@@ -15892,7 +16133,6 @@
           planarRT.setSize(pw, ph);
         }
         planarReflUniforms.uPlanarRes.value.set(sw, sh);
-        planarReflUniforms.uPlanarEnabled.value = (!isSoftwareGl && q !== 'low') ? 1.0 : 0.0;
       }
     }
 
@@ -15908,6 +16148,7 @@
           sunLight.shadow.map = null;
         }
       }
+      if (renderer.shadowMap && renderer.shadowMap.enabled) forceShadowRefresh = true;
       if (bloomPass) bloomPass.enabled = q !== 'low';
       if (fxaaPass) fxaaPass.enabled = q !== 'high';
       if (smaaPass) smaaPass.enabled = q === 'high';
@@ -16533,49 +16774,100 @@
       if (renderer && renderer.info) {
         renderer.info.reset();
       }
+      if (renderer && renderer.shadowMap && renderer.shadowMap.enabled) {
+        if (forceShadowRefresh || (shadowFrameCounter++ % 2 === 0)) {
+          renderer.shadowMap.needsUpdate = true;
+          forceShadowRefresh = false;
+        }
+      }
+
+      // Fast behind-camera terrain/scatter chunk culling beyond immediate 3x3 ring
+      if (camera && typeof TerrainSystem !== 'undefined' && TerrainSystem.chunks && TerrainSystem.chunks.size > 0 && typeof VehicleSystem !== 'undefined' && VehicleSystem.state) {
+        const carCX = Math.floor((worldOrigin.x + VehicleSystem.state.localX) / CHUNK_SIZE);
+        const carCZ = Math.floor((worldOrigin.z + VehicleSystem.state.localZ) / CHUNK_SIZE);
+        camera.getWorldDirection(_v1);
+        const cfx = _v1.x, cfz = _v1.z;
+        const cpx = camera.position.x, cpz = camera.position.z;
+        for (const chunk of TerrainSystem.chunks.values()) {
+          if (Math.abs(chunk.cx - carCX) <= 1 && Math.abs(chunk.cz - carCZ) <= 1) {
+            chunk.container.visible = true;
+          } else {
+            const ccx = chunk.container.position.x + CHUNK_SIZE * 0.5 - cpx;
+            const ccz = chunk.container.position.z + CHUNK_SIZE * 0.5 - cpz;
+            chunk.container.visible = (ccx * cfx + ccz * cfz) >= -110.0;
+          }
+        }
+      }
+
       if (isSoftwareGl) {
+        planarReflUniforms.uPlanarEnabled.value = 0.0;
         renderer.render(scene, camera);
         return;
       }
 
-      // Half-resolution planar reflection mirror pass for water, rice paddies & damp road patches
+      // Conditional half-resolution planar reflection mirror pass (only when water, paddies, or wet tunnels are nearby)
       const q = userSettings.quality || 'medium';
-      const doPlanar = q !== 'low' && planarRT && planarCam &&
-        (q === 'high' || (planarFrameCounter++ % 2 === 0));
-      if (doPlanar) {
-        const carY = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? VehicleSystem.state.y : 0;
-        const waterY = carY - 0.15;
-        planarCam.fov = camera.fov;
-        planarCam.aspect = camera.aspect;
-        planarCam.near = camera.near;
-        planarCam.far = camera.far;
-        planarCam.position.set(camera.position.x, 2 * waterY - camera.position.y, camera.position.z);
-        camera.getWorldDirection(_v1);
-        _v2.set(
-          planarCam.position.x + _v1.x * 40,
-          planarCam.position.y - _v1.y * 40,
-          planarCam.position.z + _v1.z * 40
+      let hasWaterOrWetTunnel = false;
+      if (q !== 'low' && typeof VehicleSystem !== 'undefined' && VehicleSystem.state && typeof RoadSystem !== 'undefined') {
+        const carWX = worldOrigin.x + VehicleSystem.state.localX;
+        const carWZ = worldOrigin.z + VehicleSystem.state.localZ;
+        const curS = RoadSystem.queryNearest(carWX, carWZ).s;
+        const carTun = getTunnelSpanFactor(curS);
+        const reg = getRegionAtS(curS);
+        hasWaterOrWetTunnel = Boolean(
+          carTun.bore > 0.02 ||
+          reg.id === 'rice_farmland' ||
+          reg.id === 'river_valley' ||
+          reg.id === 'lake_shore' ||
+          reg.id === 'coast' ||
+          getRiverInfoAtS(curS).active ||
+          getRiverInfoAtS(curS + 160).active ||
+          getLakeInfoAtS(curS).active ||
+          getLakeInfoAtS(curS + 160).active ||
+          getCoastInfoAtS(curS).active ||
+          getCoastInfoAtS(curS + 160).active
         );
-        planarCam.up.set(0, 1, 0);
-        planarCam.lookAt(_v2);
-        planarCam.updateProjectionMatrix();
+      }
 
-        // Hide water materials during mirror pass to avoid WebGL feedback loops
-        const prevRw = RoadSystem.waterMat ? RoadSystem.waterMat.visible : true;
-        const prevSw = ScatterSystem.mats.water ? ScatterSystem.mats.water.visible : true;
-        const prevRoadE = planarReflUniforms.uPlanarEnabled.value;
-        if (RoadSystem.waterMat) RoadSystem.waterMat.visible = false;
-        if (ScatterSystem.mats.water) ScatterSystem.mats.water.visible = false;
+      if (!hasWaterOrWetTunnel || q === 'low' || !planarRT || !planarCam) {
         planarReflUniforms.uPlanarEnabled.value = 0.0;
+      } else {
+        planarReflUniforms.uPlanarEnabled.value = 1.0;
+        const planarStep = q === 'high' ? 2 : 3;
+        if (planarFrameCounter++ % planarStep === 0) {
+          const carY = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? VehicleSystem.state.y : 0;
+          const waterY = carY - 0.15;
+          planarCam.fov = camera.fov;
+          planarCam.aspect = camera.aspect;
+          planarCam.near = camera.near;
+          planarCam.far = camera.far;
+          planarCam.position.set(camera.position.x, 2 * waterY - camera.position.y, camera.position.z);
+          camera.getWorldDirection(_v1);
+          _v2.set(
+            planarCam.position.x + _v1.x * 40,
+            planarCam.position.y - _v1.y * 40,
+            planarCam.position.z + _v1.z * 40
+          );
+          planarCam.up.set(0, 1, 0);
+          planarCam.lookAt(_v2);
+          planarCam.updateProjectionMatrix();
 
-        renderer.setRenderTarget(planarRT);
-        renderer.clear();
-        renderer.render(scene, planarCam);
-        renderer.setRenderTarget(null);
+          // Hide water materials during mirror pass to avoid WebGL feedback loops
+          const prevRw = RoadSystem.waterMat ? RoadSystem.waterMat.visible : true;
+          const prevSw = ScatterSystem.mats.water ? ScatterSystem.mats.water.visible : true;
+          if (RoadSystem.waterMat) RoadSystem.waterMat.visible = false;
+          if (ScatterSystem.mats.water) ScatterSystem.mats.water.visible = false;
+          planarReflUniforms.uPlanarEnabled.value = 0.0;
 
-        if (RoadSystem.waterMat) RoadSystem.waterMat.visible = prevRw;
-        if (ScatterSystem.mats.water) ScatterSystem.mats.water.visible = prevSw;
-        planarReflUniforms.uPlanarEnabled.value = prevRoadE;
+          renderer.setRenderTarget(planarRT);
+          renderer.clear();
+          renderer.render(scene, planarCam);
+          renderer.setRenderTarget(null);
+
+          if (RoadSystem.waterMat) RoadSystem.waterMat.visible = prevRw;
+          if (ScatterSystem.mats.water) ScatterSystem.mats.water.visible = prevSw;
+          planarReflUniforms.uPlanarEnabled.value = 1.0;
+        }
       }
 
       composer.render();
@@ -17334,6 +17626,10 @@
         this.fuelLitersEl = document.getElementById('cluster-fuel-liters');
         this.fuelRangeEl = document.getElementById('cluster-fuel-range');
         this.nextStationEl = document.getElementById('cluster-next-station');
+        this.fuelWideLitersEl = document.getElementById('cluster-fuel-wide-liters');
+        this.fuelWideRangeEl = document.getElementById('cluster-fuel-wide-range');
+        this.fuelWideStationEl = document.getElementById('cluster-fuel-wide-station');
+        this.fuelWideFillEl = document.getElementById('cluster-fuel-wide-fill');
         if (fuelTrack) fuelTrack.setAttribute('d', this.arcPath(lcx, dcy, 82, 126, 54));
         if (fuelRes) fuelRes.setAttribute('d', this.arcPath(lcx, dcy, 82, 126, 114));
         if (this.fuelFillEl) this.fuelFillEl.setAttribute('d', this.arcPath(lcx, dcy, 82, 113, 64));
@@ -17463,6 +17759,18 @@
           this.fuelLitersEl.textContent = fUnlimited ? '∞ L' : `${Math.round(fLiters)} L`;
           this.fuelLitersEl.setAttribute('fill', lowRed ? '#ff6a5c' : (lowAmber ? '#ffd07a' : '#eef2f7'));
         }
+        if (this.fuelWideFillEl) {
+          this.fuelWideFillEl.style.width = `${(fPct * 100).toFixed(1)}%`;
+          this.fuelWideFillEl.classList.toggle('is-amber', lowAmber);
+          this.fuelWideFillEl.classList.toggle('is-red', lowRed);
+          this.fuelWideFillEl.classList.toggle('fuel-blink', lowRed);
+        }
+        if (this.fuelWideLitersEl) {
+          this.fuelWideLitersEl.textContent = fUnlimited ? '∞ L' : `${Math.round(fLiters)} L`;
+          this.fuelWideLitersEl.classList.toggle('is-amber', lowAmber);
+          this.fuelWideLitersEl.classList.toggle('is-red', lowRed);
+          this.fuelWideLitersEl.classList.toggle('fuel-blink', lowRed);
+        }
       },
 
       updateSlowMeta() {
@@ -17495,24 +17803,25 @@
           this.clockEl.textContent = clockStr;
         }
         // Fuel range & distance to next petrol station
-        if (this.fuelRangeEl && typeof FuelSystem !== 'undefined') {
-          if (FuelSystem.isUnlimited()) {
-            this.fuelRangeEl.textContent = 'Range: ∞';
-          } else {
-            const rKm = Math.max(0, Math.round(FuelSystem.getEstimatedRangeKm()));
-            this.fuelRangeEl.textContent = `Range: ${rKm} km`;
-          }
+        if (typeof FuelSystem !== 'undefined') {
+          const rangeText = FuelSystem.isUnlimited()
+            ? 'Range ∞'
+            : `Range ${Math.max(0, Math.round(FuelSystem.getEstimatedRangeKm()))} km`;
+          if (this.fuelRangeEl) this.fuelRangeEl.textContent = rangeText.replace('Range ', 'Range: ');
+          if (this.fuelWideRangeEl) this.fuelWideRangeEl.textContent = rangeText;
         }
-        if (this.nextStationEl && typeof StationData !== 'undefined') {
+        if ((this.nextStationEl || this.fuelWideStationEl) && typeof StationData !== 'undefined') {
           const curWX = worldOrigin.x + VehicleSystem.state.localX;
           const curWZ = worldOrigin.z + VehicleSystem.state.localZ;
           const curS = RoadSystem.queryNearest(curWX, curWZ).s;
           const nxt = StationData.getNextStationAhead(curS);
           if (nxt) {
             const dM = Math.max(0, nxt.sCenter - curS);
-            this.nextStationEl.textContent = dM >= 1000
-              ? `Fuel: ${(dM / 1000).toFixed(1)} km`
-              : `Fuel: ${Math.round(dM)} m`;
+            const stText = dM >= 1000
+              ? `Fuel ${(dM / 1000).toFixed(1)} km`
+              : `Fuel ${Math.round(dM)} m`;
+            if (this.nextStationEl) this.nextStationEl.textContent = stText.replace('Fuel ', 'Fuel: ');
+            if (this.fuelWideStationEl) this.fuelWideStationEl.textContent = stText;
           }
         }
       }
@@ -17588,6 +17897,7 @@
       st.y = getDrivableSurfaceHeight(wx, wz);
       VehicleSystem.syncTransforms();
       CameraController.snapToCar();
+      forceShadowRefresh = true;
       updateHudReadout(true);
 
       console.info(`[Region Jump] -> ${REGION_DEFS[nextSlot.id].label} (slot ${nextSlot.idx}, s=${Math.round(targetS)})`);
@@ -17656,10 +17966,64 @@
       CameraController.snapToCar();
       RoadSystem.updateTunnelLights(st.localX, st.localZ, 0.016, elapsedTime);
       applyTimeOfDayToScene(CLIMATES[gameState.climateId]);
+      forceShadowRefresh = true;
       updateHudReadout(true);
 
       console.info(`[Tunnel Teleport] -> s=${Math.round(targetS)} (${distBefore}m before tunnel ${chosenSpan.s0}..${chosenSpan.s1})`);
       return true;
+    }
+
+    function jumpToBeforeStation(onBay = false, distBefore = 42) {
+      const curWX = worldOrigin.x + VehicleSystem.state.localX;
+      const curWZ = worldOrigin.z + VehicleSystem.state.localZ;
+      const curS = RoadSystem.queryNearest(curWX, curWZ).s;
+      StationData.ensureUpToS(curS + 6500);
+      const nxt = StationData.getNextStationAhead(Math.max(0, curS - 300));
+      if (!nxt) return null;
+
+      const targetS = onBay ? nxt.sCenter : (nxt.sEntry - distBefore);
+      RoadSystem.extendForward(targetS + 650);
+      const sp = RoadSystem.sampleAtS(targetS);
+      const wx = onBay ? nxt.markerX : (sp.x + sp.nx * (nxt.side * 3.1));
+      const wz = onBay ? nxt.markerZ : (sp.z + sp.nz * (nxt.side * 3.1));
+
+      worldOrigin.x = Math.trunc(wx / CHUNK_SIZE) * CHUNK_SIZE;
+      worldOrigin.z = Math.trunc(wz / CHUNK_SIZE) * CHUNK_SIZE;
+
+      const st = VehicleSystem.state;
+      st.localX = wx - worldOrigin.x;
+      st.localZ = wz - worldOrigin.z;
+      st.heading = onBay ? nxt.heading : sp.heading;
+      st.speed = 0;
+      st.currentSteer = 0; st.currentThrottle = 0; st.currentBrake = 0; st.currentHandbrake = 0;
+      st.steerAngle = 0; st.bodyPitch = 0; st.bodyRoll = 0; st.bodyHeave = 0;
+      st.suspReady = false; st.braking = false;
+
+      TerrainSystem.reset();
+      RoadSystem.lastCenterIdx = null;
+      RoadSystem.syncOriginOffset();
+      StationSystem.syncOriginOffset();
+      RoadSystem.update(st.localX, st.localZ, true);
+      TerrainSystem.update(st.localX, st.localZ, true);
+      StationSystem.update(st.localX, st.localZ, 0.016, elapsedTime);
+      ScatterSystem.syncHeroShrineOrigin();
+      ScatterSystem.updateLOD(st.localX, st.localZ, true);
+      if (ScatterSystem.particleSystem) ScatterSystem.particleSystem.clearAll();
+      if (ScatterSystem.bambooLeaves) ScatterSystem.bambooLeaves.clearAll();
+      if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(targetS);
+      st.y = getDrivableSurfaceHeight(wx, wz);
+      VehicleSystem.syncTransforms();
+      CameraController.snapToCar();
+      forceShadowRefresh = true;
+      updateHudReadout(true);
+      return {
+        sCenter: nxt.sCenter,
+        sEntry: nxt.sEntry,
+        sExit: nxt.sExit,
+        side: nxt.side,
+        carY: st.y,
+        stationY: nxt.y
+      };
     }
 
     function syncPointerLockUI() {
@@ -18172,8 +18536,10 @@
         if (Math.abs(tunnelExitAdapt) < 0.0004 && targetExitAdapt === 0) tunnelExitAdapt = 0.0;
 
         updateTimeOfDayBlend(todDt, CLIMATES[gameState.climateId]);
-        // Keep blended biome mist/dimming/green tint & tunnel adaptation synchronized every frame
-        if (todBlendProgress >= 1.0 && gameState.phase !== 'title') {
+        // Keep blended biome mist/dimming/green tint & tunnel adaptation synchronized (~12Hz steady-state)
+        if (todBlendProgress >= 1.0 && gameState.phase !== 'title' &&
+            (now - _lastAtmoTickAt >= 80 || Math.abs(tunnelAdaptLift) > 0.001 || Math.abs(tunnelExitAdapt) > 0.001)) {
+          _lastAtmoTickAt = now;
           applyTimeOfDayToScene(CLIMATES[gameState.climateId]);
         }
         if (sky && sky.material && sky.material.uniforms && sky.material.uniforms.uTime) {
@@ -18474,6 +18840,26 @@
       }
     };
     window.__inakaPerf = () => PerfMonitor.getSnapshot();
+    window.__inakaInspect = {
+      station: (onBay = false, distBefore = 42) => jumpToBeforeStation(onBay, distBefore),
+      tunnel: (distBefore = 50) => jumpToBeforeTunnel(distBefore),
+      region: (offset = 290) => jumpToNextRegion(offset),
+      setFuel: (liters) => {
+        FuelSystem.liters = Math.max(0, Math.min(FUEL_TANK_LITERS, liters));
+        FuelSystem.save(true);
+        InstrumentCluster.update(0.016);
+        updateHudReadout(true);
+        return { liters: FuelSystem.liters, refuelling: FuelSystem.refuelling };
+      },
+      getState: () => ({
+        phase: gameState.phase,
+        chunks: TerrainSystem.chunks.size,
+        roadChunks: RoadSystem.chunks.size,
+        liters: FuelSystem.liters,
+        refuelling: FuelSystem.refuelling,
+        region: dom.hudRegion ? dom.hudRegion.textContent : ''
+      })
+    };
 
     // =========================================================================
     // CINEMATIC INTRO & REAL LOADING PROGRESS CONTROLLER
@@ -18975,21 +19361,25 @@
             triW /= max(dot(triW, vec3(1.0)), 0.0001);
             float scG = 0.095;
             float scR = 0.055;
+            float slope = 1.0 - clamp(vTriWorldN.y, 0.0, 1.0);
+            float soilMask = smoothstep(0.14, 0.34, slope) * (1.0 - smoothstep(0.42, 0.62, slope));
+            float rockMask = clamp(smoothstep(0.28, 0.56, slope) + smoothstep(38.0, 74.0, vTriWorldPos.y) * 0.65, 0.0, 1.0);
             vec3 gCol = texture2D(tGrass, vTriWorldPos.yz * scG).rgb * triW.x
                       + texture2D(tGrass, vTriWorldPos.xz * scG).rgb * triW.y
                       + texture2D(tGrass, vTriWorldPos.xy * scG).rgb * triW.z;
-            vec3 sCol = texture2D(tSoil, vTriWorldPos.yz * scG).rgb * triW.x
-                      + texture2D(tSoil, vTriWorldPos.xz * scG).rgb * triW.y
-                      + texture2D(tSoil, vTriWorldPos.xy * scG).rgb * triW.z;
-            vec3 rCol = texture2D(tRock, vTriWorldPos.yz * scR).rgb * triW.x
-                      + texture2D(tRock, vTriWorldPos.xz * scR).rgb * triW.y
-                      + texture2D(tRock, vTriWorldPos.xy * scR).rgb * triW.z;
-            float slope = 1.0 - clamp(vTriWorldN.y, 0.0, 1.0);
-            float soilMask = smoothstep(0.14, 0.34, slope) * (1.0 - smoothstep(0.42, 0.62, slope));
-            float rockMask = smoothstep(0.28, 0.56, slope) + smoothstep(38.0, 74.0, vTriWorldPos.y) * 0.65;
-            rockMask = clamp(rockMask, 0.0, 1.0);
-            vec3 splat = mix(gCol, sCol, soilMask * 0.72);
-            splat = mix(splat, rCol, rockMask * 0.90);
+            vec3 splat = gCol;
+            if (soilMask > 0.01) {
+              vec3 sCol = texture2D(tSoil, vTriWorldPos.yz * scG).rgb * triW.x
+                        + texture2D(tSoil, vTriWorldPos.xz * scG).rgb * triW.y
+                        + texture2D(tSoil, vTriWorldPos.xy * scG).rgb * triW.z;
+              splat = mix(splat, sCol, soilMask * 0.72);
+            }
+            if (rockMask > 0.01) {
+              vec3 rCol = texture2D(tRock, vTriWorldPos.yz * scR).rgb * triW.x
+                        + texture2D(tRock, vTriWorldPos.xz * scR).rgb * triW.y
+                        + texture2D(tRock, vTriWorldPos.xy * scR).rgb * triW.z;
+              splat = mix(splat, rCol, rockMask * 0.90);
+            }
             float detailAO = clamp(0.86 + clamp(vTriWorldN.y, 0.0, 1.0) * 0.14, 0.80, 1.0);
             diffuseColor.rgb *= mix(vec3(1.0), splat * 2.15, 0.62) * detailAO;`
           );
