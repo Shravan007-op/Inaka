@@ -1786,10 +1786,20 @@
     const STEER_RETURN_SMOOTHING = 4.4;  // Moderate self-centering rate when no steering key is held
     const THROTTLE_SMOOTHING = 6.0;      // Faster rate for responsive gas/brake pedal feel (1/sec)
     const MAX_STEER_ANGLE = 0.46;        // Full front-wheel lock at low speed (radians, ~26 deg)
-    const STEER_SPEED_FALLOFF = 0.70;    // Max lock reduction at TOP_SPEED (0.70 => 30% lock left)
-    const ACCELERATION = 9.2;            // Base forward acceleration (m/s^2) before taper curve
-    const DECELERATION = 16.5;           // Base brake deceleration (m/s^2)
-    const TOP_SPEED = 40.5;              // Top forward cruising speed (m/s, ~146 km/h)
+    const STEER_SPEED_FALLOFF = 0.78;    // Max lock reduction at TOP_SPEED (0.78 => 22% lock left at 180 km/h)
+    const ACCELERATION = 9.2;            // Base reverse/legacy reference acceleration (m/s^2)
+    const DECELERATION = 16.5;           // Base low-speed brake deceleration (m/s^2)
+    const TOP_SPEED = 50.0;              // Top forward speed (m/s, exact 180 km/h)
+    const SPRING_STIFFNESS = 58.0;       // Per-wheel spring stiffness (N/(kg·m) ~1.21 Hz heavy SUV)
+    const DAMPING = 10.6;                // Per-wheel damper (zeta ~0.70, settles quickly without pogo)
+    const BUMP_HEIGHT = 0.085;           // Seeded road bump/dip amplitude (m) scaled by biome roughness
+    const CAMERA_SHAKE = 0.042;          // Subtle max high-speed camera shake amplitude (m)
+    const PHYSICS_FIXED_DT = 1 / 120;    // Fixed-timestep physics substep (s) for 180 km/h safety
+    const PHYSICS_MAX_SUBSTEPS = 8;      // Clamp substeps per frame to prevent spiral-of-death
+    const SUSP_GRAVITY = 9.81;           // Gravity for brief crest lift & soft landing (m/s^2)
+    const SUSP_MAX_COMPRESSION = 0.22;   // Upward jounce limit before progressive bumpstop (m)
+    const SUSP_MAX_DROOP = 0.24;         // Downward wheel extension limit before air lift (m)
+    const CREST_HEIGHT = 0.30;           // Seeded sharp crest peak height (m) for high-speed lift
 
     // =========================================================================
     // ===== TERRAIN =====
@@ -3745,14 +3755,41 @@
         this.lastCenterCX = centerCX;
         this.lastCenterCZ = centerCZ;
 
-        // Pre-extend road spline generously ahead of player
-        RoadSystem.ensureCoverageForZ(carWZ - (LOAD_RADIUS + 2) * CHUNK_SIZE, carWZ + (LOAD_RADIUS + 2) * CHUNK_SIZE);
+        // Pre-extend road spline generously ahead of player (extra forward buffer for 180 km/h)
+        const vFwdX = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? Math.sin(VehicleSystem.state.heading) : 0;
+        const vFwdZ = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? -Math.cos(VehicleSystem.state.heading) : -1;
+        const aheadExtra = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state && Math.abs(VehicleSystem.state.speed) > 22) ? 300 : 120;
+        RoadSystem.ensureCoverageForZ(carWZ - (LOAD_RADIUS + 2) * CHUNK_SIZE - aheadExtra, carWZ + (LOAD_RADIUS + 2) * CHUNK_SIZE);
 
-        // Load chunks nearest first so horizon fills smoothly
+        // Load chunks ahead of the vehicle first so high-speed driving never pops scenery in
+        const biasScale = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state)
+          ? Math.min(1.5, Math.abs(VehicleSystem.state.speed) / 34)
+          : 0.4;
+        const focusDX = vFwdX * biasScale;
+        const focusDZ = vFwdZ * biasScale;
         const coords = [];
         for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
           for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
-            coords.push({ cx: centerCX + dx, cz: centerCZ + dz, d2: dx * dx + dz * dz });
+            const pdx = dx - focusDX;
+            const pdz = dz - focusDZ;
+            coords.push({ cx: centerCX + dx, cz: centerCZ + dz, d2: pdx * pdx + pdz * pdz });
+          }
+        }
+        // Extra forward prefetch strip along travel direction when moving fast so nothing pops in
+        if (typeof VehicleSystem !== 'undefined' && VehicleSystem.state && Math.abs(VehicleSystem.state.speed) > 24 && LOAD_RADIUS < DISPOSE_RADIUS) {
+          const stepFwdX = Math.round(vFwdX);
+          const stepFwdZ = Math.round(vFwdZ);
+          if (stepFwdX !== 0 || stepFwdZ !== 0) {
+            const lead = LOAD_RADIUS + 1;
+            const perpX = -stepFwdZ;
+            const perpZ = stepFwdX;
+            for (let w = -1; w <= 1; w++) {
+              const dx = stepFwdX * lead + perpX * w;
+              const dz = stepFwdZ * lead + perpZ * w;
+              if (Math.abs(dx) <= DISPOSE_RADIUS && Math.abs(dz) <= DISPOSE_RADIUS) {
+                coords.push({ cx: centerCX + dx, cz: centerCZ + dz, d2: (dx - focusDX) ** 2 + (dz - focusDZ) ** 2 });
+              }
+            }
           }
         }
         coords.sort((a, b) => a.d2 - b.d2);
@@ -6090,9 +6127,9 @@
         this.lastCenterIdx = centerIdx;
         this.syncTunnelsAroundS(nearest.s);
 
-        // Build chunks well ahead so distant hills carry a curving ribbon toward the fog.
+        // Build chunks far ahead (700m = 14s at 180 km/h) so curving ribbons, bridges, and tunnels never pop in.
         // While driving, worker computes road/river/lake/sea typed arrays off the main thread.
-        for (let i = centerIdx - 2; i <= centerIdx + 4; i++) {
+        for (let i = centerIdx - 2; i <= centerIdx + 7; i++) {
           if (this.chunks.has(i)) continue;
           if (!force && WorldGenWorkerPool.workers.length > 0 && Math.abs(i - centerIdx) >= 2) {
             WorldGenWorkerPool.requestRoadChunk(i, (data) => {
@@ -6124,7 +6161,7 @@
           }
         }
         for (const ch of this.chunks.values()) {
-          if (ch.idx < centerIdx - 3 || ch.idx > centerIdx + 5) {
+          if (ch.idx < centerIdx - 3 || ch.idx > centerIdx + 8) {
             this.disposeRoadChunk(ch);
           }
         }
@@ -6147,6 +6184,63 @@
       return getTerrainHeight(wx, wz);
     }
 
+    /**
+     * Biome-scaled road roughness multiplier (almost smooth on village/highway, rougher on mountain/jungle/off-road).
+     */
+    function getRoadRoughnessAt(nearest) {
+      if (getBridgeSpanAtS(nearest.s) !== null || getTunnelSpanAtS(nearest.s) !== null) return 0.0;
+      if (nearest.dist > ROAD_HALF_WIDTH + 1.05) return 1.65;
+      const reg = getRegionAtS(nearest.s).id;
+      if (reg === 'shrine_forest' || reg === 'village' || reg === 'rice_farmland' || reg === 'lake_shore' || reg === 'coast') {
+        return 0.18;
+      }
+      if (reg === 'bamboo_grove') return 0.34;
+      if (reg === 'mountain_pass' || reg === 'river_valley') return 0.78;
+      if (reg === 'jungle_forest' || reg === 'cedar_forest') return 1.08;
+      return 0.35;
+    }
+
+    /**
+     * Deterministic seeded bumps, dips, and occasional sharp crests under a wheel.
+     * Kept zero on bridges/tunnels and subtle on smooth roads; crests yield light brief lift at high speed.
+     */
+    function getRoadBumpOffset(wx, wz, nearest, speedMps) {
+      const rough = getRoadRoughnessAt(nearest);
+      if (rough <= 0.001) return 0.0;
+
+      const s = nearest.s;
+      const lat = nearest.signedOffset;
+      // Keep spawn zone completely smooth so initial framing & wheel rest stay exact
+      const spawnFade = smoothstep(10, 40, s);
+      if (spawnFade <= 0.001) return 0.0;
+
+      // Multi-band seeded surface ripples + dips (left/right tracks differ slightly for realistic roll)
+      const nLong = (noise2D(s * 0.055, lat * 0.14 + 3.7, WORLD_SEED + 701) - 0.5) * 2.0;
+      const nMid = (noise2D(s * 0.21, lat * 0.38 - 11.3, WORLD_SEED + 709) - 0.5) * 2.0;
+      const nFine = (noise2D(s * 0.52, lat * 0.65 + 5.1, WORLD_SEED + 719) - 0.5) * 2.0;
+      const speedAbs = Math.abs(speedMps || 0);
+      // Bounce grows smoothly with speed (gentle below 50 km/h, unmistakable above 100 km/h)
+      const speedExcite = lerp(0.42, 1.32, smoothstep(8.0, 46.0, speedAbs));
+      let offset = (nLong * 0.52 + nMid * 0.34 + nFine * 0.18) * BUMP_HEIGHT * rough * speedExcite;
+
+      // Occasional deterministic sharp crests along non-village stretches (suppressed on bridges/tunnels)
+      const slotLen = 230.0;
+      const crestSlot = Math.floor(s / slotLen);
+      const crestRnd = hash2D(crestSlot, 19, WORLD_SEED + 733);
+      if (crestRnd > 0.42 && rough >= 0.30) {
+        const crestS = (crestSlot + 0.25 + hash2D(crestSlot, 47, WORLD_SEED + 739) * 0.50) * slotLen;
+        const halfW = 8.0 + hash2D(crestSlot, 83, WORLD_SEED + 743) * 3.5;
+        const ds = (s - crestS) / halfW;
+        if (Math.abs(ds) < 1.0) {
+          const crestProfile = Math.pow(0.5 + 0.5 * Math.cos(Math.PI * ds), 1.45);
+          const crestScale = Math.min(1.0, 0.52 + rough * 0.48);
+          offset += CREST_HEIGHT * crestScale * crestProfile;
+        }
+      }
+
+      return offset * spawnFade;
+    }
+
     // =========================================================================
     // ===== VEHICLE =====
     // Composite multi-part SUV mesh (classic Japanese boxy SUV proportions),
@@ -6162,7 +6256,7 @@
       brakeForce: DECELERATION,
       handbrakeForce: DECELERATION * 1.35,
       coastDrag: 1.65,
-      aeroDrag: 0.0046,
+      aeroDrag: 0.0032,
       wheelBase: 2.75,
       trackWidth: 1.68,
       wheelRadius: 0.42,
@@ -6219,9 +6313,25 @@
         steerAngle: 0,       // Current visual/physical steering angle (rad)
         bodyPitch: 0,        // Acceleration squat / brake dive
         bodyRoll: 0,         // Cornering lean
-        bodyHeave: 0,        // Soft spring bump travel
+        bodyHeave: 0,        // Spring-damper body vertical heave relative to equilibrium (m)
         chassisSlopePitch: 0,
         chassisSlopeRoll: 0,
+        // 4-wheel spring-damper suspension state
+        physicsAccum: 0,
+        suspBodyY: 0,
+        suspBodyVy: 0,
+        suspPitch: 0,
+        suspPitchVel: 0,
+        suspRoll: 0,
+        suspRollVel: 0,
+        wheelComp: [0, 0, 0, 0],
+        wheelGroundY: [0, 0, 0, 0],
+        wheelGroundPrev: [0, 0, 0, 0],
+        wheelGrounded: [true, true, true, true],
+        suspReady: false,
+        airTime: 0,
+        roadRoughness: 0.18,
+        shakeImpulse: 0,
         distanceMeters: 0,
         peakKmh: 0,
         wheelSpin: 0,
@@ -7287,6 +7397,18 @@
         this.state.bodyHeave = 0;
         this.state.chassisSlopePitch = 0;
         this.state.chassisSlopeRoll = 0;
+        this.state.physicsAccum = 0;
+        this.state.suspBodyY = 0;
+        this.state.suspBodyVy = 0;
+        this.state.suspPitch = 0;
+        this.state.suspPitchVel = 0;
+        this.state.suspRoll = 0;
+        this.state.suspRollVel = 0;
+        this.state.wheelComp = [0, 0, 0, 0];
+        this.state.wheelGrounded = [true, true, true, true];
+        this.state.suspReady = false;
+        this.state.airTime = 0;
+        this.state.shakeImpulse = 0;
         this.state.distanceMeters = 0;
         this.state.peakKmh = 0;
         this.state.braking = false;
@@ -7309,14 +7431,44 @@
         this.state.steerAngle = 0;
         this.state.bodyPitch = 0;
         this.state.bodyRoll = 0;
+        this.state.bodyHeave = 0;
+        this.state.physicsAccum = 0;
+        this.state.suspBodyY = 0;
+        this.state.suspBodyVy = 0;
+        this.state.suspPitch = 0;
+        this.state.suspPitchVel = 0;
+        this.state.suspRoll = 0;
+        this.state.suspRollVel = 0;
+        this.state.wheelComp = [0, 0, 0, 0];
+        this.state.wheelGrounded = [true, true, true, true];
+        this.state.suspReady = false;
+        this.state.airTime = 0;
+        this.state.shakeImpulse = 0;
         this.syncTransforms();
       },
 
       /**
-       * Steps kinematic SUV driving controller, suspension body roll/pitch,
-       * and per-wheel height sampling against terrain/road.
+       * Fixed-timestep substepped SUV driving controller (safe up to 180 km/h)
+       * with independent 4-wheel spring-damper suspension, seeded road bumps/crests,
+       * brief crest air lift, and solid barrier sliding collision on every substep.
        */
       update(dt, input) {
+        const st = this.state;
+        const clampedDt = Math.min(Math.max(dt, 0), 0.05);
+        st.physicsAccum = Math.min(st.physicsAccum + clampedDt, PHYSICS_FIXED_DT * PHYSICS_MAX_SUBSTEPS);
+        let substeps = 0;
+        while (st.physicsAccum >= PHYSICS_FIXED_DT && substeps < PHYSICS_MAX_SUBSTEPS) {
+          this.stepPhysics(PHYSICS_FIXED_DT, input);
+          st.physicsAccum -= PHYSICS_FIXED_DT;
+          substeps++;
+        }
+        // Decay landing shake impulse softly per visual frame
+        st.shakeImpulse *= Math.exp(-6.5 * clampedDt);
+        if (st.shakeImpulse < 0.001) st.shakeImpulse = 0;
+        this.syncTransforms();
+      },
+
+      stepPhysics(dt, input) {
         const st = this.state;
 
         // 1. Raw target inputs (-1, 0, or 1) from keyboard state
@@ -7326,7 +7478,7 @@
         // Compass heading convention: +steer = turn right (+heading clockwise)
         const targetSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
-        // 2. Time-based exponential smoothing for weighted SUV pedals & steering
+        // 2. Time-based exponential smoothing for weighted SUV pedals & steering (unchanged low-speed feel)
         const throttleAlpha = 1 - Math.exp(-THROTTLE_SMOOTHING * dt);
         st.currentThrottle = lerp(st.currentThrottle, targetThrottle, throttleAlpha);
         st.currentBrake = lerp(st.currentBrake, targetBrake, throttleAlpha);
@@ -7335,7 +7487,6 @@
         if (st.currentBrake < 0.001) st.currentBrake = 0;
         if (st.currentHandbrake < 0.001) st.currentHandbrake = 0;
 
-        // Slower turn-in rate when steering; moderate return-to-center ease when released
         const steerRate = targetSteer !== 0 ? STEER_SMOOTHING : STEER_RETURN_SMOOTHING;
         const steerAlpha = 1 - Math.exp(-steerRate * dt);
         st.currentSteer = lerp(st.currentSteer, targetSteer, steerAlpha);
@@ -7344,23 +7495,23 @@
         const prevSpeed = st.speed;
         const speedAbs = Math.abs(st.speed);
 
-        // 3. Eased acceleration & braking curves driven by smoothed pedal values
+        // 3. Speed curve: brisk to 100 km/h (~8s), progressive slower build to 180 km/h (~25s)
         let accel = 0;
         let isBraking = false;
 
         if (st.currentThrottle > 0) {
-          if (targetThrottle > 0 && st.speed < -0.35) isBraking = true; // Active braking while reversing
-          // Punchy low-speed torque that smoothly tapers to 0 at TOP_SPEED
+          if (targetThrottle > 0 && st.speed < -0.35) isBraking = true;
           const speedRatio = Math.max(0, Math.min(1, st.speed / TOP_SPEED));
-          const accelCurve = 1.0 - Math.pow(speedRatio, 1.65);
-          accel += st.currentThrottle * ACCELERATION * accelCurve;
+          const driveAccel = 2.52 + (6.0 - 2.52) * Math.pow(1.0 - speedRatio, 2.5);
+          accel += st.currentThrottle * driveAccel;
         }
 
         if (st.currentBrake > 0) {
           if (st.speed > 0.35) {
-            // Progressive braking curve (stronger smoothly at speed, gentle final stop)
-            const brakeCurve = 0.55 + 0.45 * Math.min(1, speedAbs / 18.0);
-            accel -= st.currentBrake * DECELERATION * brakeCurve;
+            // Preserve crisp low-speed braking; add realistic high-speed fade for longer stopping distances
+            const lowCurve = 0.55 + 0.45 * Math.min(1, speedAbs / 18.0);
+            const hiFade = 1.0 - 0.52 * Math.pow(Math.max(0, Math.min(1, (speedAbs - 16.0) / 34.0)), 1.25);
+            accel -= st.currentBrake * DECELERATION * lowCurve * hiFade;
             if (targetBrake > 0) isBraking = true;
           } else {
             // Gentle reverse acceleration tapering toward maxReverseSpeed
@@ -7373,14 +7524,14 @@
         if (st.currentHandbrake > 0) {
           if (speedAbs > 0.15) {
             const hbCurve = 0.60 + 0.40 * Math.min(1, speedAbs / 16.0);
-            accel -= Math.sign(st.speed) * st.currentHandbrake * SUV_SPECS.handbrakeForce * hbCurve;
+            const hbFade = 1.0 - 0.40 * Math.max(0, Math.min(1, (speedAbs - 20.0) / 30.0));
+            accel -= Math.sign(st.speed) * st.currentHandbrake * SUV_SPECS.handbrakeForce * hbCurve * hbFade;
           } else if (st.currentThrottle < 0.1 && st.currentBrake < 0.1) {
             st.speed *= Math.max(0, 1 - 12 * dt);
           }
           if (targetHandbrake > 0) isBraking = true;
         }
         st.braking = isBraking;
-        // Near-instant automotive LED brake-light snap (~0.1s ease)
         st.brakeGlow = lerp(st.brakeGlow, isBraking ? 1 : 0, 1 - Math.exp(-32.0 * dt));
         if (st.brakeGlow < 0.005) st.brakeGlow = 0;
         if (st.brakeGlow > 0.995) st.brakeGlow = 1;
@@ -7390,6 +7541,7 @@
         const wzNow = worldOrigin.z + st.localZ;
         const nearest = RoadSystem.queryNearest(wxNow, wzNow);
         st.offroad = nearest.dist > ROAD_HALF_WIDTH + 1.05;
+        st.roadRoughness = getRoadRoughnessAt(nearest);
         const surfaceDrag = st.offroad ? 2.6 : 1.0;
 
         const engineBrakeBlend = 1.0 - Math.max(st.currentThrottle, st.currentBrake * 0.5) * 0.82;
@@ -7397,7 +7549,6 @@
           + SUV_SPECS.aeroDrag * st.speed * st.speed;
         const nextSpeed = st.speed + (accel - dragCurve * engineBrakeBlend * Math.sign(st.speed)) * dt;
 
-        // Prevent pure coast drag from reversing direction past zero
         if (st.currentThrottle === 0 && st.currentBrake === 0 && st.speed !== 0 && Math.sign(nextSpeed) !== Math.sign(st.speed)) {
           st.speed = 0;
         } else {
@@ -7413,30 +7564,30 @@
           st.localZ += pushZ * (nearest.dist - 34) * 2.5 * dt;
         }
 
-        // Clamp speed
+        // Clamp speed to exact TOP_SPEED (180 km/h = 50.0 m/s)
         st.speed = Math.max(-SUV_SPECS.maxReverseSpeed, Math.min(TOP_SPEED, st.speed));
         if (Math.abs(st.speed) < 0.04 && targetThrottle === 0 && targetBrake === 0 && st.currentThrottle < 0.01 && st.currentBrake < 0.01) {
           st.speed = 0;
         }
 
-        // 4. Speed-sensitive steering lock (full lock at low speed, reduced lock at highway speed)
-        const speedSteerScale = 1 - Math.max(0, Math.min(STEER_SPEED_FALLOFF, speedAbs / TOP_SPEED));
+        // 4. Speed-sensitive steering lock (full low-speed agility, calmer lock at 100-180 km/h)
+        const sr = Math.max(0, Math.min(1, speedAbs / TOP_SPEED));
+        const speedSteerScale = 1.0 - STEER_SPEED_FALLOFF * Math.pow(sr, 0.92);
         st.steerAngle = st.currentSteer * MAX_STEER_ANGLE * speedSteerScale;
 
-        // Bicycle-model angular velocity (feels grounded like a real SUV wheelbase)
         let yawRate = 0;
         if (speedAbs > 0.05) {
           yawRate = (st.speed / SUV_SPECS.wheelBase) * Math.tan(st.steerAngle);
           st.heading += yawRate * dt;
         }
 
-        // Advance position along heading (-sin/cos so heading 0 points along -Z)
+        // Advance position along heading (<= 0.42m per substep at 180 km/h!)
         const dx = Math.sin(st.heading) * st.speed * dt;
         const dz = -Math.cos(st.heading) * st.speed * dt;
         st.localX += dx;
         st.localZ += dz;
 
-        // Solid guardrail, bridge railing, overlook barrier, and tunnel wall sliding collision
+        // Solid guardrail, bridge railing, overlook barrier, and tunnel wall sliding collision every substep
         const wxPost = worldOrigin.x + st.localX;
         const wzPost = worldOrigin.z + st.localZ;
         const postNearest = RoadSystem.queryNearest(wxPost, wzPost);
@@ -7456,12 +7607,10 @@
         }
 
         if (hitBarrier) {
-          // Hard positional clamp so the SUV never penetrates or climbs over rails even at TOP_SPEED
           const corr = clampedOffset - postNearest.signedOffset;
           st.localX += postNearest.nx * corr;
           st.localZ += postNearest.nz * corr;
 
-          // Road tangent vector along +s (forward toward -Z when heading=0)
           const tx = postNearest.nz;
           const tz = -postNearest.nx;
           const fwdX = Math.sin(st.heading);
@@ -7471,7 +7620,6 @@
           const pushingOut = velDotN * sideHit > 0;
 
           if (pushingOut) {
-            // Slide along tangent with modest impact speed loss, zero bounce/jitter
             const impactSin = Math.min(1, Math.abs(velDotN));
             st.speed *= Math.max(0.45, 1.0 - impactSin * 0.24 - 1.15 * dt);
 
@@ -7484,7 +7632,8 @@
             while (hDiff < -Math.PI) hDiff += Math.PI * 2;
             const alignRate = 1.0 - Math.exp(-(6.5 + impactSin * 12.0) * dt);
             st.heading += hDiff * alignRate;
-            st.bodyRoll *= 0.72;
+            st.suspRollVel *= 0.65;
+            st.shakeImpulse = Math.max(st.shakeImpulse, Math.min(1, impactSin * 1.4));
           }
         }
 
@@ -7497,61 +7646,163 @@
         const kmh = Math.round(Math.abs(st.speed) * 3.6);
         if (kmh > st.peakKmh) st.peakKmh = kmh;
 
-        // Sample all 4 wheel ground heights so wheels visually conform to bumps & hills
+        // 5. Independent 4-wheel spring-damper suspension + road bumps & brief crest lift
         const wx = worldOrigin.x + st.localX;
         const wz = worldOrigin.z + st.localZ;
         const cosH = Math.cos(st.heading);
         const sinH = Math.sin(st.heading);
 
-        let sumH = 0;
-        const wheelHeights = [0, 0, 0, 0];
+        let sumBaseH = 0;
+        let sumBumpedH = 0;
+        const wheelBaseH = [0, 0, 0, 0];
+        const wheelGndY = [0, 0, 0, 0];
+        const wheelRelX = [0, 0, 0, 0];
+        const wheelRelZ = [0, 0, 0, 0];
         for (let i = 0; i < 4; i++) {
           const w = this.wheels[i];
-          // Rotate wheel local (x, z) by root Y rotation (-heading) into world coords
           const wWX = wx + w.localX * cosH - w.localZ * sinH;
           const wWZ = wz + w.localX * sinH + w.localZ * cosH;
-          const h = getDrivableSurfaceHeight(wWX, wWZ);
-          wheelHeights[i] = h;
-          sumH += h;
+          const wNearest = RoadSystem.queryNearest(wWX, wWZ);
+          const baseH = getDrivableSurfaceHeight(wWX, wWZ);
+          const bumpH = getRoadBumpOffset(wWX, wWZ, wNearest, st.speed);
+          wheelBaseH[i] = baseH;
+          wheelGndY[i] = baseH + bumpH;
+          wheelRelX[i] = w.localX;
+          wheelRelZ[i] = w.localZ;
+          sumBaseH += baseH;
+          sumBumpedH += wheelGndY[i];
         }
 
-        const targetBaseY = sumH * 0.25;
-        st.y = THREE.MathUtils.damp(st.y, targetBaseY, 14.0, dt);
+        const meanBaseH = sumBaseH * 0.25;
+        if (!st.suspReady) {
+          st.y = meanBaseH;
+          st.suspBodyY = meanBaseH;
+          st.suspBodyVy = 0;
+          st.suspPitch = 0;
+          st.suspPitchVel = 0;
+          st.suspRoll = 0;
+          st.suspRollVel = 0;
+          for (let i = 0; i < 4; i++) {
+            st.wheelGroundPrev[i] = wheelGndY[i];
+            st.wheelGroundY[i] = wheelGndY[i];
+            st.wheelComp[i] = 0;
+            st.wheelGrounded[i] = true;
+          }
+          st.suspReady = true;
+        }
 
-        // Compute chassis terrain slope pitch (front vs rear) and roll (left vs right)
-        const frontH = (wheelHeights[0] + wheelHeights[1]) * 0.5;
-        const rearH = (wheelHeights[2] + wheelHeights[3]) * 0.5;
-        const leftH = (wheelHeights[0] + wheelHeights[2]) * 0.5;
-        const rightH = (wheelHeights[1] + wheelHeights[3]) * 0.5;
+        // Compute base terrain slope pitch/roll using clean base heights (keeps vehicle grounded on grades)
+        let fSum = 0, rSum = 0, fCnt = 0, rCnt = 0;
+        let lSum = 0, rgSum = 0, lCnt = 0, rgCnt = 0;
+        for (let i = 0; i < 4; i++) {
+          if (wheelRelZ[i] < 0) { fSum += wheelBaseH[i]; fCnt++; } else { rSum += wheelBaseH[i]; rCnt++; }
+          if (wheelRelX[i] < 0) { lSum += wheelBaseH[i]; lCnt++; } else { rgSum += wheelBaseH[i]; rgCnt++; }
+        }
+        const targetSlopePitch = Math.atan2((fSum / Math.max(1, fCnt)) - (rSum / Math.max(1, rCnt)), SUV_SPECS.wheelBase);
+        const targetSlopeRoll = Math.atan2((rgSum / Math.max(1, rgCnt)) - (lSum / Math.max(1, lCnt)), SUV_SPECS.trackWidth);
+        st.chassisSlopePitch = THREE.MathUtils.damp(st.chassisSlopePitch, targetSlopePitch, 11.0, dt);
+        st.chassisSlopeRoll = THREE.MathUtils.damp(st.chassisSlopeRoll, targetSlopeRoll, 11.0, dt);
 
-        const targetSlopePitch = Math.atan2(frontH - rearH, SUV_SPECS.wheelBase);
-        const targetSlopeRoll = Math.atan2(rightH - leftH, SUV_SPECS.trackWidth);
-        st.chassisSlopePitch = THREE.MathUtils.damp(st.chassisSlopePitch, targetSlopePitch, 10.0, dt);
-        st.chassisSlopeRoll = THREE.MathUtils.damp(st.chassisSlopeRoll, targetSlopeRoll, 10.0, dt);
+        // Evaluate independent spring + damper force on each wheel corner
+        const halfBase = Math.max(1.0, SUV_SPECS.wheelBase * 0.5);
+        const halfTrack = Math.max(0.7, SUV_SPECS.trackWidth * 0.5);
+        let totalVertForce = 0;
+        let pitchTorque = 0;
+        let rollTorque = 0;
+        let groundedCount = 0;
+        const wasAirborne = st.airTime > 0.08;
 
-        // Dynamic suspension body pitch (squat on accel, dive on brake) & cornering roll
-        const longAccel = (st.speed - prevSpeed) / Math.max(dt, 0.001);
-        const latAccel = st.speed * yawRate;
-        const targetBodyPitch = THREE.MathUtils.clamp(longAccel * 0.0065, -0.065, 0.055);
-        const targetBodyRoll = THREE.MathUtils.clamp(latAccel * 0.011, -0.085, 0.085);
+        for (let i = 0; i < 4; i++) {
+          const gY = wheelGndY[i];
+          const gVy = THREE.MathUtils.clamp((gY - st.wheelGroundPrev[i]) / dt, -8.0, 8.0);
+          st.wheelGroundPrev[i] = gY;
+          st.wheelGroundY[i] = gY;
 
-        st.bodyPitch = THREE.MathUtils.damp(st.bodyPitch, targetBodyPitch, 7.5, dt);
-        st.bodyRoll = THREE.MathUtils.damp(st.bodyRoll, targetBodyRoll, 6.5, dt);
+          // Lever arms normalized by half wheelbase / track so bodyPitch positive lifts nose (+front is -Z)
+          const lz = -wheelRelZ[i] / halfBase; // +1 front, -1 rear
+          const lx = wheelRelX[i] / halfTrack; // +1 right, -1 left
 
-        // Subtle off-road vibration heave
-        const bumpAmp = st.offroad ? Math.min(1, speedAbs / 12) * 0.032 : Math.min(1, speedAbs / 35) * 0.006;
-        const targetHeave = Math.sin(st.distanceMeters * 2.9) * bumpAmp;
-        st.bodyHeave = THREE.MathUtils.damp(st.bodyHeave, targetHeave, 16.0, dt);
+          // Corner height relative to mean base road plane (+pitch lifts front -Z, +roll lifts right +X)
+          const localBodyY = st.suspBodyY + st.suspPitch * (lz * halfBase) + st.suspRoll * (lx * halfTrack);
+          const localBodyVy = st.suspBodyVy + st.suspPitchVel * (lz * halfBase) + st.suspRollVel * (lx * halfTrack);
 
-        // Update each wheel's vertical suspension offset relative to vehicle root
+          const rawComp = gY - localBodyY; // > 0 compressed upward, < 0 extended/drooped
+          let cornerForce = 0;
+          if (rawComp > -SUSP_MAX_DROOP) {
+            cornerForce = SPRING_STIFFNESS * rawComp + DAMPING * (gVy - localBodyVy);
+            if (rawComp > SUSP_MAX_COMPRESSION) {
+              // Progressive rubber bumpstop for soft, bottoming-free crest landings
+              cornerForce += SPRING_STIFFNESS * 2.3 * (rawComp - SUSP_MAX_COMPRESSION);
+            }
+            // Clamp negative tension so suspension unloads cleanly over sharp crests instead of gluing SUV down
+            if (cornerForce < -SUSP_GRAVITY) {
+              cornerForce = -SUSP_GRAVITY;
+              st.wheelGrounded[i] = false;
+            } else {
+              st.wheelGrounded[i] = true;
+              groundedCount++;
+            }
+          } else {
+            cornerForce = -SUSP_GRAVITY;
+            st.wheelGrounded[i] = false;
+          }
+
+          st.wheelComp[i] = THREE.MathUtils.clamp(rawComp, -SUSP_MAX_DROOP, SUSP_MAX_COMPRESSION + 0.08);
+          totalVertForce += cornerForce * 0.25;
+          pitchTorque += (cornerForce / halfBase) * lz * 0.34;
+          rollTorque += (cornerForce / halfTrack) * lx * 0.34;
+        }
+
+        // Track airborne duration & trigger subtle touchdown thump on soft landing
+        if (groundedCount === 0) {
+          st.airTime += dt;
+        } else {
+          if (wasAirborne && st.airTime > 0.08) {
+            st.shakeImpulse = Math.max(st.shakeImpulse, Math.min(0.85, Math.abs(st.suspBodyVy) * 0.22));
+          }
+          st.airTime = 0;
+        }
+
+        // Weight transfer: acceleration squat, brake dive, and cornering roll torques
+        const longAccel = THREE.MathUtils.clamp((st.speed - prevSpeed) / Math.max(dt, 0.001), -20, 12);
+        const latAccel = THREE.MathUtils.clamp(st.speed * yawRate, -18, 18);
+        const targetPitchEq = THREE.MathUtils.clamp(longAccel * 0.0065, -0.068, 0.058);
+        const targetRollEq = THREE.MathUtils.clamp(latAccel * 0.0115, -0.088, 0.088);
+
+        // Restoring pitch/roll spring-damper scaled for heavy SUV feel
+        pitchTorque += SPRING_STIFFNESS * 0.58 * (targetPitchEq - st.suspPitch) - DAMPING * 0.72 * st.suspPitchVel;
+        rollTorque += SPRING_STIFFNESS * 0.52 * (targetRollEq - st.suspRoll) - DAMPING * 0.68 * st.suspRollVel;
+
+        st.suspBodyVy += totalVertForce * dt;
+        st.suspBodyY += st.suspBodyVy * dt;
+        // Safety floor clamp: never let the vehicle sink into road/terrain at 180 km/h
+        const meanGndY = sumBumpedH * 0.25;
+        if (st.suspBodyY < meanGndY - (SUSP_MAX_COMPRESSION + 0.06)) {
+          st.suspBodyY = meanGndY - (SUSP_MAX_COMPRESSION + 0.06);
+          if (st.suspBodyVy < 0) st.suspBodyVy *= -0.15;
+        }
+        // Keep root y smoothly anchored to clean base height while bodyHeave carries exact spring-damper bounce & lift
+        st.y = meanBaseH;
+        st.bodyHeave = THREE.MathUtils.clamp(st.suspBodyY - meanBaseH, -0.18, 0.65);
+
+        st.suspPitchVel += pitchTorque * dt;
+        st.suspPitch = THREE.MathUtils.clamp(st.suspPitch + st.suspPitchVel * dt, -0.14, 0.14);
+        st.suspRollVel += rollTorque * dt;
+        st.suspRoll = THREE.MathUtils.clamp(st.suspRoll + st.suspRollVel * dt, -0.15, 0.15);
+
+        st.bodyPitch = st.suspPitch;
+        st.bodyRoll = st.suspRoll;
+
+        // Update each wheel's vertical travel independently (droops down when airborne, tracks bumps cleanly)
         for (let i = 0; i < 4; i++) {
           const w = this.wheels[i];
           const wRest = w.restY || SUV_SPECS.wheelRadius;
-          const relY = THREE.MathUtils.clamp(wheelHeights[i] - st.y + wRest, wRest - 0.16, wRest + 0.18);
-          w.curY = THREE.MathUtils.damp(w.curY, relY, 18.0, dt);
+          const desiredWorldWheel = st.wheelGrounded[i]
+            ? st.wheelGroundY[i]
+            : Math.max(st.wheelGroundY[i], st.suspBodyY - SUSP_MAX_DROOP);
+          const relY = THREE.MathUtils.clamp(desiredWorldWheel - st.y + wRest, wRest - SUSP_MAX_DROOP, wRest + SUSP_MAX_COMPRESSION + 0.06);
+          w.curY = THREE.MathUtils.damp(w.curY, relY, 26.0, dt);
         }
-
-        this.syncTransforms();
       },
 
       syncTransforms() {
@@ -7783,6 +8034,11 @@
             this.camera.quaternion.multiply(_q1);
           }
           const speedNorm = Math.min(1, Math.abs(st.speed) / SUV_SPECS.maxForwardSpeed);
+          const hoodShakeAmp = CAMERA_SHAKE * 0.45 * smoothstep(0.42, 1.0, speedNorm) * (0.45 + 0.55 * Math.min(1.4, st.roadRoughness || 0.25)) + st.shakeImpulse * CAMERA_SHAKE * 0.65;
+          if (hoodShakeAmp > 0.0005) {
+            this.camera.position.x += Math.sin(elapsedTime * 11.7) * hoodShakeAmp * 0.55;
+            this.camera.position.y += (Math.sin(elapsedTime * 15.3) * 0.65 + Math.cos(elapsedTime * 8.9) * 0.35) * hoodShakeAmp;
+          }
           const targetFov = Math.min(100, baseUserFov + 6 + speedNorm * 6.0);
           this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 4.5, dt);
           this.camera.updateProjectionMatrix();
@@ -7896,10 +8152,24 @@
         this.lookAt.z = THREE.MathUtils.damp(this.lookAt.z, targetLook.z, followLambda * 1.45, dt);
 
         this.camera.position.copy(this.pos);
+
+        // Subtle, smooth high-speed camera shake (fades in gently above ~80 km/h, zero nauseating buzz)
+        const speedNorm = Math.min(1, Math.abs(st.speed) / SUV_SPECS.maxForwardSpeed);
+        const hiShakeWeight = smoothstep(0.44, 1.0, speedNorm);
+        const roughWeight = 0.42 + 0.58 * Math.min(1.4, st.roadRoughness || 0.25);
+        const shakeAmp = CAMERA_SHAKE * hiShakeWeight * roughWeight + st.shakeImpulse * CAMERA_SHAKE * 0.85;
+        if (shakeAmp > 0.0004) {
+          const tShake = elapsedTime;
+          const sx = (Math.sin(tShake * 9.3) * 0.6 + Math.sin(tShake * 17.1 + 1.4) * 0.4) * shakeAmp * 0.65;
+          const sy = (Math.sin(tShake * 12.7 + 0.5) * 0.65 + Math.cos(tShake * 7.4) * 0.35) * shakeAmp;
+          this.camera.position.x += rightX * sx;
+          this.camera.position.z += rightZ * sx;
+          this.camera.position.y += sy;
+        }
+
         this.camera.lookAt(this.lookAt);
 
         // Speed-based FOV widening (clamped within 50..100)
-        const speedNorm = Math.min(1, Math.abs(st.speed) / SUV_SPECS.maxForwardSpeed);
         const targetFov = Math.min(100, baseFov + speedNorm * 10.0);
         this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 4.5, dt);
         this.camera.updateProjectionMatrix();
@@ -15788,8 +16058,8 @@
           gearChar = 'D';
         }
 
-        // Simulate 8-speed automatic RPM rising smoothly in each gear & dropping on upshift
-        const shiftPoints = [0, 18, 34, 52, 72, 95, 122, 154, 250];
+        // Simulate 8-speed automatic RPM rising smoothly across 0-180 km/h & dropping on upshifts
+        const shiftPoints = [0, 20, 38, 58, 82, 108, 136, 162, 198];
         let targetRpm = 0.82;
         if (gearChar === 'D') {
           let g = this.autoGear;
@@ -16566,7 +16836,7 @@
       }
 
       // Mount at most 2 completed worker chunks per frame to keep frame pacing smooth
-      PendingChunkMountQueue.flush(2);
+      PendingChunkMountQueue.flush(Math.abs(VehicleSystem.state.speed) > 26 ? 3 : 2);
 
       renderFrame();
       if (typeof PerfMonitor !== 'undefined') {
