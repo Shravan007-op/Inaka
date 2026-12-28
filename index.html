@@ -62,6 +62,7 @@
       width: 100%;
       height: 100%;
       z-index: 0;
+      background: #141c24;
     }
 
     #canvas-container canvas {
@@ -1994,6 +1995,9 @@
     const _c2 = new THREE.Color();
     const _c3 = new THREE.Color();
     const _dummy = new THREE.Object3D();
+    const _projScreenMat = new THREE.Matrix4();
+    const _chunkFrustum = new THREE.Frustum();
+    const _chunkBox = new THREE.Box3();
 
     // =========================================================================
     // ===== HANDLING TUNING CONSTANTS =====
@@ -2056,7 +2060,7 @@
 
     const WORLD_SEED = 4219;
     const CHUNK_SIZE = 100;       // 100m x 100m tiles
-    const CHUNK_SEGMENTS = 32;    // Crisp rugged terrain hills + clean road shelf
+    const CHUNK_SEGMENTS = 40;    // Crisp 2.5m mountain cuts, banked road shelves & clean portal openings
     let LOAD_RADIUS = 2;          // Adjustable via Render Distance setting (1..4)
     let DISPOSE_RADIUS = 3;       // Dispose chunks beyond this distance
 
@@ -2873,20 +2877,21 @@
       const nearest = RoadSystem.queryNearest(wx, wz);
       const dist = nearest.dist;
       const rp = getBlendedRegionParams(nearest.s);
-      const roadShelfY = nearest.y - 0.08;
+      const bankClampedOff = Math.max(-(ROAD_HALF_WIDTH + 1.4), Math.min(ROAD_HALF_WIDTH + 1.4, nearest.signedOffset || 0));
+      const roadShelfY = nearest.y - 0.24 - Math.sin(nearest.bank || 0) * bankClampedOff - Math.abs(nearest.bank || 0) * 0.6;
 
       // Region-scaled base terrain relief around the road's elevation
       const baseRaw = sampleBaseTerrainHeight(wx, wz);
       const terrainOffset = baseRaw * rp.terrainAmp;
-      const valleyWall = smoothstep(22.0, 96.0, dist) * rp.valleyLift;
+      const valleyWall = smoothstep(26.0, 102.0, dist) * rp.valleyLift;
 
       // Flat meadows in farmland / village / outskirts blend softly into surrounding ridges
       const flatBand = lerp(baseRaw * 0.14, terrainOffset, 1.0 - rp.meadowFlat * (1.0 - smoothstep(46, 125, dist)));
       let flankH = roadShelfY + flatBand + valleyWall;
 
-      // Smooth shelf flanking the road
-      const flatRadius = ROAD_HALF_WIDTH + 2.8;
-      const blendRadius = ROAD_HALF_WIDTH + lerp(24.0, 18.0, Math.min(1, rp.rockBias));
+      // Wide drainage verge outside shoulder so coarse cliffs never slice diagonally into the road
+      const flatRadius = ROAD_HALF_WIDTH + 4.8;
+      const blendRadius = ROAD_HALF_WIDTH + lerp(28.0, 22.0, Math.min(1, rp.rockBias));
 
       let h;
       if (dist <= flatRadius) {
@@ -2894,7 +2899,8 @@
       } else if (dist >= blendRadius) {
         h = flankH;
       } else {
-        const t = smoothstep(flatRadius, blendRadius, dist);
+        const tRaw = smoothstep(flatRadius, blendRadius, dist);
+        const t = tRaw * tRaw * (0.45 + 0.55 * tRaw);
         h = lerp(roadShelfY, flankH, t);
       }
 
@@ -2951,29 +2957,28 @@
       }
 
       // Mountain pass curving tunnel massif rising gently behind the stone portal parapet & wing walls.
-      // Approaches stay flat & gently sloped; roof begins right at 12.15m (under the 12.35m parapet cap)
-      // and climbs over 32m so zero sky gap, hanging cliff triangles, or floating trees can appear.
+      // Roof begins at s0 + 1.5m (tucked cleanly behind portal face & deep 15.5m shroud) so zero sky gaps appear.
       const tun = getTunnelSpanFactor(nearest.s);
       if (tun.span) {
         const sp = tun.span;
-        const sideWall = smoothstep(11.5, 38.0, dist);
+        const sideWall = smoothstep(11.0, 36.0, dist);
         const ridgeN = ridgedFbm2D(wx * 0.018, wz * 0.018, 3, WORLD_SEED + 77);
-        const massifShape = 20.0 + Math.sin(nearest.s * 0.032) * 5.0 + ridgeN * 18.0;
+        const massifShape = 21.0 + Math.sin(nearest.s * 0.032) * 5.0 + ridgeN * 18.0;
         const sideLift = sideWall * massifShape * tun.outer;
-        const insideRoof = nearest.s >= sp.s0 + 2.8 && nearest.s <= sp.s1 - 2.8;
+        const insideRoof = nearest.s >= sp.s0 + 1.5 && nearest.s <= sp.s1 - 1.5;
 
         if (insideRoof) {
-          const ridgeRise = 12.12 + tun.core * (16.0 + Math.max(0, 1.0 - dist / 46.0) * 16.0 + ridgeN * 12.0);
+          const ridgeRise = 12.25 + tun.core * (16.0 + Math.max(0, 1.0 - dist / 46.0) * 16.0 + ridgeN * 12.0);
           h = Math.max(h + sideLift, roadShelfY + ridgeRise);
         } else {
-          const wingRamp = smoothstep(10.8, 17.5, dist) * smoothstep(sp.s0 - 24.0, sp.s0 + 2.0, nearest.s)
-            * (1.0 - smoothstep(sp.s1 - 2.0, sp.s1 + 24.0, nearest.s));
+          const wingRamp = smoothstep(9.8, 16.8, dist) * smoothstep(sp.s0 - 24.0, sp.s0 + 1.5, nearest.s)
+            * (1.0 - smoothstep(sp.s1 - 1.5, sp.s1 + 24.0, nearest.s));
           h = Math.max(h + sideLift, roadShelfY + wingRamp * 11.4);
-          if (dist < 15.2) {
-            const apronCap = roadShelfY + smoothstep(10.8, 15.6, dist) * 11.2;
+          if (dist < 14.8) {
+            const apronCap = roadShelfY + smoothstep(9.8, 15.2, dist) * 11.0;
             h = Math.min(h, apronCap);
           }
-          if (dist < 10.8) {
+          if (dist < 9.8) {
             h = roadShelfY;
           }
         }
@@ -3185,21 +3190,22 @@
           ];
         }
         function queryNearest(samples, count, wx, wz) {
+          const STRIDE = 8;
           let bestD2 = Infinity, bestI = 0;
           for (let i = 0; i < count; i++) {
-            const o = i * 7;
+            const o = i * STRIDE;
             const dx = wx - samples[o + 1];
             const dz = wz - samples[o + 3];
             const d2 = dx * dx + dz * dz;
             if (d2 < bestD2) { bestD2 = d2; bestI = i; }
           }
-          const o = bestI * 7;
+          const o = bestI * STRIDE;
           const sx = samples[o + 1], sy = samples[o + 2], sz = samples[o + 3];
           const nx = samples[o + 5], nz = samples[o + 6];
-          let s = samples[o], x = sx, y = sy, z = sz, h = samples[o + 4], outNx = nx, outNz = nz;
+          let s = samples[o], x = sx, y = sy, z = sz, h = samples[o + 4], bank = samples[o + 7], outNx = nx, outNz = nz;
           // Local segment refinement matching main-thread RoadSystem.queryNearest
           if (bestI < count - 1) {
-            const n = (bestI + 1) * 7;
+            const n = (bestI + 1) * STRIDE;
             const abx = samples[n + 1] - sx, abz = samples[n + 3] - sz;
             const len2 = abx * abx + abz * abz;
             if (len2 > 1e-6) {
@@ -3212,12 +3218,13 @@
                 x = cx; z = cz;
                 y = lerp(sy, samples[n + 2], t);
                 h = lerp(samples[o + 4], samples[n + 4], t);
+                bank = lerp(samples[o + 7], samples[n + 7], t);
                 outNx = Math.cos(h); outNz = Math.sin(h);
               }
             }
           }
           if (bestI > 0) {
-            const p = (bestI - 1) * 7;
+            const p = (bestI - 1) * STRIDE;
             const px = samples[p + 1], pz = samples[p + 3];
             const abx = sx - px, abz = sz - pz;
             const len2 = abx * abx + abz * abz;
@@ -3231,12 +3238,13 @@
                 x = cx; z = cz;
                 y = lerp(samples[p + 2], sy, t);
                 h = lerp(samples[p + 4], samples[o + 4], t);
+                bank = lerp(samples[p + 7], samples[o + 7], t);
                 outNx = Math.cos(h); outNz = Math.sin(h);
               }
             }
           }
           const signedOffset = (wx - x) * outNx + (wz - z) * outNz;
-          return { s, x, y, z, heading: h, nx: outNx, nz: outNz, dist: Math.sqrt(bestD2), signedOffset };
+          return { s, x, y, z, heading: h, bank, nx: outNx, nz: outNz, dist: Math.sqrt(bestD2), signedOffset };
         }
         function getSlotAtS(slots, s) {
           for (let i = 0; i < slots.length; i++) {
@@ -3338,15 +3346,23 @@
         function getHeightWithNearest(wx, wz, nearest, slots, spans, stations) {
           const dist = nearest.dist;
           const rp = getBlendedParams(slots, nearest.s);
-          const roadShelfY = nearest.y - 0.08;
+          const bankClampedOff = Math.max(-(CFG.roadHalfWidth + 1.4), Math.min(CFG.roadHalfWidth + 1.4, nearest.signedOffset || 0));
+          const roadShelfY = nearest.y - 0.24 - Math.sin(nearest.bank || 0) * bankClampedOff - Math.abs(nearest.bank || 0) * 0.6;
           const baseRaw = sampleBaseHeight(wx, wz);
           const terrainOffset = baseRaw * rp.terrainAmp;
-          const valleyWall = smoothstep(22.0, 96.0, dist) * rp.valleyLift;
+          const valleyWall = smoothstep(26.0, 102.0, dist) * rp.valleyLift;
           const flatBand = lerp(baseRaw * 0.14, terrainOffset, 1.0 - rp.meadowFlat * (1.0 - smoothstep(46, 125, dist)));
           const flankH = roadShelfY + flatBand + valleyWall;
-          const flatRadius = CFG.roadHalfWidth + 2.8;
-          const blendRadius = CFG.roadHalfWidth + lerp(24.0, 18.0, Math.min(1, rp.rockBias));
-          let h = dist <= flatRadius ? roadShelfY : (dist >= blendRadius ? flankH : lerp(roadShelfY, flankH, smoothstep(flatRadius, blendRadius, dist)));
+          const flatRadius = CFG.roadHalfWidth + 4.8;
+          const blendRadius = CFG.roadHalfWidth + lerp(28.0, 22.0, Math.min(1, rp.rockBias));
+          let h = roadShelfY;
+          if (dist >= blendRadius) {
+            h = flankH;
+          } else if (dist > flatRadius) {
+            const tRaw = smoothstep(flatRadius, blendRadius, dist);
+            const t = tRaw * tRaw * (0.45 + 0.55 * tRaw);
+            h = lerp(roadShelfY, flankH, t);
+          }
           const river = getRiverInfo(slots, spans, nearest.s);
           if (river.active) {
             const dR = Math.abs(nearest.signedOffset - river.offset);
@@ -3383,19 +3399,19 @@
           const tun = getTunnelSpanFactor(spans, nearest.s);
           if (tun.span) {
             const sp = tun.span;
-            const sideWall = smoothstep(11.5, 38.0, dist);
+            const sideWall = smoothstep(11.0, 36.0, dist);
             const ridgeN = ridgedFbm2D(wx * 0.018, wz * 0.018, 3, CFG.worldSeed + 77);
-            const massif = 20.0 + Math.sin(nearest.s * 0.032) * 5.0 + ridgeN * 18.0;
+            const massif = 21.0 + Math.sin(nearest.s * 0.032) * 5.0 + ridgeN * 18.0;
             const sideLift = sideWall * massif * tun.outer;
-            const insideRoof = nearest.s >= sp.s0 + 2.8 && nearest.s <= sp.s1 - 2.8;
+            const insideRoof = nearest.s >= sp.s0 + 1.5 && nearest.s <= sp.s1 - 1.5;
             if (insideRoof) {
-              const rise = 12.12 + tun.core * (16.0 + Math.max(0, 1.0 - dist / 46.0) * 16.0 + ridgeN * 12.0);
+              const rise = 12.25 + tun.core * (16.0 + Math.max(0, 1.0 - dist / 46.0) * 16.0 + ridgeN * 12.0);
               h = Math.max(h + sideLift, roadShelfY + rise);
             } else {
-              const ramp = smoothstep(10.8, 17.5, dist) * smoothstep(sp.s0 - 24.0, sp.s0 + 2.0, nearest.s) * (1.0 - smoothstep(sp.s1 - 2.0, sp.s1 + 24.0, nearest.s));
+              const ramp = smoothstep(9.8, 16.8, dist) * smoothstep(sp.s0 - 24.0, sp.s0 + 1.5, nearest.s) * (1.0 - smoothstep(sp.s1 - 1.5, sp.s1 + 24.0, nearest.s));
               h = Math.max(h + sideLift, roadShelfY + ramp * 11.4);
-              if (dist < 15.2) h = Math.min(h, roadShelfY + smoothstep(10.8, 15.6, dist) * 11.2);
-              if (dist < 10.8) h = roadShelfY;
+              if (dist < 14.8) h = Math.min(h, roadShelfY + smoothstep(9.8, 15.2, dist) * 11.0);
+              if (dist < 9.8) h = roadShelfY;
             }
           }
           if (stations && stations.length > 0) {
@@ -3496,13 +3512,13 @@
                 const snt = smoothstep(CFG.roadHalfWidth + 2.0, cst.shoreOffset + 2.0, nr.signedOffset) * 0.90;
                 r = lerp(r, coastSand[0], snt); g = lerp(g, coastSand[1], snt); b = lerp(b, coastSand[2], snt);
               }
-              const vt = (1.0 - smoothstep(CFG.roadHalfWidth + 1.4, CFG.roadHalfWidth + 9.2, nr.dist)) * 0.72;
+              const vt = (1.0 - smoothstep(CFG.roadHalfWidth + 1.4, CFG.roadHalfWidth + 11.0, nr.dist)) * 0.72;
               col[o] = lerp(r, verge[0], vt); col[o + 1] = lerp(g, verge[1], vt); col[o + 2] = lerp(b, verge[2], vt);
               const tun = getTunnelSpanFactor(spans, nr.s);
-              if (tun.span && nr.s >= tun.span.s0 - 4.5 && nr.s <= tun.span.s1 + 4.5 && nr.dist < 8.4) {
+              if (tun.span && nr.s >= tun.span.s0 - 3.5 && nr.s <= tun.span.s1 + 3.5 && nr.dist < 9.2) {
                 hasTunnel = true;
-                const insideSpan = nr.s >= tun.span.s0 + 2.8 && nr.s <= tun.span.s1 - 2.8;
-                vInfo[i] = { isRoof: insideSpan && h >= nr.y + 11.4, isFloor: !insideSpan && h <= nr.y + 1.8 };
+                const insideSpan = nr.s >= tun.span.s0 + 1.5 && nr.s <= tun.span.s1 - 1.5;
+                vInfo[i] = { isRoof: insideSpan && h >= nr.y + 10.2, isFloor: !insideSpan && h <= nr.y + 2.4 };
               } else {
                 vInfo[i] = null;
               }
@@ -3768,17 +3784,17 @@
         for (let i = 0; i < arr.length; i++) {
           const p = arr[i];
           if (p.z >= zMin - 160 && p.z <= zMax + 160) {
-            picked.push(p.s, p.x, p.y, p.z, p.heading, p.nx, p.nz);
+            picked.push(p.s, p.x, p.y, p.z, p.heading, p.nx, p.nz, p.bank || 0);
             if (p.s < sMin) sMin = p.s;
             if (p.s > sMax) sMax = p.s;
           }
         }
         if (picked.length === 0 && arr.length > 0) {
           const mid = arr[Math.floor(arr.length * 0.5)];
-          picked.push(mid.s, mid.x, mid.y, mid.z, mid.heading, mid.nx, mid.nz);
+          picked.push(mid.s, mid.x, mid.y, mid.z, mid.heading, mid.nx, mid.nz, mid.bank || 0);
           sMin = mid.s; sMax = mid.s;
         }
-        return { samples: new Float32Array(picked), count: picked.length / 7, sMin, sMax };
+        return { samples: new Float32Array(picked), count: picked.length / 8, sMin, sMax };
       },
       requestTerrainChunk(cx, cz, palette, qMult, onDone) {
         this.init();
@@ -4025,7 +4041,7 @@
           }
 
           // Gravel / soil verge hugging road shoulders
-          const vergeT = 1.0 - smoothstep(ROAD_HALF_WIDTH + 1.4, ROAD_HALF_WIDTH + 9.2, nearest.dist);
+          const vergeT = 1.0 - smoothstep(ROAD_HALF_WIDTH + 1.4, ROAD_HALF_WIDTH + 11.0, nearest.dist);
           workC.lerp(vergeC, vergeT * 0.72);
 
           colAttr.setXYZ(i, workC.r, workC.g, workC.b);
@@ -4053,6 +4069,8 @@
         const nrm = geom.attributes.normal;
         const tmpN = new THREE.Vector3();
 
+        let minY = Infinity;
+        let maxY = -Infinity;
         for (let i = 0; i < pos.count; i++) {
           const lx = pos.getX(i);
           const lz = pos.getZ(i);
@@ -4060,10 +4078,13 @@
           const wz = baseWZ + lz;
           const h = getTerrainHeight(wx, wz);
           pos.setY(i, h);
+          if (h < minY) minY = h;
+          if (h > maxY) maxY = h;
 
           getTerrainNormal(wx, wz, tmpN);
           nrm.setXYZ(i, tmpN.x, tmpN.y, tmpN.z);
         }
+        if (!Number.isFinite(minY)) { minY = -20; maxY = 120; }
         pos.needsUpdate = true;
         nrm.needsUpdate = true;
 
@@ -4089,12 +4110,12 @@
               const wz = baseWZ + pos.getZ(i);
               const nr = RoadSystem.queryNearest(wx, wz);
               const tun = getTunnelSpanFactor(nr.s);
-              if (tun.span && nr.s >= tun.span.s0 - 4.5 && nr.s <= tun.span.s1 + 4.5 && nr.dist < 8.4) {
+              if (tun.span && nr.s >= tun.span.s0 - 3.5 && nr.s <= tun.span.s1 + 3.5 && nr.dist < 9.2) {
                 const vy = pos.getY(i);
-                const insideSpan = nr.s >= tun.span.s0 + 2.8 && nr.s <= tun.span.s1 - 2.8;
+                const insideSpan = nr.s >= tun.span.s0 + 1.5 && nr.s <= tun.span.s1 - 1.5;
                 vInfo[i] = {
-                  isRoof: insideSpan && vy >= nr.y + 11.4,
-                  isApproachFloor: !insideSpan && vy <= nr.y + 1.8
+                  isRoof: insideSpan && vy >= nr.y + 10.2,
+                  isApproachFloor: !insideSpan && vy <= nr.y + 2.4
                 };
               } else {
                 vInfo[i] = null;
@@ -4123,7 +4144,7 @@
         container.add(mesh);
         container.position.set(baseWX - worldOrigin.x, 0, baseWZ - worldOrigin.z);
 
-        const chunk = { cx, cz, key, container, mesh, scatter: null };
+        const chunk = { cx, cz, key, container, mesh, minY, maxY, scatter: null };
         this.updateChunkColors(chunk, this.activePalette);
 
         // Populate chunk instanced scenery & regional arranged structures
@@ -4187,7 +4208,15 @@
         container.add(mesh);
         container.position.set(baseWX - worldOrigin.x, 0, baseWZ - worldOrigin.z);
 
-        const chunk = { cx: data.cx, cz: data.cz, key, container, mesh, scatter: null };
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (let i = 1; i < data.pos.length; i += 3) {
+          const py = data.pos[i];
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        if (!Number.isFinite(minY)) { minY = -20; maxY = 120; }
+        const chunk = { cx: data.cx, cz: data.cz, key, container, mesh, minY, maxY, scatter: null };
         chunk.scatter = ScatterSystem.populateChunk(data.cx, data.cz, container, data.grassBuf);
 
         this.group.add(container);
@@ -4925,7 +4954,8 @@
           map: tTex.conc.map,
           roughness: 0.88,
           metalness: 0.04,
-          vertexColors: true
+          vertexColors: true,
+          side: THREE.DoubleSide
         });
         this.tunnelPortalMat = new THREE.MeshStandardMaterial({
           color: 0xbdb9ae,
@@ -5204,7 +5234,7 @@
         const haunchHW = 6.28 - inset;
         const springY = 2.95;
         const crownRise = 5.70 - inset; // 8.65m crown height
-        pts.push({ lat: -baseHW, ht: -0.45 });
+        pts.push({ lat: -baseHW, ht: -1.65 });
         pts.push({ lat: -(baseHW + haunchHW) * 0.5, ht: 1.25 });
         pts.push({ lat: -haunchHW, ht: springY });
         const archSegs = 16;
@@ -5217,7 +5247,7 @@
         }
         pts.push({ lat: haunchHW, ht: springY });
         pts.push({ lat: (baseHW + haunchHW) * 0.5, ht: 1.25 });
-        pts.push({ lat: baseHW, ht: -0.45 });
+        pts.push({ lat: baseHW, ht: -1.65 });
         return pts;
       },
 
@@ -5231,8 +5261,8 @@
         const extraGeos = [];
         const extraInsts = [];
         const step = 3.0;
-        const shellStart = sp.s0 + 5.15;
-        const shellEnd = sp.s1 - 5.15;
+        const shellStart = sp.s0 + 4.45;
+        const shellEnd = sp.s1 - 4.45;
         const samples = [];
         for (let s = sp.s0; s < sp.s1 - 0.01; s += step) {
           samples.push(this.sampleAtS(s));
@@ -5353,16 +5383,18 @@
         const curbIdx = [];
         const curbProfiles = {
           left: [
-            { lat: -4.58, ht: -0.20, c: 0.72 },
+            { lat: -4.58, ht: -1.65, c: 0.62 },
             { lat: -4.64, ht: 0.42, c: 0.88 },
             { lat: -4.82, ht: 0.44, c: 0.92 },
-            { lat: -6.02, ht: 0.44, c: 0.70 }
+            { lat: -6.55, ht: 0.44, c: 0.70 },
+            { lat: -6.55, ht: -2.40, c: 0.55 }
           ],
           right: [
-            { lat: 6.02, ht: 0.44, c: 0.70 },
+            { lat: 6.55, ht: -2.40, c: 0.55 },
+            { lat: 6.55, ht: 0.44, c: 0.70 },
             { lat: 4.82, ht: 0.44, c: 0.92 },
             { lat: 4.64, ht: 0.42, c: 0.88 },
-            { lat: 4.58, ht: -0.20, c: 0.72 }
+            { lat: 4.58, ht: -1.65, c: 0.62 }
           ]
         };
         for (const sideProf of [curbProfiles.left, curbProfiles.right]) {
@@ -5373,7 +5405,8 @@
             const vT = (p.s - sp.s0) * 0.16;
             for (let k = 0; k < cLen; k++) {
               const cp = sideProf[k];
-              curbPos.push(p.x + p.nx * cp.lat, p.y + cp.ht, p.z + p.nz * cp.lat);
+              const bankY = -Math.sin(p.bank || 0) * Math.max(-ROAD_HALF_WIDTH, Math.min(ROAD_HALF_WIDTH, cp.lat));
+              curbPos.push(p.x + p.nx * cp.lat, p.y + bankY + cp.ht, p.z + p.nz * cp.lat);
               curbUvs.push(k / (cLen - 1), vT);
               curbCol.push(cp.c, cp.c * 0.99, cp.c * 0.96);
             }
@@ -5381,7 +5414,8 @@
               const r0 = baseV + i * cLen;
               const r1 = baseV + (i + 1) * cLen;
               for (let k = 0; k < cLen - 1; k++) {
-                curbIdx.push(r0 + k, r0 + k + 1, r1 + k, r0 + k + 1, r1 + k + 1, r1 + k);
+                // Forward x Profile(-X) = upward +Y & inward toward road centerline
+                curbIdx.push(r0 + k, r1 + k, r0 + k + 1, r0 + k + 1, r1 + k, r1 + k + 1);
               }
             }
           }
@@ -5484,23 +5518,23 @@
             }
             inPts.push({ x: ix, y: iy });
 
-            // Map k cleanly onto rectangular outer frame perimeter (-14.8,-2.2) -> (-14.8,12.2) -> (14.8,12.2) -> (14.8,-2.2)
+            // Map k cleanly onto rectangular outer frame perimeter (-15.2,-4.5) -> (-15.2,12.2) -> (15.2,12.2) -> (15.2,-4.5)
             let ox, oy;
             if (k <= 2) {
-              ox = -14.8;
-              oy = lerp(-2.2, 5.2, k / 2);
+              ox = -15.2;
+              oy = lerp(-4.5, 5.2, k / 2);
             } else if (k <= 4) {
-              ox = -14.8;
+              ox = -15.2;
               oy = lerp(5.2, 12.2, (k - 2) / 2);
             } else if (k <= 14) {
-              ox = lerp(-14.8, 14.8, (k - 4) / 10);
+              ox = lerp(-15.2, 15.2, (k - 4) / 10);
               oy = 12.2;
             } else if (k <= 16) {
-              ox = 14.8;
+              ox = 15.2;
               oy = lerp(12.2, 5.2, (k - 14) / 2);
             } else {
-              ox = 14.8;
-              oy = lerp(5.2, -2.2, (k - 16) / 2);
+              ox = 15.2;
+              oy = lerp(5.2, -4.5, (k - 16) / 2);
             }
             outPts.push({ x: ox, y: oy });
           }
@@ -5529,6 +5563,7 @@
 
           const zFront = 0.0;
           const zBack = -5.45;
+          const zShroud = -15.5;
           for (let k = 0; k < archSteps; k++) {
             const i0 = inPts[k], i1 = inPts[k + 1];
             const o0 = outPts[k], o1 = outPts[k + 1];
@@ -5540,27 +5575,27 @@
               o0.x, o0.y, zFront,
               mossAt(i0.x, i0.y), mossAt(i1.x, i1.y), mossAt(o1.x, o1.y), mossAt(o0.x, o0.y)
             );
-            // Deep stone collar throat wall around arch opening (inward normal, flares +4cm at back to avoid any z-overlap)
+            // Deep stone collar throat wall around arch opening (overlaps concrete lining cleanly at z = -4.45..-5.45)
             addSpQuad(
-              i0.x * 1.006, i0.y * 1.004, zBack,
-              i1.x * 1.006, i1.y * 1.004, zBack,
+              i0.x * 1.012, i0.y * 1.008, zBack,
+              i1.x * 1.012, i1.y * 1.008, zBack,
               i1.x, i1.y, zFront,
               i0.x, i0.y, zFront,
               [0.64, 0.63, 0.60], [0.64, 0.63, 0.60], mossAt(i1.x, i1.y), mossAt(i0.x, i0.y)
             );
-            // Outer earth-retaining cap (top & sides burying into mountain massif)
+            // Deep outer earth-retaining masonry shroud back to z = -15.5m sealing terrain carving gap completely
             addSpQuad(
               o0.x, o0.y, zFront,
               o1.x, o1.y, zFront,
-              o1.x, o1.y, zBack,
-              o0.x, o0.y, zBack,
-              mossAt(o0.x, o0.y), mossAt(o1.x, o1.y), [0.52, 0.60, 0.42], [0.52, 0.60, 0.42]
+              o1.x, o1.y, zShroud,
+              o0.x, o0.y, zShroud,
+              mossAt(o0.x, o0.y), mossAt(o1.x, o1.y), [0.38, 0.46, 0.32], [0.38, 0.46, 0.32]
             );
           }
 
           // Projecting top stone parapet cornice + flared mossy retaining wing walls
           const cornicePts = [
-            [-15.2, 11.45, 0.46], [15.2, 11.45, 0.46], [15.2, 12.35, 0.46], [-15.2, 12.35, 0.46]
+            [-15.6, 11.45, 0.46], [15.6, 11.45, 0.46], [15.6, 12.35, 0.46], [-15.6, 12.35, 0.46]
           ];
           addSpQuad(
             cornicePts[0][0], cornicePts[0][1], cornicePts[0][2],
@@ -5570,32 +5605,36 @@
             [0.82, 0.85, 0.74], [0.82, 0.85, 0.74], [0.66, 0.78, 0.56], [0.66, 0.78, 0.56]
           );
           addSpQuad(
-            -15.2, 12.35, 0.46, 15.2, 12.35, 0.46, 15.2, 12.35, -5.2, -15.2, 12.35, -5.2,
-            [0.64, 0.78, 0.52], [0.64, 0.78, 0.52], [0.56, 0.70, 0.45], [0.56, 0.70, 0.45]
+            -15.6, 12.35, 0.46, 15.6, 12.35, 0.46, 15.6, 12.35, zShroud, -15.6, 12.35, zShroud,
+            [0.64, 0.78, 0.52], [0.64, 0.78, 0.52], [0.42, 0.54, 0.36], [0.42, 0.54, 0.36]
           );
           addSpQuad(
-            -15.2, 11.45, 0.0, 15.2, 11.45, 0.0, 15.2, 11.45, 0.46, -15.2, 11.45, 0.46,
+            -15.6, 11.45, 0.0, 15.6, 11.45, 0.0, 15.6, 11.45, 0.46, -15.6, 11.45, 0.46,
             [0.52, 0.52, 0.50], [0.52, 0.52, 0.50], [0.76, 0.78, 0.70], [0.76, 0.78, 0.70]
           );
 
-          // Flared left/right mossy retaining wing walls angling out into hillside
+          // Flared left/right mossy retaining wing walls angling out into hillside with deep ground returns
           for (const side of [-1, 1]) {
-            const xIn = side * 14.5;
-            const xOut = side * 20.5;
-            const zWing = 4.8;
+            const xIn = side * 14.9;
+            const xOut = side * 21.5;
+            const zWing = 5.4;
             const hTopIn = 11.4;
-            const hTopOut = 3.6;
-            const hBot = -2.6;
+            const hTopOut = 3.8;
+            const hBot = -4.5;
             if (side > 0) {
               addSpQuad(xIn, hBot, 0.0, xOut, hBot, zWing, xOut, hTopOut, zWing, xIn, hTopIn, 0.0,
                 [0.62, 0.70, 0.54], [0.58, 0.68, 0.50], [0.66, 0.78, 0.54], [0.78, 0.84, 0.68]);
-              addSpQuad(xIn, hTopIn, 0.0, xOut, hTopOut, zWing, xOut, hTopOut, zWing - 2.4, xIn, hTopIn, -2.4,
-                [0.66, 0.78, 0.54], [0.60, 0.72, 0.48], [0.54, 0.66, 0.42], [0.58, 0.70, 0.48]);
+              addSpQuad(xIn, hTopIn, 0.0, xOut, hTopOut, zWing, xOut, hTopOut, zWing - 7.5, xIn, hTopIn, zShroud,
+                [0.66, 0.78, 0.54], [0.60, 0.72, 0.48], [0.46, 0.58, 0.36], [0.48, 0.60, 0.38]);
+              addSpQuad(xOut, hBot, zWing, xOut, hBot, zWing - 7.5, xOut, hTopOut, zWing - 7.5, xOut, hTopOut, zWing,
+                [0.54, 0.62, 0.46], [0.42, 0.50, 0.36], [0.48, 0.58, 0.38], [0.62, 0.74, 0.50]);
             } else {
               addSpQuad(xOut, hBot, zWing, xIn, hBot, 0.0, xIn, hTopIn, 0.0, xOut, hTopOut, zWing,
                 [0.58, 0.68, 0.50], [0.62, 0.70, 0.54], [0.78, 0.84, 0.68], [0.66, 0.78, 0.54]);
-              addSpQuad(xOut, hTopOut, zWing, xIn, hTopIn, 0.0, xIn, hTopIn, -2.4, xOut, hTopOut, zWing - 2.4,
-                [0.60, 0.72, 0.48], [0.66, 0.78, 0.54], [0.58, 0.70, 0.48], [0.54, 0.66, 0.42]);
+              addSpQuad(xOut, hTopOut, zWing, xIn, hTopIn, 0.0, xIn, hTopIn, zShroud, xOut, hTopOut, zWing - 7.5,
+                [0.60, 0.72, 0.48], [0.66, 0.78, 0.54], [0.48, 0.60, 0.38], [0.46, 0.58, 0.36]);
+              addSpQuad(xOut, hBot, zWing - 7.5, xOut, hBot, zWing, xOut, hTopOut, zWing, xOut, hTopOut, zWing - 7.5,
+                [0.42, 0.50, 0.36], [0.54, 0.62, 0.46], [0.62, 0.74, 0.50], [0.48, 0.58, 0.38]);
             }
           }
 
@@ -6439,13 +6478,13 @@
         roadMesh.receiveShadow = true;
         chunkGroup.add(roadMesh);
 
-        // Raised shoulder aprons + subterranean skirt extending down -0.95m into terrain
+        // Raised shoulder aprons + deep subterranean skirt matching banked edge height cleanly
         // Skipped on bridge segments and inside tunnels (where concrete inspection curbs meet the asphalt cleanly)
         const skPos = [];
         const skUvs = [];
         const skIdx = [];
-        const outerW = ROAD_HALF_WIDTH + 1.05;
-        const dropY = -0.95;
+        const outerW = ROAD_HALF_WIDTH + 1.15;
+        const dropY = -1.55;
 
         for (let side = -1; side <= 1; side += 2) {
           for (let i = 0; i < pts.length - 1; i++) {
@@ -6460,11 +6499,13 @@
               const iz = p.z + p.nz * side * (ROAD_HALF_WIDTH - 0.04);
               const ox = p.x + p.nx * side * outerW;
               const oz = p.z + p.nz * side * outerW;
+              const bankInner = -Math.sin(p.bank || 0) * side * (ROAD_HALF_WIDTH - 0.04);
+              const bankOuter = -Math.sin(p.bank || 0) * side * outerW;
               const sv = p.s * 0.16;
               skPos.push(
-                ix, p.y + baseLift + 0.01, iz,
-                ox, p.y + baseLift - 0.06, oz,
-                ox, p.y + dropY, oz
+                ix, p.y + baseLift + bankInner + 0.01, iz,
+                ox, p.y + baseLift + bankOuter - 0.06, oz,
+                ox, p.y + bankOuter + dropY, oz
               );
               skUvs.push(0.05, sv, 0.92, sv, 0.98, sv);
             }
@@ -6872,11 +6913,31 @@
           chunkGroup.add(studWhiteInst);
         }
 
+        // Precompute world-local bounding box so Minecraft-style Frustum culling can hide off-screen road chunks
+        const bboxMin = new THREE.Vector3(Infinity, Infinity, Infinity);
+        const bboxMax = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          if (p.x < bboxMin.x) bboxMin.x = p.x;
+          if (p.x > bboxMax.x) bboxMax.x = p.x;
+          if (p.y < bboxMin.y) bboxMin.y = p.y;
+          if (p.y > bboxMax.y) bboxMax.y = p.y;
+          if (p.z < bboxMin.z) bboxMin.z = p.z;
+          if (p.z > bboxMax.z) bboxMax.z = p.z;
+        }
+        bboxMin.addScalar(-18);
+        bboxMin.y -= 18;
+        bboxMax.addScalar(18);
+        bboxMax.y += 14;
+        const localBBox = new THREE.Box3(bboxMin, bboxMax);
+
         chunkGroup.position.set(-worldOrigin.x, 0, -worldOrigin.z);
         this.group.add(chunkGroup);
 
         const ch = {
           idx: chunkIdx,
+          sMid: (sStart + sEnd) * 0.5,
+          localBBox,
           group: chunkGroup,
           roadGeo,
           skirtGeo,
@@ -6935,9 +6996,10 @@
         this.lastCenterIdx = centerIdx;
         this.syncTunnelsAroundS(nearest.s);
 
-        // Build chunks far ahead (600m) while trimming trailing chunks promptly behind the car
+        const aheadRoadChunks = Math.max(2, Math.min(5, LOAD_RADIUS));
+        // Build chunks matching terrain horizon while trimming trailing chunks promptly behind the car
         // While driving, worker computes road/river/lake/sea typed arrays off the main thread.
-        for (let i = centerIdx - 1; i <= centerIdx + 6; i++) {
+        for (let i = centerIdx - 1; i <= centerIdx + aheadRoadChunks; i++) {
           if (this.chunks.has(i)) continue;
           if (!force && WorldGenWorkerPool.workers.length > 0 && Math.abs(i - centerIdx) >= 2) {
             WorldGenWorkerPool.requestRoadChunk(i, (data) => {
@@ -6969,7 +7031,7 @@
           }
         }
         for (const ch of this.chunks.values()) {
-          if (ch.idx < centerIdx - 2 || ch.idx > centerIdx + 7) {
+          if (ch.idx < centerIdx - 2 || ch.idx > centerIdx + aheadRoadChunks + 1) {
             this.disposeRoadChunk(ch);
           }
         }
@@ -8268,8 +8330,21 @@
                   totalTris += triCount;
                   const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
                   entry.material = mats.filter(Boolean).map((m) => m.type).join(',');
+                  const maxGlbAniso = (typeof renderer !== 'undefined' && renderer)
+                    ? Math.min(8, renderer.capabilities.getMaxAnisotropy())
+                    : 4;
+                  const texKeys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap'];
                   mats.filter(Boolean).forEach((m) => {
                     uniqueMats.add(m);
+                    for (let ti = 0; ti < texKeys.length; ti++) {
+                      const tx = m[texKeys[ti]];
+                      if (tx && tx.isTexture) {
+                        tx.anisotropy = Math.max(tx.anisotropy || 1, maxGlbAniso);
+                        tx.minFilter = THREE.LinearMipmapLinearFilter;
+                        tx.magFilter = THREE.LinearFilter;
+                        tx.needsUpdate = true;
+                      }
+                    }
                     // Preserve PBR MeshStandardMaterial so lighting/climate/TOD/PMREM work natively
                     if (m.isMeshStandardMaterial && typeof m.envMapIntensity === 'number') {
                       if (/paint|bodypaint/i.test(m.name || '')) {
@@ -15579,6 +15654,10 @@
     let shadowFrameCounter = 0;
     let forceShadowRefresh = true;
     let _lastAtmoTickAt = 0;
+    let _gameplayStartedAt = 0;
+    function getTargetPixelRatio() {
+      return isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    }
     const planarReflUniforms = {
       uPlanarMap: { value: null },
       uPlanarRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
@@ -15779,8 +15858,9 @@
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = initialClimate.exposure;
       renderer.info.autoReset = false;
-      // Laptop 4 GB GPU optimization: cap pixel ratio at 1
-      renderer.setPixelRatio(1);
+      renderer.setClearColor(initialClimate.fogColor, 1);
+      // Crisp DPR capped at 1.5 for 4 GB laptop GPU efficiency without vehicle blurriness
+      renderer.setPixelRatio(getTargetPixelRatio());
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -15952,12 +16032,32 @@
       planarReflUniforms.uPlanarMap.value = planarRT.texture;
       planarReflUniforms.uPlanarRes.value.set(window.innerWidth, window.innerHeight);
 
-      // EffectComposer post-processing stack: RenderPass -> Half-Res Bloom -> ColorGrade -> OutputPass -> AA
-      composer = new EffectComposer(renderer);
+      // EffectComposer post-processing stack: Hardware MSAA RenderTarget (crisp vehicle edges without FXAA blur) -> Half-Res Bloom -> ColorGrade -> OutputPass -> AA
+      const targetPr = getTargetPixelRatio();
+      const targetBw = Math.max(256, Math.round(window.innerWidth * targetPr));
+      const targetBh = Math.max(144, Math.round(window.innerHeight * targetPr));
+      const msaaSamples = (!isSoftwareGl && renderer.capabilities.isWebGL2)
+        ? Math.min(4, renderer.capabilities.maxSamples || 4)
+        : 0;
+      if (msaaSamples > 0) {
+        const msaaRT = new THREE.WebGLRenderTarget(targetBw, targetBh, {
+          type: THREE.HalfFloatType,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          samples: msaaSamples
+        });
+        composer = new EffectComposer(renderer, msaaRT);
+        composer.setPixelRatio(targetPr);
+        composer.setSize(window.innerWidth, window.innerHeight);
+      } else {
+        composer = new EffectComposer(renderer);
+        composer.setPixelRatio(targetPr);
+        composer.setSize(window.innerWidth, window.innerHeight);
+      }
       composer.addPass(new RenderPass(scene, camera));
 
-      const bloomW = Math.max(128, Math.floor(window.innerWidth * 0.5));
-      const bloomH = Math.max(72, Math.floor(window.innerHeight * 0.5));
+      const bloomW = Math.max(128, Math.floor(targetBw * 0.5));
+      const bloomH = Math.max(72, Math.floor(targetBh * 0.5));
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(bloomW, bloomH),
         initialClimate.bloomStrength,
@@ -15975,12 +16075,12 @@
       composer.addPass(new OutputPass());
 
       fxaaPass = new ShaderPass(FXAAShader);
-      const pr = Math.max(1, renderer.getPixelRatio());
-      fxaaPass.uniforms.resolution.value.set(1 / (window.innerWidth * pr), 1 / (window.innerHeight * pr));
+      fxaaPass.uniforms.resolution.value.set(1 / targetBw, 1 / targetBh);
       composer.addPass(fxaaPass);
 
-      smaaPass = new SMAAPass(window.innerWidth * pr, window.innerHeight * pr);
+      smaaPass = new SMAAPass(targetBw, targetBh);
       composer.addPass(smaaPass);
+      planarReflUniforms.uPlanarRes.value.set(targetBw, targetBh);
 
       // Initialize time-of-day blend state to 'day' using current season colors
       syncTodTargetState(initialClimate, 'day', true);
@@ -16051,13 +16151,13 @@
 
     const DynamicResController = {
       scale: 1.0,
-      minScale: 0.65,
+      minScale: 0.85,
       maxScale: 1.0,
       step: 0.05,
       lowTimer: 0,
       highTimer: 0,
       lastAdjustAt: 0,
-      cooldownMs: 1200,
+      cooldownMs: 2500,
       setScale(nextScale) {
         const clamped = Math.max(this.minScale, Math.min(this.maxScale, Math.round(nextScale / this.step) * this.step));
         if (Math.abs(clamped - this.scale) < 0.001) return false;
@@ -16072,14 +16172,15 @@
           this.highTimer = 0;
           return;
         }
+        const now = performance.now();
+        if (_gameplayStartedAt && now - _gameplayStartedAt < 4000) return;
         if (typeof PerfMonitor === 'undefined') return;
         const fps = 1000 / Math.max(0.5, PerfMonitor.emaFrameMs);
-        const now = performance.now();
         if (now - this.lastAdjustAt < this.cooldownMs) return;
-        if (fps < 50 && this.scale > this.minScale) {
+        if (fps < 42 && this.scale > this.minScale) {
           this.highTimer = 0;
           this.lowTimer += Math.min(rawDt, 0.25);
-          if (this.lowTimer >= 1.2) {
+          if (this.lowTimer >= 2.5) {
             this.lowTimer = 0;
             this.setScale(this.scale - this.step);
           }
@@ -16102,37 +16203,51 @@
       const q = userSettings.quality || 'medium';
       const w = Math.max(320, window.innerWidth);
       const h = Math.max(180, window.innerHeight);
-      const sw = Math.max(256, Math.round(w * scale));
-      const sh = Math.max(144, Math.round(h * scale));
-      renderer.setPixelRatio(1);
-      renderer.setSize(sw, sh, false);
-      if (composer) {
-        composer.setPixelRatio(1);
-        composer.setSize(sw, sh);
-      }
-      if (bloomPass) {
-        // Three.js UnrealBloomPass.setSize(w, h) internally allocates mip 0 at half resolution (w/2 x h/2)
-        if (typeof bloomPass.setSize === 'function') {
-          bloomPass.setSize(sw, sh);
+      const targetPr = getTargetPixelRatio() * scale;
+      const bw = Math.max(256, Math.round(w * targetPr));
+      const bh = Math.max(144, Math.round(h * targetPr));
+      const curPr = renderer.getPixelRatio();
+      const sizeChanged = (
+        renderer.domElement.width !== bw ||
+        renderer.domElement.height !== bh ||
+        Math.abs(curPr - targetPr) > 0.001
+      );
+      if (sizeChanged) {
+        renderer.setPixelRatio(targetPr);
+        renderer.setSize(w, h, false);
+        if (composer) {
+          composer.setPixelRatio(targetPr);
+          composer.setSize(w, h);
         }
-        if (bloomPass.resolution) {
-          bloomPass.resolution.set(Math.max(128, Math.floor(sw * 0.5)), Math.max(72, Math.floor(sh * 0.5)));
+        if (bloomPass) {
+          const bloomW = Math.max(128, Math.floor(bw * 0.5));
+          const bloomH = Math.max(72, Math.floor(bh * 0.5));
+          if (typeof bloomPass.setSize === 'function') {
+            bloomPass.setSize(bloomW, bloomH);
+          }
+          if (bloomPass.resolution) {
+            bloomPass.resolution.set(bloomW, bloomH);
+          }
         }
-      }
-      if (fxaaPass) {
-        fxaaPass.uniforms.resolution.value.set(1 / sw, 1 / sh);
-      }
-      if (smaaPass) {
-        smaaPass.setSize(sw, sh);
+        if (fxaaPass) {
+          fxaaPass.uniforms.resolution.value.set(1 / bw, 1 / bh);
+        }
+        if (smaaPass) {
+          smaaPass.setSize(bw, bh);
+        }
       }
       if (planarRT) {
         const reflFactor = q === 'high' ? 0.5 : 0.4;
-        const pw = Math.max(200, Math.floor(sw * reflFactor));
-        const ph = Math.max(112, Math.floor(sh * reflFactor));
+        const pw = Math.max(200, Math.floor(bw * reflFactor));
+        const ph = Math.max(112, Math.floor(bh * reflFactor));
         if (planarRT.width !== pw || planarRT.height !== ph) {
           planarRT.setSize(pw, ph);
         }
-        planarReflUniforms.uPlanarRes.value.set(sw, sh);
+        planarReflUniforms.uPlanarRes.value.set(bw, bh);
+      }
+      // Immediately re-paint after buffer resize so WebGL never exposes a blank black frame
+      if (sizeChanged && scene && camera && typeof TerrainSystem !== 'undefined' && TerrainSystem.chunks && TerrainSystem.chunks.size > 0) {
+        renderFrame();
       }
     }
 
@@ -16149,8 +16264,10 @@
         }
       }
       if (renderer.shadowMap && renderer.shadowMap.enabled) forceShadowRefresh = true;
+      const hasComposerMsaa = Boolean(composer && composer.renderTarget1 && composer.renderTarget1.samples > 0);
       if (bloomPass) bloomPass.enabled = q !== 'low';
-      if (fxaaPass) fxaaPass.enabled = q !== 'high';
+      // Disable full-screen FXAA when hardware WebGL2 MSAA is active so Defender lines stay razor sharp
+      if (fxaaPass) fxaaPass.enabled = (q === 'medium' && !hasComposerMsaa);
       if (smaaPass) smaaPass.enabled = q === 'high';
       applyRenderTargetsForScale(DynamicResController.scale);
       // Rebuild chunk scatter density when quality preset changes (Low/Medium/High)
@@ -16210,8 +16327,9 @@
             _bgChunkStreamUsesIdle = false;
             _bgChunkStreamHandle = setTimeout(step, 32);
           }
-        } else if (typeof ScatterSystem !== 'undefined') {
-          ScatterSystem.updateLOD(st.localX, st.localZ, true);
+        } else {
+          if (typeof RoadSystem !== 'undefined') RoadSystem.update(st.localX, st.localZ, true);
+          if (typeof ScatterSystem !== 'undefined') ScatterSystem.updateLOD(st.localX, st.localZ, true);
         }
       };
 
@@ -16781,20 +16899,39 @@
         }
       }
 
-      // Fast behind-camera terrain/scatter chunk culling beyond immediate 3x3 ring
-      if (camera && typeof TerrainSystem !== 'undefined' && TerrainSystem.chunks && TerrainSystem.chunks.size > 0 && typeof VehicleSystem !== 'undefined' && VehicleSystem.state) {
-        const carCX = Math.floor((worldOrigin.x + VehicleSystem.state.localX) / CHUNK_SIZE);
-        const carCZ = Math.floor((worldOrigin.z + VehicleSystem.state.localZ) / CHUNK_SIZE);
-        camera.getWorldDirection(_v1);
-        const cfx = _v1.x, cfz = _v1.z;
-        const cpx = camera.position.x, cpz = camera.position.z;
-        for (const chunk of TerrainSystem.chunks.values()) {
-          if (Math.abs(chunk.cx - carCX) <= 1 && Math.abs(chunk.cz - carCZ) <= 1) {
-            chunk.container.visible = true;
-          } else {
-            const ccx = chunk.container.position.x + CHUNK_SIZE * 0.5 - cpx;
-            const ccz = chunk.container.position.z + CHUNK_SIZE * 0.5 - cpz;
-            chunk.container.visible = (ccx * cfx + ccz * cfz) >= -110.0;
+      // Minecraft-style THREE.Frustum visibility culling across outer terrain chunks and distant road chunks
+      if (camera && typeof VehicleSystem !== 'undefined' && VehicleSystem.state) {
+        camera.updateMatrixWorld();
+        _projScreenMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        _chunkFrustum.setFromProjectionMatrix(_projScreenMat);
+
+        if (typeof TerrainSystem !== 'undefined' && TerrainSystem.chunks && TerrainSystem.chunks.size > 0) {
+          const carCX = Math.floor((worldOrigin.x + VehicleSystem.state.localX) / CHUNK_SIZE);
+          const carCZ = Math.floor((worldOrigin.z + VehicleSystem.state.localZ) / CHUNK_SIZE);
+          for (const chunk of TerrainSystem.chunks.values()) {
+            if (Math.abs(chunk.cx - carCX) <= 1 && Math.abs(chunk.cz - carCZ) <= 1) {
+              chunk.container.visible = true;
+            } else {
+              const px = chunk.container.position.x;
+              const pz = chunk.container.position.z;
+              const loY = (typeof chunk.minY === 'number' ? chunk.minY : -20) - 4;
+              const hiY = (typeof chunk.maxY === 'number' ? chunk.maxY : 120) + 42;
+              _chunkBox.min.set(px - 6, loY, pz - 6);
+              _chunkBox.max.set(px + CHUNK_SIZE + 6, hiY, pz + CHUNK_SIZE + 6);
+              chunk.container.visible = _chunkFrustum.intersectsBox(_chunkBox);
+            }
+          }
+        }
+
+        if (typeof RoadSystem !== 'undefined' && RoadSystem.chunks && RoadSystem.chunks.size > 0) {
+          const rCenterIdx = (typeof RoadSystem.lastCenterIdx === 'number') ? RoadSystem.lastCenterIdx : 0;
+          for (const ch of RoadSystem.chunks.values()) {
+            if (Math.abs(ch.idx - rCenterIdx) <= 1 || !ch.localBBox) {
+              ch.group.visible = true;
+            } else {
+              _chunkBox.copy(ch.localBBox).translate(ch.group.position);
+              ch.group.visible = _chunkFrustum.intersectsBox(_chunkBox);
+            }
           }
         }
       }
@@ -17425,8 +17562,17 @@
 
     function startDriving() {
       AudioSystem.initFromGesture();
+      _gameplayStartedAt = performance.now();
       setPhase('playing');
+      if (CameraController.mode === 2) {
+        CameraController.snapToHood();
+      } else {
+        CameraController.snapToCar();
+      }
       updateHudReadout(true);
+      if (scene && camera && typeof renderFrame === 'function') {
+        renderFrame();
+      }
     }
 
     function restartDrive() {
@@ -19481,12 +19627,28 @@
         }
       };
 
-      const finishBoot = () => {
+      const finishBoot = async () => {
+        // Compile all remaining shaders (including the 81 Defender GLB materials) BEFORE revealing the scene
+        if (!isSoftwareGl && renderer && scene && camera) {
+          const tPostCompile = performance.now();
+          try {
+            if (typeof renderer.compileAsync === 'function') {
+              await renderer.compileAsync(scene, camera);
+            } else {
+              renderer.compile(scene, camera);
+            }
+          } catch {
+            try { renderer.compile(scene, camera); } catch {}
+          }
+          timings.shaderCompileMs += Math.round(performance.now() - tPostCompile);
+        }
+
         timings.totalToPlayMs = Math.round(performance.now() - tBootStart);
         console.log(`[Inaka Load] Ready in ${timings.totalToPlayMs} ms (${timings.preplayChunks} pre-play chunks, model cache: ${timings.modelFromCache})`);
         if (console.table) console.table(timings);
 
         if (autoStart) {
+          _gameplayStartedAt = performance.now();
           setPhase('playing');
           CameraController.snapToCar();
         } else {
