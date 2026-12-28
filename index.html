@@ -746,6 +746,67 @@
       gap: 8px;
     }
 
+    /* Fuel warning animations & compact refuel/rescue overlays */
+    @keyframes fuelBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.25; }
+    }
+    .fuel-blink {
+      animation: fuelBlink 0.72s steps(1, end) infinite;
+    }
+    #refuel-toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(18vh + 22px);
+      transform: translateX(-50%);
+      z-index: 42;
+      display: none;
+      min-width: 224px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 224, 150, 0.34);
+      background: rgba(14, 19, 17, 0.82);
+      color: #f6f1e6;
+      font-size: 12px;
+      text-align: center;
+      pointer-events: none;
+    }
+    #refuel-toast.is-active { display: block; }
+    .refuel-bar-track {
+      width: 100%;
+      height: 5px;
+      margin-top: 6px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+    .refuel-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f0b24b, #6de291);
+      transition: width 80ms linear;
+    }
+    #out-of-fuel-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 75;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(8, 12, 11, 0.56);
+    }
+    #out-of-fuel-modal.is-open { display: flex; }
+    #fade-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: #0a100e;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 420ms ease;
+    }
+    #fade-overlay.is-active { opacity: 1; }
+
     .btn-mini-reset {
       display: inline-flex;
       align-items: center;
@@ -1544,7 +1605,7 @@
             <text class="cluster-num" x="120" y="134" fill="#e8edf4" font-size="11.5" font-weight="600" letter-spacing="0.06em" text-anchor="middle">km/h</text>
 
             <!-- Bottom fuel gauge icon + curved bar -->
-            <g transform="translate(114, 161)" fill="#ffffff">
+            <g id="cluster-fuel-icon" transform="translate(114, 161)" fill="#ffffff">
               <rect x="0" y="0" width="8" height="10" rx="1" />
               <rect x="1.5" y="1.5" width="5" height="3.2" fill="#12151a" />
               <path d="M8,3 L10.5,3 L11,8.5 C11,9.5 10,10 9.4,9.2 L9,4.5" fill="none" stroke="#ffffff" stroke-width="1.2" />
@@ -1552,6 +1613,7 @@
             </g>
             <text class="cluster-num" x="67" y="173" fill="#eef2f7" font-size="9" font-weight="700" text-anchor="middle">E</text>
             <text class="cluster-num" x="173" y="173" fill="#eef2f7" font-size="9" font-weight="700" text-anchor="middle">F</text>
+            <text id="cluster-fuel-liters" class="cluster-mono" x="120" y="151" fill="#eef2f7" font-size="9.5" font-weight="600" text-anchor="middle">90 L</text>
             <path id="cluster-fuel-track" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="4.5" stroke-linecap="butt" />
             <path id="cluster-fuel-reserve" fill="none" stroke="#ff6838" stroke-width="4.5" stroke-linecap="butt" />
             <path id="cluster-fuel-fill" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="butt" />
@@ -1598,11 +1660,13 @@
           </g>
 
           <!-- ================= BOTTOM INFO ROW ================= -->
-          <line x1="22" y1="205" x2="442" y2="205" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
-          <text id="cluster-ext-temp" class="cluster-mono" x="28" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="start">18°C</text>
-          <text id="cluster-odo" class="cluster-mono" x="150" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="middle">000434 km</text>
-          <text id="hud-distance" class="cluster-mono" x="310" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="middle">A: 0.0 km</text>
-          <text id="cluster-clock" class="cluster-mono" x="436" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="end">12:00</text>
+          <line x1="18" y1="205" x2="446" y2="205" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+          <text id="cluster-ext-temp" class="cluster-mono" x="20" y="222" fill="#ffffff" font-size="10.5" font-weight="600" text-anchor="start">18°C</text>
+          <text id="cluster-fuel-range" class="cluster-mono" x="108" y="222" fill="#f4efe5" font-size="10.0" font-weight="600" text-anchor="middle">Range: 38 km</text>
+          <text id="cluster-next-station" class="cluster-mono" x="210" y="222" fill="#ffcf88" font-size="10.0" font-weight="600" text-anchor="middle">Fuel: 5.0 km</text>
+          <text id="cluster-odo" class="cluster-mono" x="308" y="222" fill="#d7dee6" font-size="9.8" font-weight="600" text-anchor="middle">000434 km</text>
+          <text id="hud-distance" class="cluster-mono" x="382" y="222" fill="#d7dee6" font-size="9.8" font-weight="600" text-anchor="middle">0.0 km</text>
+          <text id="cluster-clock" class="cluster-mono" x="446" y="222" fill="#ffffff" font-size="10.5" font-weight="600" text-anchor="end">12:00</text>
         </svg>
       </div>
     </div>
@@ -1692,6 +1756,14 @@
           </select>
           <button id="btn-settings-reset" type="button" class="btn-mini-reset" tabindex="-1" title="Reset settings to defaults">Reset</button>
         </div>
+        <div class="dash-settings-row">
+          <label class="slider-label" for="hud-fuel-mode-select" style="min-width:60px;">Fuel use</label>
+          <select id="hud-fuel-mode-select" class="ui-select" style="min-height:28px;padding:3px 24px 3px 8px;font-size:12px;flex:1;" aria-label="Fuel consumption mode">
+            <option value="game" selected>Game (20×)</option>
+            <option value="realistic">Realistic (1×)</option>
+            <option value="off">Off (Unlimited)</option>
+          </select>
+        </div>
       </div>
 
       <button id="btn-dash-toggle" type="button" class="dash-toggle-btn" tabindex="-1" aria-expanded="false" aria-controls="hud-dash-panel" aria-label="Toggle Sound Controls" title="Sound & Climate Controls">
@@ -1741,6 +1813,21 @@
     </div>
   </div>
 
+  <div id="refuel-toast" role="status" aria-live="polite">
+    <div id="refuel-toast-text">Refuelling · +0.0 L · 0 / 90 L</div>
+    <div class="refuel-bar-track"><div id="refuel-bar-fill" class="refuel-bar-fill"></div></div>
+  </div>
+
+  <div id="out-of-fuel-modal" role="dialog" aria-modal="true" aria-labelledby="out-of-fuel-title">
+    <div class="modal-card interactive" style="max-width:340px;text-align:center;">
+      <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#ff8052;margin-bottom:4px;">Fuel Empty</div>
+      <h2 id="out-of-fuel-title" class="modal-title">Out of fuel</h2>
+      <p style="font-size:13px;color:rgba(244,240,233,0.74);margin:6px 0 16px;">Your Defender has coasted to a stop. Roadside help can bring you to the next station with 10&nbsp;L.</p>
+      <button id="btn-roadside-help" type="button" class="btn-primary" style="width:100%;">Call roadside help</button>
+    </div>
+  </div>
+
+  <div id="fade-overlay" aria-hidden="true"></div>
   <div id="f3-overlay" aria-live="off"></div>
 
   <div id="webgl-fallback">
@@ -1801,6 +1888,35 @@
     const SUSP_MAX_DROOP = 0.24;         // Downward wheel extension limit before air lift (m)
     const CREST_HEIGHT = 0.30;           // Seeded sharp crest peak height (m) for high-speed lift
 
+    // Fuel system constants (Task 2 & 4)
+    const FUEL_TANK_LITERS = 90.0;
+    const FUEL_BASE_L_PER_100KM = 11.7;
+    const FUEL_IDLE_L_PER_HOUR = 1.5;
+    const FUEL_WARN_AMBER_L = 15.0;
+    const FUEL_WARN_RED_L = 7.0;
+    const FUEL_REFUEL_RATE_LPS = 6.0;
+    const FUEL_ROADSIDE_RESCUE_L = 10.0;
+    const FUEL_STORAGE_KEY = 'inaka_fuel_v1';
+    const FUEL_USE_MODES = { game: 20.0, realistic: 1.0, off: 0.0 };
+
+    // Tucked-away petrol station constants (Task 3)
+    const STATION_FIRST_S = 5000;
+    const STATION_MIN_SPACING = 12000;
+    const STATION_MAX_SPACING = 18000;
+    const STATION_LATERAL_OFFSET = 50.0;
+    const STATION_ACCESS_HALF_LEN = 128.0;
+    const STATION_LANE_HALF_WIDTH = 4.2;
+    const STATION_APRON_HALF_X = 13.0;
+    const STATION_APRON_HALF_S = 26.0;
+    const STATION_GAP_LEN = 30.0; // Entry & exit guardrail gap length (m)
+
+    // Curvy road constants (Task 1)
+    const ROAD_MIN_RADIUS = 60.0;
+    const ROAD_MAX_CURVATURE = 1.0 / ROAD_MIN_RADIUS;
+    const ROAD_MAX_GRADE = 0.10;
+    const ROAD_BANK_MAX = 0.085; // ~4.9 deg gentle inward superelevation
+    const ROAD_BANK_FACTOR = 5.2;
+
     // =========================================================================
     // ===== TERRAIN =====
     // Hand-rolled seeded 2D value noise, fBM heightfield, world re-basing around
@@ -1819,7 +1935,8 @@
       renderDistance: 2,
       fov: 58,
       mouseSensitivity: 1.0,
-      quality: 'medium' // 'low' | 'medium' | 'high'
+      quality: 'medium', // 'low' | 'medium' | 'high'
+      fuelUse: 'game'    // 'game' (20x) | 'realistic' (1x) | 'off'
     };
     const userSettings = { ...DEFAULT_SETTINGS };
     try {
@@ -1831,6 +1948,7 @@
           if (Number.isFinite(parsed.fov)) userSettings.fov = Math.max(50, Math.min(100, Math.round(parsed.fov)));
           if (Number.isFinite(parsed.mouseSensitivity)) userSettings.mouseSensitivity = Math.max(0.2, Math.min(2.0, Number(parsed.mouseSensitivity)));
           if (parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high') userSettings.quality = parsed.quality;
+          if (parsed.fuelUse === 'game' || parsed.fuelUse === 'realistic' || parsed.fuelUse === 'off') userSettings.fuelUse = parsed.fuelUse;
         }
       }
     } catch {}
@@ -2438,9 +2556,189 @@
       return mountains + mid + crag + micro;
     }
 
+    // =========================================================================
+    // ===== PETROL STATION LAYOUT & ACCESS CURVE MATH (TASK 3) ================
+    // Tucked-away stations ~50m off the main road with smooth curved entry/exit
+    // access lanes, flat aprons, guardrail gaps only at entry/exit, and buffer
+    // greenery preserved between the main road and the station.
+    // =========================================================================
+    const StationData = {
+      stations: [],
+      nextTargetS: STATION_FIRST_S,
+      // Single-valued smooth offset curve from main road centerline (0) -> side * 50m -> 0
+      getAccessOffset(st, s) {
+        const halfLen = STATION_ACCESS_HALF_LEN;
+        const apHalf = STATION_APRON_HALF_S;
+        const rel = s - st.sCenter;
+        if (Math.abs(rel) >= halfLen) return 0;
+        if (Math.abs(rel) <= apHalf) return st.side * STATION_LATERAL_OFFSET;
+        const t = rel < 0
+          ? smoothstep(-halfLen, -apHalf, rel)
+          : (1.0 - smoothstep(apHalf, halfLen, rel));
+        return st.side * STATION_LATERAL_OFFSET * t;
+      },
+      // Returns active station whose [sEntry..sExit] span contains s (with optional pad)
+      getAtS(s, pad = 0) {
+        for (let i = 0; i < this.stations.length; i++) {
+          const st = this.stations[i];
+          if (s >= st.sEntry - pad && s <= st.sExit + pad) return st;
+        }
+        return null;
+      },
+      // True if (s, signedOffset) sits inside a station apron or curved access lane (keeps cozy island clear!)
+      isClearanceBlocked(s, signedOffset, extraPad = 2.0) {
+        const st = this.getAtS(s, extraPad + 4.0);
+        if (!st) return false;
+        const rel = Math.abs(s - st.sCenter);
+        // Apron check
+        if (rel <= STATION_APRON_HALF_S + extraPad) {
+          const dLat = Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET);
+          if (dLat <= STATION_APRON_HALF_X + extraPad) return true;
+        }
+        // Curved access lane check
+        if (rel <= STATION_ACCESS_HALF_LEN + extraPad) {
+          const accLat = this.getAccessOffset(st, s);
+          if (Math.abs(signedOffset - accLat) <= STATION_LANE_HALF_WIDTH + extraPad + 1.4) return true;
+        }
+        return false;
+      },
+      // Returns flat terrain target blend under station apron & curved access lanes
+      applyTerrainFlatten(st, s, signedOffset, h) {
+        const rel = Math.abs(s - st.sCenter);
+        const targetY = st.y - 0.08;
+        let flatW = 0.0;
+        // Apron flat pad + smooth blend rim
+        if (rel <= STATION_APRON_HALF_S + 18.0) {
+          const dLatA = Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET);
+          const wS = 1.0 - smoothstep(STATION_APRON_HALF_S + 2.0, STATION_APRON_HALF_S + 18.0, rel);
+          const wL = 1.0 - smoothstep(STATION_APRON_HALF_X + 2.5, STATION_APRON_HALF_X + 18.0, dLatA);
+          flatW = Math.max(flatW, wS * wL);
+        }
+        // Access lane flat bed + gentle shoulder blend (leaves natural greenery island between road & apron!)
+        if (rel <= STATION_ACCESS_HALF_LEN + 8.0) {
+          const accLat = this.getAccessOffset(st, s);
+          const dLane = Math.abs(signedOffset - accLat);
+          const wEnd = 1.0 - smoothstep(STATION_ACCESS_HALF_LEN - 2.0, STATION_ACCESS_HALF_LEN + 8.0, rel);
+          const wLane = 1.0 - smoothstep(STATION_LANE_HALF_WIDTH + 2.2, STATION_LANE_HALF_WIDTH + 10.5, dLane);
+          flatW = Math.max(flatW, wEnd * wLane);
+        }
+        return flatW > 0.001 ? lerp(h, targetY, flatW) : h;
+      },
+      // Ensures deterministic stations are generated up to maxS (first ~5 km, then 12-18 km apart, never > 18 km)
+      ensureUpToS(targetS) {
+        if (typeof RoadSystem === 'undefined' || !RoadSystem.samples || RoadSystem.samples.length === 0) return;
+        while (this.nextTargetS <= targetS + 3000) {
+          const idx = this.stations.length;
+          const prevS = idx === 0 ? 0 : this.stations[idx - 1].sCenter;
+          // Search safe flat, straight, non-tunnel, non-bridge window respecting 12-18 km cap
+          const minAllowed = idx === 0 ? 4400 : (prevS + STATION_MIN_SPACING);
+          const maxAllowed = idx === 0 ? 5800 : (prevS + STATION_MAX_SPACING);
+          const idealS = this.nextTargetS;
+          // Ensure road spline covers candidate search window
+          if (RoadSystem.maxS < maxAllowed + 400) {
+            RoadSystem.extendForward(maxAllowed + 400);
+          }
+          let bestS = idealS;
+          let bestScore = Infinity;
+          let bestSide = -1;
+          for (let cand = minAllowed; cand <= maxAllowed; cand += 80) {
+            if (getTunnelSpanAtS(cand) || getTunnelSpanAtS(cand - 170) || getTunnelSpanAtS(cand + 170)) continue;
+            if (getBridgeSpanAtS(cand) || getBridgeSpanAtS(cand - 170) || getBridgeSpanAtS(cand + 170)) continue;
+            // Measure flatness & straightness over entire access loop
+            let maxAbsCurve = 0;
+            let maxSlope = 0;
+            const y0 = RoadSystem.sampleAtS(cand - 120).y;
+            const yMid = RoadSystem.sampleAtS(cand).y;
+            const y1 = RoadSystem.sampleAtS(cand + 120).y;
+            for (let off = -130; off <= 130; off += 20) {
+              const c = Math.abs(RoadSystem.baseCurveAtS(cand + off));
+              if (c > maxAbsCurve) maxAbsCurve = c;
+            }
+            maxSlope = Math.max(Math.abs(yMid - y0), Math.abs(y1 - yMid)) / 120.0;
+            // Prefer left side (-1 for Japan left-hand drive), switch to right (+1) if river/lake/coast blocks left
+            const riv = getRiverInfoAtS(cand);
+            const lak = getLakeInfoAtS(cand);
+            const cst = getCoastInfoAtS(cand);
+            let side = -1;
+            const leftBlocked = (riv.active && Math.abs(-STATION_LATERAL_OFFSET - riv.offset) < riv.halfWidth + 24)
+              || (lak.active && Math.abs(-STATION_LATERAL_OFFSET - lak.offset) < lak.halfWidth + 28)
+              || (cst.active && -STATION_LATERAL_OFFSET < -ROAD_HALF_WIDTH - 14);
+            const rightBlocked = (riv.active && Math.abs(STATION_LATERAL_OFFSET - riv.offset) < riv.halfWidth + 24)
+              || (lak.active && Math.abs(STATION_LATERAL_OFFSET - lak.offset) < lak.halfWidth + 28)
+              || (cst.active && STATION_LATERAL_OFFSET > cst.shoreOffset - 22);
+            if (leftBlocked && !rightBlocked) side = 1;
+            else if (leftBlocked && rightBlocked) continue;
+            const distPenalty = Math.abs(cand - idealS) * 0.00015;
+            const score = maxAbsCurve * 420.0 + maxSlope * 55.0 + distPenalty;
+            if (score < bestScore) {
+              bestScore = score;
+              bestS = cand;
+              bestSide = side;
+            }
+          }
+          const sp = RoadSystem.sampleAtS(bestS);
+          const st = {
+            idx,
+            brand: 'MORI SEKIYU',
+            brandJp: '森石油',
+            sCenter: bestS,
+            sEntry: bestS - STATION_ACCESS_HALF_LEN,
+            sExit: bestS + STATION_ACCESS_HALF_LEN,
+            side: bestSide,
+            x: sp.x + sp.nx * bestSide * STATION_LATERAL_OFFSET,
+            y: sp.y,
+            z: sp.z + sp.nz * bestSide * STATION_LATERAL_OFFSET,
+            roadX: sp.x,
+            roadZ: sp.z,
+            heading: sp.heading,
+            nx: sp.nx,
+            nz: sp.nz,
+            // Exact glowing ring marker world position (in front of the two pumps)
+            markerX: (sp.x + sp.nx * bestSide * STATION_LATERAL_OFFSET) - sp.nx * bestSide * 3.4,
+            markerZ: (sp.z + sp.nz * bestSide * STATION_LATERAL_OFFSET) - sp.nz * bestSide * 3.4
+          };
+          this.stations.push(st);
+          const gap = Math.round(STATION_MIN_SPACING + hash2D(idx + 5, 91, WORLD_SEED + 1907) * (STATION_MAX_SPACING - STATION_MIN_SPACING));
+          this.nextTargetS = st.sCenter + gap;
+        }
+      },
+      getNextStationAhead(s) {
+        this.ensureUpToS(s + 2000);
+        for (let i = 0; i < this.stations.length; i++) {
+          if (this.stations[i].sExit >= s - 10) return this.stations[i];
+        }
+        return this.stations[this.stations.length - 1] || null;
+      },
+      getStationInfoForRoadSurface(s, signedOffset) {
+        const st = this.getAtS(s, 8.0);
+        if (!st) return null;
+        const rel = Math.abs(s - st.sCenter);
+        const onApron = rel <= STATION_APRON_HALF_S && Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET) <= STATION_APRON_HALF_X;
+        const accLat = this.getAccessOffset(st, s);
+        const onAccessLane = rel <= STATION_ACCESS_HALF_LEN + 2.0 && Math.abs(signedOffset - accLat) <= STATION_LANE_HALF_WIDTH + 0.8;
+        if (!onApron && !onAccessLane) return null;
+        return { station: st, y: st.y + 0.09, onApron, onAccessLane };
+      },
+      snapshotForRange(sMin, sMax) {
+        const out = [];
+        for (let i = 0; i < this.stations.length; i++) {
+          const st = this.stations[i];
+          if (st.sExit + 40 >= sMin && st.sEntry - 40 <= sMax) {
+            out.push({ sCenter: st.sCenter, sEntry: st.sEntry, sExit: st.sExit, side: st.side, y: st.y });
+          }
+        }
+        return out;
+      },
+      reset() {
+        this.stations = [];
+        this.nextTargetS = STATION_FIRST_S;
+      }
+    };
+
     /**
      * Returns terrain elevation shaped per region, flattened cleanly under the road
-     * shelf, carved for river channels and bridge ravines, and lifted over tunnels.
+     * shelf, carved for river channels and bridge ravines, lifted over tunnels,
+     * and flattened beneath tucked-away petrol station aprons & curved access lanes.
      */
     function getTerrainHeight(wx, wz) {
       const nearest = RoadSystem.queryNearest(wx, wz);
@@ -2550,6 +2848,12 @@
             h = roadShelfY;
           }
         }
+      }
+
+      // Flatten terrain cleanly beneath tucked-away petrol stations & curved access lanes
+      const stNear = StationData.getAtS(nearest.s, 26.0);
+      if (stNear) {
+        h = StationData.applyTerrainFlatten(stNear, nearest.s, nearest.signedOffset, h);
       }
 
       return h;
@@ -2880,7 +3184,7 @@
           const micro = (noise2D(wx * 0.045, wz * 0.045, S + 73) - 0.5) * 1.15;
           return mountains + mid + crag + micro;
         }
-        function getHeightWithNearest(wx, wz, nearest, slots, spans) {
+        function getHeightWithNearest(wx, wz, nearest, slots, spans, stations) {
           const dist = nearest.dist;
           const rp = getBlendedParams(slots, nearest.s);
           const roadShelfY = nearest.y - 0.08;
@@ -2943,13 +3247,31 @@
               if (dist < 10.8) h = roadShelfY;
             }
           }
+          if (stations && stations.length > 0) {
+            for (let i = 0; i < stations.length; i++) {
+              const st = stations[i];
+              if (nearest.s >= st.sEntry - 26 && nearest.s <= st.sExit + 26) {
+                const rel = Math.abs(nearest.s - st.sCenter);
+                const tY = st.y - 0.08;
+                let fw = 0;
+                if (rel <= 44) {
+                  fw = Math.max(fw, (1 - smoothstep(28, 44, rel)) * (1 - smoothstep(15.5, 31, Math.abs(nearest.signedOffset - st.side * 50))));
+                }
+                if (rel <= 136) {
+                  const accLat = rel <= 26 ? st.side * 50 : st.side * 50 * (1 - smoothstep(26, 128, rel));
+                  fw = Math.max(fw, (1 - smoothstep(126, 136, rel)) * (1 - smoothstep(6.4, 14.7, Math.abs(nearest.signedOffset - accLat))));
+                }
+                if (fw > 0.001) h = lerp(h, tY, fw);
+              }
+            }
+          }
           return h;
         }
-        function getHeight(wx, wz, samples, count, slots, spans) {
-          return getHeightWithNearest(wx, wz, queryNearest(samples, count, wx, wz), slots, spans);
+        function getHeight(wx, wz, samples, count, slots, spans, stations) {
+          return getHeightWithNearest(wx, wz, queryNearest(samples, count, wx, wz), slots, spans, stations);
         }
         function buildTerrain(msg) {
-          const { cx, cz, samples, count, slots, spans, palette } = msg;
+          const { cx, cz, samples, count, slots, spans, stations, palette } = msg;
           const sz = CFG.chunkSize, seg = CFG.chunkSegs;
           const cols = seg + 1;
           const vertCount = cols * cols;
@@ -2976,11 +3298,11 @@
               const i = iz * cols + ix;
               const o = i * 3;
               const nr = queryNearest(samples, count, wx, wz);
-              const h = getHeightWithNearest(wx, wz, nr, slots, spans);
-              const hL = getHeight(wx - eps, wz, samples, count, slots, spans);
-              const hR = getHeight(wx + eps, wz, samples, count, slots, spans);
-              const hD = getHeight(wx, wz - eps, samples, count, slots, spans);
-              const hU = getHeight(wx, wz + eps, samples, count, slots, spans);
+              const h = getHeightWithNearest(wx, wz, nr, slots, spans, stations);
+              const hL = getHeight(wx - eps, wz, samples, count, slots, spans, stations);
+              const hR = getHeight(wx + eps, wz, samples, count, slots, spans, stations);
+              const hD = getHeight(wx, wz - eps, samples, count, slots, spans, stations);
+              const hU = getHeight(wx, wz + eps, samples, count, slots, spans, stations);
               let nx = hL - hR, ny = 2.0 * eps, nz = hD - hU;
               const inv = 1.0 / Math.max(1e-6, Math.hypot(nx, ny, nz));
               nx *= inv; ny *= inv; nz *= inv;
@@ -3070,7 +3392,7 @@
             if (lak.active && Math.abs(nr.signedOffset - lak.offset) < lak.halfWidth + 2.0) continue;
             const cst = getCoastInfo(slots, nr.s);
             if (cst.active && nr.signedOffset > cst.shoreOffset - 2.0) continue;
-            const y = getHeightWithNearest(wx, wz, nr, slots, spans);
+            const y = getHeightWithNearest(wx, wz, nr, slots, spans, stations);
             scatterGrass.push(lx, y - 0.04, lz, rng() * Math.PI * 2, 0.75 + rng() * 0.75, Math.floor(rng() * 4), (rng() - 0.5) * 0.14);
           }
           const grassBuf = new Float32Array(scatterGrass);
@@ -3110,10 +3432,12 @@
                 jCount++;
               }
             }
+            const bank = p.bank || 0;
+            const bLift = Math.sin(bank) * hw;
             const o9 = i * 9, o6 = i * 6, o3 = i * 3;
-            rPos[o9] = p.x - p.nx * hw; rPos[o9 + 1] = p.y + baseLift; rPos[o9 + 2] = p.z - p.nz * hw;
+            rPos[o9] = p.x - p.nx * hw; rPos[o9 + 1] = p.y + baseLift + bLift; rPos[o9 + 2] = p.z - p.nz * hw;
             rPos[o9 + 3] = p.x; rPos[o9 + 4] = p.y + baseLift + crown; rPos[o9 + 5] = p.z;
-            rPos[o9 + 6] = p.x + p.nx * hw; rPos[o9 + 7] = p.y + baseLift; rPos[o9 + 8] = p.z + p.nz * hw;
+            rPos[o9 + 6] = p.x + p.nx * hw; rPos[o9 + 7] = p.y + baseLift - bLift; rPos[o9 + 8] = p.z + p.nz * hw;
             rNrm[o9 + 1] = 1; rNrm[o9 + 4] = 1; rNrm[o9 + 7] = 1;
             rUv[o6] = 0; rUv[o6 + 1] = vC; rUv[o6 + 2] = 0.5; rUv[o6 + 3] = vC; rUv[o6 + 4] = 1; rUv[o6 + 5] = vC;
             rWet[o3] = wet; rWet[o3 + 1] = wet; rWet[o3 + 2] = wet;
@@ -3245,7 +3569,8 @@
             spans.push({ slotIdx: idx, type: sps[j].type, kind: sps[j].kind, s0: sps[j].s0, s1: sps[j].s1 });
           }
         }
-        return { slots, spans };
+        const stations = StationData.snapshotForRange(sMin - 220, sMax + 220);
+        return { slots, spans, stations };
       },
       _snapshotRoadSamplesForZ(zMin, zMax) {
         RoadSystem.ensureCoverageForZ(zMin - 160, zMax + 160);
@@ -3285,7 +3610,7 @@
         w.postMessage({
           id, kind: 'terrain', cx, cz,
           samples: snap.samples, count: snap.count,
-          slots: ctx.slots, spans: ctx.spans,
+          slots: ctx.slots, spans: ctx.spans, stations: ctx.stations,
           palette, qMult
         }, [snap.samples.buffer]);
         return true;
@@ -3303,6 +3628,7 @@
           const p = RoadSystem.sampleAtS(sStart + i * ROAD_STEP);
           pts.push({
             s: p.s, x: p.x, y: p.y, z: p.z, heading: p.heading, nx: p.nx, nz: p.nz,
+            bank: p.bank || 0,
             isTunnel: getTunnelSpanAtS(p.s) !== null
           });
         }
@@ -3314,7 +3640,7 @@
           onDone(data);
         });
         const w = this.workers[this.rr++ % this.workers.length];
-        w.postMessage({ id, kind: 'road', chunkIdx, pts, slots: ctx.slots, spans: ctx.spans });
+        w.postMessage({ id, kind: 'road', chunkIdx, pts, slots: ctx.slots, spans: ctx.spans, stations: ctx.stations });
         return true;
       },
       reset() {
@@ -3914,6 +4240,7 @@
       cameraCtrl.shiftOrigin(shiftX, shiftZ);
       TerrainSystem.syncOriginOffset();
       RoadSystem.syncOriginOffset();
+      if (typeof StationSystem !== 'undefined') StationSystem.syncOriginOffset();
       if (particles) particles.shiftOrigin(shiftX, shiftZ);
       if (ScatterSystem && ScatterSystem.bambooLeaves) {
         ScatterSystem.bambooLeaves.shiftOrigin(shiftX, shiftZ);
@@ -3934,7 +4261,7 @@
     const ROAD_STEP = 5;            // 5m per spine sample for smooth curves
     const ROAD_CHUNK_STEPS = 20;    // 100m of road length per ribbon chunk
     const ROAD_HALF_WIDTH = 4.6;    // 9.2m two-lane rural Japanese highway
-    const ROAD_MAX_HEADING = 0.96;  // Keep road trending north (-Z) with dramatic sweeping bends
+    const ROAD_MAX_HEADING = 1.22;  // Up to ±70 deg (140 deg hairpin swings) while keeping z strictly decreasing (zero overlap)
 
     const RoadSystem = {
       group: new THREE.Group(),
@@ -4569,7 +4896,7 @@
        * Exact lateral collision boundaries relative to road centerline for solid guardrails,
        * bridge railings, overlook outer edge, and concrete tunnel walls.
        */
-      getLateralBoundsAtS(s) {
+      getLateralBoundsAtS(s, curOffset = 0) {
         const carHalfW = 1.38; // Defender width ~2.71m
         const isBridge = getBridgeSpanAtS(s) !== null;
         const isTunnel = getTunnelSpanAtS(s) !== null;
@@ -4583,16 +4910,50 @@
           const lim = (ROAD_HALF_WIDTH + 0.56) - carHalfW; // Inside concrete bridge curbs/rails
           return { minOffset: -lim, maxOffset: lim, leftSolid: true, rightSolid: true, isTunnel: false, isBridge: true };
         }
-        if (regionId === 'mountain_pass') {
-          const slot = getRegionSlotAtS(s);
-          const relS = s - slot.sStart;
-          const inOverlookGap = relS >= 209 && relS <= 246;
-          const lim = (ROAD_HALF_WIDTH + 0.52) - carHalfW; // Solid W-beam steel guardrail
+
+        // Guardrail gap ONLY at station entry & exit; cars behind the rail on the access road/apron drive freely
+        const st = StationData.getAtS(s, 4.0);
+        if (st) {
+          const inEntryGap = s >= st.sEntry - 4.0 && s <= st.sEntry + STATION_GAP_LEN;
+          const inExitGap = s >= st.sExit - STATION_GAP_LEN && s <= st.sExit + 4.0;
+          const curvSt = this.curveAtS(s);
+          const onSharpSt = Math.abs(curvSt) >= 0.0055;
+          const hasMainGuard = regionId === 'mountain_pass' || onSharpSt;
+          const roadLim = (ROAD_HALF_WIDTH + 0.52) - carHalfW;
+          const outerStationBound = STATION_LATERAL_OFFSET + STATION_APRON_HALF_X + 3.0;
+          const onAccessSide = (st.side < 0 ? (curOffset <= -roadLim - 1.1) : (curOffset >= roadLim + 1.1));
+          const stationRailSolid = !inEntryGap && !inExitGap && !onAccessSide;
+          const minOff = st.side < 0
+            ? (stationRailSolid ? -roadLim : -outerStationBound)
+            : (hasMainGuard ? -roadLim : -34);
+          const maxOff = st.side > 0
+            ? (stationRailSolid ? roadLim : outerStationBound)
+            : (hasMainGuard ? roadLim : 34);
           return {
-            minOffset: -lim,
-            maxOffset: inOverlookGap ? (8.2 - carHalfW) : lim,
-            leftSolid: true,
-            rightSolid: true,
+            minOffset: minOff,
+            maxOffset: maxOff,
+            leftSolid: st.side < 0 ? stationRailSolid : hasMainGuard,
+            rightSolid: st.side > 0 ? stationRailSolid : hasMainGuard,
+            isTunnel: false,
+            isBridge: false
+          };
+        }
+
+        // Solid W-beam steel guardrails on mountain pass & outside of sharp bends (R <= ~182m)
+        const curv = this.curveAtS(s);
+        const onSharpBend = Math.abs(curv) >= 0.0055;
+        const leftGuard = regionId === 'mountain_pass' || (onSharpBend && curv > 0);
+        const rightGuard = regionId === 'mountain_pass' || (onSharpBend && curv < 0);
+        if (leftGuard || rightGuard) {
+          const slot = regionId === 'mountain_pass' ? getRegionSlotAtS(s) : null;
+          const relS = slot ? (s - slot.sStart) : 0;
+          const inOverlookGap = regionId === 'mountain_pass' && relS >= 209 && relS <= 246;
+          const lim = (ROAD_HALF_WIDTH + 0.52) - carHalfW;
+          return {
+            minOffset: leftGuard ? -lim : -34,
+            maxOffset: rightGuard ? (inOverlookGap ? (8.2 - carHalfW) : lim) : 34,
+            leftSolid: leftGuard,
+            rightSolid: rightGuard,
             isTunnel: false,
             isBridge: false
           };
@@ -5363,6 +5724,8 @@
 
         this.samples = [];
         this.lastCenterIdx = null;
+        this._roadPatternSegs = [];
+        StationData.reset();
 
         // Anchor point s = 0 starts cleanly at world origin (0, 0, 0) heading north (-Z)
         const s0 = { s: 0, x: 0, y: 0, z: 0, heading: 0, nx: 1, nz: 0 };
@@ -5373,52 +5736,230 @@
         // Generate initial run behind & well ahead of spawn
         this.extendBackward(-250);
         this.extendForward(550);
+        StationData.ensureUpToS(0);
+      },
+
+      ensureSignAssets() {
+        if (this._signAssets) return this._signAssets;
+        const postGeo = new THREE.CylinderGeometry(0.045, 0.055, 2.55, 8);
+        const postMat = new THREE.MeshStandardMaterial({ color: 0xb8bec4, roughness: 0.52, metalness: 0.65 });
+        const plateGeo = new THREE.BoxGeometry(0.76, 0.92, 0.04);
+        const diamondGeo = new THREE.BoxGeometry(0.84, 0.84, 0.04);
+
+        const mkChevronMat = (dir) => {
+          const c = document.createElement('canvas');
+          c.width = 128; c.height = 160;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#1b1d21';
+          ctx.fillRect(0, 0, 128, 160);
+          ctx.strokeStyle = '#ffd028';
+          ctx.lineWidth = 8;
+          ctx.strokeRect(4, 4, 120, 152);
+          ctx.fillStyle = '#ffd028';
+          ctx.beginPath();
+          if (dir > 0) {
+            ctx.moveTo(26, 20); ctx.lineTo(66, 20); ctx.lineTo(108, 80);
+            ctx.lineTo(66, 140); ctx.lineTo(26, 140); ctx.lineTo(68, 80);
+          } else {
+            ctx.moveTo(102, 20); ctx.lineTo(62, 20); ctx.lineTo(20, 80);
+            ctx.lineTo(62, 140); ctx.lineTo(102, 140); ctx.lineTo(60, 80);
+          }
+          ctx.closePath();
+          ctx.fill();
+          const tex = new THREE.CanvasTexture(c);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.15, emissive: 0x3a2c00, emissiveIntensity: 0.25 });
+        };
+
+        const mkWarnMat = (dir) => {
+          const c = document.createElement('canvas');
+          c.width = 160; c.height = 160;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#f5be18';
+          ctx.fillRect(0, 0, 160, 160);
+          ctx.strokeStyle = '#15171a';
+          ctx.lineWidth = 10;
+          ctx.strokeRect(6, 6, 148, 148);
+          ctx.save();
+          ctx.translate(80, 80);
+          ctx.rotate(Math.PI / 4);
+          ctx.strokeStyle = '#15171a';
+          ctx.fillStyle = '#15171a';
+          ctx.lineWidth = 15;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          if (dir > 0) {
+            ctx.moveTo(-18, 42);
+            ctx.lineTo(-18, -2);
+            ctx.quadraticCurveTo(-18, -26, 12, -26);
+            ctx.lineTo(24, -26);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(18, -42); ctx.lineTo(40, -26); ctx.lineTo(18, -10);
+            ctx.closePath(); ctx.fill();
+          } else {
+            ctx.moveTo(18, 42);
+            ctx.lineTo(18, -2);
+            ctx.quadraticCurveTo(18, -26, -12, -26);
+            ctx.lineTo(-24, -26);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-18, -42); ctx.lineTo(-40, -26); ctx.lineTo(-18, -10);
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+          const tex = new THREE.CanvasTexture(c);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.38, metalness: 0.12 });
+        };
+
+        const backMat = new THREE.MeshStandardMaterial({ color: 0x6c7278, roughness: 0.6, metalness: 0.4 });
+        this._signAssets = {
+          postGeo, postMat, plateGeo, diamondGeo,
+          chevMatR: [backMat, backMat, backMat, backMat, mkChevronMat(1), backMat],
+          chevMatL: [backMat, backMat, backMat, backMat, mkChevronMat(-1), backMat],
+          warnMatR: [backMat, backMat, backMat, backMat, mkWarnMat(1), backMat],
+          warnMatL: [backMat, backMat, backMat, backMat, mkWarnMat(-1), backMat]
+        };
+        return this._signAssets;
+      },
+
+      buildCurveChevron(dir = 1) {
+        const a = this.ensureSignAssets();
+        const grp = new THREE.Group();
+        const post = new THREE.Mesh(a.postGeo, a.postMat);
+        post.scale.y = 0.68;
+        post.position.y = 0.85;
+        grp.add(post);
+        const plate = new THREE.Mesh(a.plateGeo, dir > 0 ? a.chevMatR : a.chevMatL);
+        plate.position.y = 1.48;
+        grp.add(plate);
+        return grp;
+      },
+
+      buildCurveWarningSign(dir = 1) {
+        const a = this.ensureSignAssets();
+        const grp = new THREE.Group();
+        const post = new THREE.Mesh(a.postGeo, a.postMat);
+        post.position.y = 1.25;
+        grp.add(post);
+        const plate = new THREE.Mesh(a.diamondGeo, dir > 0 ? a.warnMatR : a.warnMatL);
+        plate.position.y = 2.45;
+        plate.rotation.z = Math.PI / 4;
+        grp.add(plate);
+        return grp;
+      },
+
+      _roadPatternSegs: [],
+
+      /**
+       * Alternating seeded road rhythm: 1–3 km curvy sections separated by
+       * 200–400 m straights; never repeats the same curve pattern twice in a row.
+       */
+      getPatternSegmentAtS(s) {
+        if (s < 220) return { type: 'straight', pattern: 'straight', s0: 0, s1: 220, idx: -1 };
+        const patterns = ['s_bends', 'long_sweepers', 'hairpins', 'double_apex', 'flowing_ridge'];
+        const segs = this._roadPatternSegs;
+        while (segs.length === 0 || segs[segs.length - 1].s1 <= s) {
+          const idx = segs.length;
+          const s0 = idx === 0 ? 220 : segs[idx - 1].s1;
+          const isStraight = idx % 2 === 1;
+          if (isStraight) {
+            const len = Math.round(200 + hash2D(idx + 3, 13, WORLD_SEED + 1701) * 200);
+            segs.push({ type: 'straight', pattern: 'straight', s0, s1: s0 + len, idx });
+          } else {
+            const len = Math.round(1000 + hash2D(idx + 3, 29, WORLD_SEED + 1709) * 2000);
+            const prevPat = idx >= 2 ? segs[idx - 2].pattern : '';
+            const regId = getRegionAtS(s0 + len * 0.5).id;
+            // Bias pattern choice naturally to the biome while never repeating consecutively
+            let pIdx = Math.floor(hash2D(idx + 3, 43, WORLD_SEED + 1721) * patterns.length);
+            if (regId === 'mountain_pass' && prevPat !== 'hairpins') pIdx = 2;
+            else if ((regId === 'jungle_forest' || regId === 'cedar_forest' || regId === 'bamboo_grove') && prevPat !== 's_bends' && hash2D(idx, 7, WORLD_SEED + 1753) > 0.35) pIdx = 0;
+            else if ((regId === 'river_valley' || regId === 'rice_farmland' || regId === 'lake_shore' || regId === 'coast') && prevPat !== 'long_sweepers' && hash2D(idx, 9, WORLD_SEED + 1759) > 0.35) pIdx = 1;
+            if (patterns[pIdx] === prevPat) pIdx = (pIdx + 1) % patterns.length;
+            segs.push({ type: 'curvy', pattern: patterns[pIdx], s0, s1: s0 + len, idx });
+          }
+        }
+        for (let i = 0; i < segs.length; i++) {
+          if (s >= segs[i].s0 && s < segs[i].s1) return segs[i];
+        }
+        return segs[segs.length - 1];
       },
 
       /**
-       * Region-aware curvature combining calm rural straights, sweeping valley bends,
-       * and rhythmic mountain switchbacks while staying calm near spawn.
+       * Raw biome-matched curvature before station straight-zone damping (used for station placement scoring).
        */
-      curveAtS(s) {
-        const spawnEase = smoothstep(0, 55, Math.abs(s));
+      baseCurveAtS(s) {
+        const spawnEase = smoothstep(0, 75, Math.abs(s));
         const rp = getBlendedRegionParams(s);
-        // Keep tunnels and bridges relatively straight for clean alignment & sightlines
         const br = getBridgeFactorAtS(s, 22);
         const tun = getTunnelSpanFactor(s);
-        // Allow gentle sweeping bends inside long tunnels while keeping bridges crisp & straight
-        const structDamp = Math.min(1.0 - br.factor * 0.78, 1.0 - tun.outer * 0.56);
+        const structDamp = Math.min(1.0 - br.factor * 0.80, 1.0 - tun.outer * 0.56);
 
-        const macro = (fbm2D(s * 0.0022, 3.17, 2, WORLD_SEED + 307) * 2.0 - 1.0);
-        const detail = (noise2D(s * 0.0074, 11.43, WORLD_SEED + 419) * 2.0 - 1.0) * 0.45;
-        const tunnelBend = tun.core > 0.05 ? Math.sin(s * 0.0075) * 0.0042 * tun.core : 0.0;
-        const switchback = rp.primary.id === 'mountain_pass'
-          ? Math.sin(s * 0.0195) * 0.55 * (1.0 - rp.blendT)
-          : 0.0;
-        const straightPocket = smoothstep(0.35, 0.85, noise2D(s * 0.0014, 29.1, WORLD_SEED + 613));
-        const bendWeight = rp.primary.id === 'mountain_pass' ? 1.0 : lerp(1.0, 0.25, straightPocket);
-
-        return ((macro + detail + switchback) * rp.curveAmp * bendWeight * structDamp + tunnelBend) * (0.28 + 0.72 * spawnEase);
+        const seg = this.getPatternSegmentAtS(Math.max(0, s));
+        let patternK = 0.0;
+        if (seg.type === 'curvy') {
+          const fade = smoothstep(seg.s0, seg.s0 + 125, s) * (1.0 - smoothstep(seg.s1 - 125, seg.s1, s));
+          const u = s - seg.s0;
+          const rid = rp.primary.id;
+          // Biome intensity scaling (hairpins in mountains, winding S-bends in forests, wide sweepers by water/farms)
+          const biomeScale = rid === 'mountain_pass' ? 1.15
+            : (rid === 'jungle_forest' || rid === 'cedar_forest' || rid === 'bamboo_grove' || rid === 'shrine_forest') ? 0.88
+            : rid === 'village' ? 0.45
+            : 0.65;
+          const raw = seg.pattern === 'hairpins' ? Math.tanh(Math.sin(u * 0.0185) * 2.2) * 0.0155
+            : seg.pattern === 's_bends' ? Math.sin(u * 0.0145) * 0.0118
+            : seg.pattern === 'double_apex' ? (Math.sin(u * 0.0112) * 0.72 + Math.sin(u * 0.0224 + 0.6) * 0.36) * 0.0130
+            : seg.pattern === 'flowing_ridge' ? (Math.sin(u * 0.0096) * 0.78 + Math.sin(u * 0.0205) * 0.24) * 0.0102
+            : Math.sin(u * 0.0066) * 0.0074;
+          patternK = raw * biomeScale * fade;
+        }
+        const tunnelBend = tun.core > 0.05 ? Math.sin(s * 0.0075) * 0.0040 * tun.core : 0.0;
+        const k = (patternK * structDamp + tunnelBend) * (0.20 + 0.80 * spawnEase);
+        return Math.max(-ROAD_MAX_CURVATURE, Math.min(ROAD_MAX_CURVATURE, k));
       },
 
       /**
-       * Region-aware smooth rolling hill elevation along the road centerline.
+       * Final road curvature at arc-length s (flattened cleanly across tucked-away petrol station loops).
+       */
+      curveAtS(s) {
+        let k = this.baseCurveAtS(s);
+        const st = StationData.getAtS(s, 36.0);
+        if (st) {
+          const damp = 1.0 - smoothstep(st.sEntry - 36.0, st.sEntry + 10.0, s) * (1.0 - smoothstep(st.sExit - 10.0, st.sExit + 36.0, s));
+          k *= damp;
+        }
+        return k;
+      },
+
+      bankAtS(s) {
+        if (getBridgeSpanAtS(s) !== null || getTunnelSpanAtS(s) !== null) return 0.0;
+        if (StationData.getAtS(s, 24.0) !== null) return 0.0;
+        return THREE.MathUtils.clamp(this.curveAtS(s) * ROAD_BANK_FACTOR, -ROAD_BANK_MAX, ROAD_BANK_MAX);
+      },
+
+      /**
+       * Region-aware undulating elevation with crests, dips & gentle climbs (capped at 10% max grade).
        */
       elevationAtS(s) {
-        const ease = smoothstep(10, 130, Math.abs(s));
+        const ease = smoothstep(10, 140, Math.abs(s));
         const rp = getBlendedRegionParams(s);
         const hills = (fbm2D(s * 0.0014, 17.3, 2, WORLD_SEED + 521) - 0.5) * 2.0;
-        const roll = Math.sin(s * 0.0042) * 0.35;
+        const roll = Math.sin(s * 0.0044) * 0.38 + Math.sin(s * 0.0115) * 0.16;
         return (hills + roll) * rp.elevAmp * ease;
       },
 
       extendForward(targetS) {
-        const maxGradeDelta = ROAD_STEP * 0.088; // Cap road grade at ~8.8% (realistic SUV pass)
+        const maxGradeDelta = ROAD_STEP * ROAD_MAX_GRADE; // Cap road slope at exact 10%
         while (this.maxS < targetS) {
           const prev = this.samples[this.samples.length - 1];
           const nextS = prev.s + ROAD_STEP;
-          let heading = prev.heading + this.curveAtS(nextS) * ROAD_STEP;
+          const curv = this.curveAtS(nextS);
+          const bank = this.bankAtS(nextS);
+          let heading = prev.heading + curv * ROAD_STEP;
           // Soft spring pulls extreme angles gently back toward north (-Z)
-          heading -= heading * 0.0028 * ROAD_STEP;
+          heading -= heading * 0.0032 * ROAD_STEP;
           heading = Math.max(-ROAD_MAX_HEADING, Math.min(ROAD_MAX_HEADING, heading));
 
           const x = prev.x + Math.sin(heading) * ROAD_STEP;
@@ -5429,20 +5970,22 @@
           const nx = Math.cos(heading);
           const nz = Math.sin(heading);
 
-          this.samples.push({ s: nextS, x, y, z, heading, nx, nz });
+          this.samples.push({ s: nextS, x, y, z, heading, nx, nz, curv, bank });
           this.maxS = nextS;
         }
       },
 
       extendBackward(targetS) {
-        const maxGradeDelta = ROAD_STEP * 0.088;
+        const maxGradeDelta = ROAD_STEP * ROAD_MAX_GRADE;
         const prepend = [];
         let cur = this.samples[0];
         let curS = this.minS;
         while (curS > targetS) {
           const prevS = curS - ROAD_STEP;
-          let heading = cur.heading - this.curveAtS(prevS) * ROAD_STEP;
-          heading -= heading * 0.0028 * ROAD_STEP;
+          const curv = this.curveAtS(prevS);
+          const bank = this.bankAtS(prevS);
+          let heading = cur.heading - curv * ROAD_STEP;
+          heading -= heading * 0.0032 * ROAD_STEP;
           heading = Math.max(-ROAD_MAX_HEADING, Math.min(ROAD_MAX_HEADING, heading));
 
           const x = cur.x - Math.sin(heading) * ROAD_STEP;
@@ -5453,7 +5996,7 @@
           const nx = Math.cos(heading);
           const nz = Math.sin(heading);
 
-          const sample = { s: prevS, x, y, z, heading, nx, nz };
+          const sample = { s: prevS, x, y, z, heading, nx, nz, curv, bank };
           prepend.push(sample);
           cur = sample;
           curS = prevS;
@@ -5469,7 +6012,6 @@
         if (!this.samples || this.samples.length === 0) {
           this.reset();
         }
-        // Because dz/ds <= -cos(0.92) ≈ -0.60, extending s slightly beyond deltaZ guarantees coverage
         while (this.samples[this.samples.length - 1].z > minZ - 80) {
           this.extendForward(this.maxS + 200);
         }
@@ -5478,16 +6020,11 @@
         }
       },
 
-      /**
-       * Fast binary search finding the nearest spline sample to world (wx, wz).
-       * Note: samples are sorted by strictly decreasing z!
-       */
       queryNearest(wx, wz) {
         const arr = this.samples;
         const n = arr.length;
-        if (n === 0) return { s: 0, x: 0, y: 0, z: 0, heading: 0, nx: 1, nz: 0, dist: 0, signedOffset: 0 };
+        if (n === 0) return { s: 0, x: 0, y: 0, z: 0, heading: 0, nx: 1, nz: 0, curv: 0, bank: 0, dist: 0, signedOffset: 0 };
 
-        // Binary search for index where arr[idx].z <= wz (since z decreases as idx increases)
         let lo = 0;
         let hi = n - 1;
         while (lo < hi) {
@@ -5496,7 +6033,6 @@
           else hi = mid;
         }
 
-        // Check small window around lo and interpolate along exact segment for smooth shelf heights
         const start = Math.max(0, lo - 4);
         const end = Math.min(n - 2, lo + 3);
         let bestDistSq = Infinity;
@@ -5531,6 +6067,8 @@
               heading,
               nx,
               nz,
+              curv: lerp(a.curv || 0, b.curv || 0, t),
+              bank: lerp(a.bank || 0, b.bank || 0, t),
               dist: Math.sqrt(dSq),
               signedOffset: dx * nx + dz * nz
             };
@@ -5539,9 +6077,6 @@
         return bestRes || { ...arr[lo], dist: Math.hypot(wx - arr[lo].x, wz - arr[lo].z), signedOffset: 0 };
       },
 
-      /**
-       * Interpolates an exact road sample at arc-length s.
-       */
       sampleAtS(s) {
         if (s < this.minS + 20) this.extendBackward(s - 100);
         if (s > this.maxS - 20) this.extendForward(s + 100);
@@ -5559,7 +6094,9 @@
           z: lerp(a.z, b.z, t),
           heading,
           nx: Math.cos(heading),
-          nz: Math.sin(heading)
+          nz: Math.sin(heading),
+          curv: lerp(a.curv || 0, b.curv || 0, t),
+          bank: lerp(a.bank || 0, b.bank || 0, t)
         };
       },
 
@@ -5636,10 +6173,11 @@
                 jungleCount++;
               }
             }
+            const bLift = Math.sin(p.bank || 0) * ROAD_HALF_WIDTH;
             positions.push(
-              p.x - p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z - p.nz * ROAD_HALF_WIDTH,
+              p.x - p.nx * ROAD_HALF_WIDTH, p.y + baseLift + bLift, p.z - p.nz * ROAD_HALF_WIDTH,
               p.x, p.y + baseLift + crown, p.z,
-              p.x + p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z + p.nz * ROAD_HALF_WIDTH
+              p.x + p.nx * ROAD_HALF_WIDTH, p.y + baseLift - bLift, p.z + p.nz * ROAD_HALF_WIDTH
             );
             normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
             uvs.push(0, vCoord, 0.5, vCoord, 1, vCoord);
@@ -5780,38 +6318,48 @@
                 pushQuad(railPos, railIdx, rx0, p0.y + h0, rz0, rx1, p1.y + h0, rz1, rx1, p1.y + h1, rz1, rx0, p0.y + h1, rz0);
               }
             }
-          } else if (p0.regionId === 'mountain_pass' && (!p0.isTunnel || !p1.isTunnel)) {
-            // Profiled corrugated Japanese W-beam steel guardrails (no flat grey slab!)
-            const slot = getRegionSlotAtS(p0.s);
-            const relS = p0.s - slot.sStart;
-            const inOverlookGap = relS >= 210 && relS <= 245;
-            const wProfile = [
-              [0.50, 0.00], // bottom lip
-              [0.56, -0.07], // lower corrugation ridge
-              [0.64, 0.02], // center recessed valley
-              [0.72, -0.07], // upper corrugation ridge
-              [0.78, 0.00]  // top lip
-            ];
-            for (let side = -1; side <= 1; side += 2) {
-              const lat = (side > 0 && inOverlookGap) ? (8.3) : (ROAD_HALF_WIDTH + 0.54);
-              if (p0.isTunnel && p1.isTunnel) continue;
-              if (p0.isTunnel !== p1.isTunnel) continue;
-              for (let k = 0; k < wProfile.length - 1; k++) {
-                const [y0, off0] = wProfile[k];
-                const [y1, off1] = wProfile[k + 1];
-                const l0 = lat + off0;
-                const l1 = lat + off1;
-                const ax = p0.x + p0.nx * side * l0, az = p0.z + p0.nz * side * l0;
-                const bx = p1.x + p1.nx * side * l0, bz = p1.z + p1.nz * side * l0;
-                const cx = p1.x + p1.nx * side * l1, cz = p1.z + p1.nz * side * l1;
-                const dx = p0.x + p0.nx * side * l1, dz = p0.z + p0.nz * side * l1;
-                pushQuad(railPos, railIdx, ax, p0.y + y0, az, bx, p1.y + y0, bz, cx, p1.y + y1, cz, dx, p0.y + y1, dz);
+          } else if (!p0.isTunnel && !p1.isTunnel) {
+            // Profiled corrugated Japanese W-beam steel guardrails on Mountain Pass & outside of sharp bends
+              const stAtP = StationData.getAtS(p0.s, 4.0);
+              const inStationGap = stAtP && (
+                (p0.s >= stAtP.sEntry - 4 && p0.s <= stAtP.sEntry + STATION_GAP_LEN) ||
+                (p0.s >= stAtP.sExit - STATION_GAP_LEN && p0.s <= stAtP.sExit + 4)
+              );
+              const curv0 = p0.curv || 0;
+              const sharpBend = Math.abs(curv0) >= 0.0055;
+              const needLeft = p0.regionId === 'mountain_pass' || (sharpBend && curv0 > 0) || Boolean(stAtP && stAtP.side < 0);
+              const needRight = p0.regionId === 'mountain_pass' || (sharpBend && curv0 < 0) || Boolean(stAtP && stAtP.side > 0);
+            if (needLeft || needRight) {
+              const slot = p0.regionId === 'mountain_pass' ? getRegionSlotAtS(p0.s) : null;
+              const relS = slot ? (p0.s - slot.sStart) : 0;
+              const inOverlookGap = p0.regionId === 'mountain_pass' && relS >= 210 && relS <= 245;
+              const wProfile = [
+                [0.50, 0.00], [0.56, -0.07], [0.64, 0.02], [0.72, -0.07], [0.78, 0.00]
+              ];
+              for (let side = -1; side <= 1; side += 2) {
+                if (side < 0 && !needLeft) continue;
+                if (side > 0 && !needRight) continue;
+                if (inStationGap && side === stAtP.side) continue;
+                const lat = (side > 0 && inOverlookGap) ? (8.3) : (ROAD_HALF_WIDTH + 0.54);
+                const bankY0 = -Math.sin(p0.bank || 0) * side * lat;
+                const bankY1 = -Math.sin(p1.bank || 0) * side * lat;
+                for (let k = 0; k < wProfile.length - 1; k++) {
+                  const [y0, off0] = wProfile[k];
+                  const [y1, off1] = wProfile[k + 1];
+                  const l0 = lat + off0;
+                  const l1 = lat + off1;
+                  const ax = p0.x + p0.nx * side * l0, az = p0.z + p0.nz * side * l0;
+                  const bx = p1.x + p1.nx * side * l0, bz = p1.z + p1.nz * side * l0;
+                  const cx = p1.x + p1.nx * side * l1, cz = p1.z + p1.nz * side * l1;
+                  const dx = p0.x + p0.nx * side * l1, dz = p0.z + p0.nz * side * l1;
+                  pushQuad(railPos, railIdx, ax, p0.y + y0 + bankY0, az, bx, p1.y + y0 + bankY1, bz, cx, p1.y + y1 + bankY1, cz, dx, p0.y + y1 + bankY0, dz);
+                }
               }
             }
           }
         }
 
-        // Bridge piers (every 20m) & guardrail/bridge posts (every 5m)
+        // Bridge piers (every 20m), guardrail/bridge posts (every 5m), Japanese curve warning signs & chevrons
         for (let i = 0; i < ROAD_CHUNK_STEPS; i++) {
           const p = pts[i];
           if (p.isBridge) {
@@ -5835,19 +6383,54 @@
                 pierMats.push(_dummy.matrix.clone());
               }
             }
-          } else if (p.regionId === 'mountain_pass' && !p.isTunnel) {
-            const slot = getRegionSlotAtS(p.s);
-            const relS = p.s - slot.sStart;
-            const inOverlookGap = relS >= 210 && relS <= 245;
+          } else if (!p.isTunnel) {
+            const stAtP = StationData.getAtS(p.s, 4.0);
+            const inStationGap = stAtP && (
+              (p.s >= stAtP.sEntry - 4 && p.s <= stAtP.sEntry + STATION_GAP_LEN) ||
+              (p.s >= stAtP.sExit - STATION_GAP_LEN && p.s <= stAtP.sExit + 4)
+            );
+            const curv = p.curv || 0;
+            const sharpBend = Math.abs(curv) >= 0.0055;
+            const needLeft = p.regionId === 'mountain_pass' || (sharpBend && curv > 0) || Boolean(stAtP && stAtP.side < 0);
+            const needRight = p.regionId === 'mountain_pass' || (sharpBend && curv < 0) || Boolean(stAtP && stAtP.side > 0);
+            const slot = p.regionId === 'mountain_pass' ? getRegionSlotAtS(p.s) : null;
+            const relS = slot ? (p.s - slot.sStart) : 0;
+            const inOverlookGap = p.regionId === 'mountain_pass' && relS >= 210 && relS <= 245;
             for (let side = -1; side <= 1; side += 2) {
+              if (side < 0 && !needLeft) continue;
+              if (side > 0 && !needRight) continue;
               if (side > 0 && inOverlookGap) continue;
-              const rx = p.x + p.nx * side * (ROAD_HALF_WIDTH + 0.56);
-              const rz = p.z + p.nz * side * (ROAD_HALF_WIDTH + 0.56);
-              _dummy.position.set(rx, p.y + baseLift - 0.12, rz);
+              if (inStationGap && side === stAtP.side) continue;
+              const lat = ROAD_HALF_WIDTH + 0.56;
+              const bankY = -Math.sin(p.bank || 0) * side * lat;
+              const rx = p.x + p.nx * side * lat;
+              const rz = p.z + p.nz * side * lat;
+              _dummy.position.set(rx, p.y + baseLift - 0.12 + bankY, rz);
               _dummy.rotation.set(0, -p.heading, 0);
               _dummy.scale.set(1, 0.9, 1);
               _dummy.updateMatrix();
               railPostMats.push(_dummy.matrix.clone());
+            }
+
+            // Japanese chevron markers along the outside of tight bends (R <= ~118m)
+            if (Math.abs(curv) >= 0.0085 && Math.round(p.s) % 20 === 0 && !stAtP) {
+              const outSide = curv > 0 ? -1 : 1; // outside of right turn is left (-1)
+              const cLat = ROAD_HALF_WIDTH + 1.05;
+              const chGrp = this.buildCurveChevron(curv > 0 ? 1 : -1);
+              chGrp.position.set(p.x + p.nx * outSide * cLat, p.y + baseLift, p.z + p.nz * outSide * cLat);
+              chGrp.rotation.y = -p.heading + (curv > 0 ? -0.18 : 0.18);
+              chunkGroup.add(chGrp);
+            }
+            // Japanese yellow diamond curve warning sign ahead of tight bend entry
+            if (Math.abs(curv) < 0.0085 && Math.round(p.s) % 50 === 0 && !stAtP) {
+              const aheadCurv = this.curveAtS(p.s + 45);
+              if (Math.abs(aheadCurv) >= 0.0095) {
+                const sGrp = this.buildCurveWarningSign(aheadCurv > 0 ? 1 : -1);
+                const sLat = ROAD_HALF_WIDTH + 1.85;
+                sGrp.position.set(p.x - p.nx * sLat, p.y + baseLift, p.z - p.nz * sLat);
+                sGrp.rotation.y = -p.heading;
+                chunkGroup.add(sGrp);
+              }
             }
           }
         }
@@ -6121,6 +6704,7 @@
         const carWX = worldOrigin.x + carLocalX;
         const carWZ = worldOrigin.z + carLocalZ;
         const nearest = this.queryNearest(carWX, carWZ);
+        StationData.ensureUpToS(nearest.s + 600);
         const centerIdx = Math.floor(nearest.s / (ROAD_CHUNK_STEPS * ROAD_STEP));
 
         if (!force && centerIdx === this.lastCenterIdx) return;
@@ -6173,22 +6757,28 @@
      */
     function getDrivableSurfaceHeight(wx, wz) {
       const nearest = RoadSystem.queryNearest(wx, wz);
+      // Flat paved surface on tucked-away petrol station apron & curved access lanes
+      const stSurf = StationData.getStationInfoForRoadSurface(nearest.s, nearest.signedOffset);
+      if (stSurf) return stSurf.y;
+
+      const bankOff = -Math.sin(nearest.bank || 0) * nearest.signedOffset;
       if (nearest.dist <= ROAD_HALF_WIDTH) {
         const crownRatio = 1.0 - (nearest.dist / ROAD_HALF_WIDTH) ** 2;
-        return nearest.y + 0.09 + 0.05 * crownRatio;
+        return nearest.y + 0.09 + 0.05 * crownRatio + bankOff;
       }
       if (nearest.dist <= ROAD_HALF_WIDTH + 1.05) {
         const t = (nearest.dist - ROAD_HALF_WIDTH) / 1.05;
-        return nearest.y + lerp(0.09, 0.03, t);
+        return nearest.y + lerp(0.09, 0.03, t) + bankOff;
       }
       return getTerrainHeight(wx, wz);
     }
 
     /**
-     * Biome-scaled road roughness multiplier (almost smooth on village/highway, rougher on mountain/jungle/off-road).
+     * Biome-scaled road roughness multiplier (smooth on stations, village/highway; rougher on mountain/jungle/off-road).
      */
     function getRoadRoughnessAt(nearest) {
       if (getBridgeSpanAtS(nearest.s) !== null || getTunnelSpanAtS(nearest.s) !== null) return 0.0;
+      if (StationData.getStationInfoForRoadSurface(nearest.s, nearest.signedOffset)) return 0.08;
       if (nearest.dist > ROAD_HALF_WIDTH + 1.05) return 1.65;
       const reg = getRegionAtS(nearest.s).id;
       if (reg === 'shrine_forest' || reg === 'village' || reg === 'rice_farmland' || reg === 'lake_shore' || reg === 'coast') {
@@ -6240,6 +6830,699 @@
 
       return offset * spawnFade;
     }
+
+    // =========================================================================
+    // ===== STATION SYSTEM (MORI SEKIYU / 森石油 — TUCKED-AWAY LAYOUT) ========
+    // Cozy rural Japanese petrol stations ~50m off the main road with smooth
+    // curved entry/exit paved access lanes, buffer greenery island between the
+    // road and station, glowing pulsing pump marker ring, warm night lights,
+    // and roadside signs ("Fuel 2 km", "Fuel 500 m", and turn-off arrow sign).
+    // =========================================================================
+    const StationSystem = {
+      group: null,
+      activeStations: new Map(), // idx -> { st, group, markerRing, markerDisc, lamps, lights }
+      assets: null,
+
+      init() {
+        if (!this.group) {
+          this.group = new THREE.Group();
+          this.group.name = 'PetrolStationsGroup';
+          scene.add(this.group);
+        }
+        if (this.assets) return this.assets;
+
+        // Shared asphalt/concrete texture for access road & station apron
+        const apronCanvas = document.createElement('canvas');
+        apronCanvas.width = 256; apronCanvas.height = 256;
+        const actx = apronCanvas.getContext('2d');
+        actx.fillStyle = '#33363b';
+        actx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 3200; i++) {
+          const v = 42 + Math.floor(Math.random() * 24);
+          actx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+          actx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+        }
+        const apronTex = new THREE.CanvasTexture(apronCanvas);
+        apronTex.wrapS = THREE.RepeatWrapping;
+        apronTex.wrapT = THREE.RepeatWrapping;
+        apronTex.repeat.set(4, 7);
+        apronTex.colorSpace = THREE.SRGBColorSpace;
+
+        // Curved access lane texture (white edge lines + dashed yellow center line)
+        const laneCanvas = document.createElement('canvas');
+        laneCanvas.width = 256; laneCanvas.height = 256;
+        const lctx = laneCanvas.getContext('2d');
+        lctx.fillStyle = '#30343a';
+        lctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 2400; i++) {
+          const v = 40 + Math.floor(Math.random() * 24);
+          lctx.fillStyle = `rgb(${v},${v + 1},${v + 2})`;
+          lctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+        }
+        lctx.fillStyle = '#ece8df';
+        lctx.fillRect(10, 0, 10, 256);
+        lctx.fillRect(236, 0, 10, 256);
+        lctx.fillStyle = '#e8b63a';
+        lctx.fillRect(124, 16, 8, 92);
+        lctx.fillRect(124, 148, 8, 92);
+        const laneTex = new THREE.CanvasTexture(laneCanvas);
+        laneTex.wrapS = THREE.ClampToEdgeWrapping;
+        laneTex.wrapT = THREE.RepeatWrapping;
+        laneTex.colorSpace = THREE.SRGBColorSpace;
+
+        // Canopy brand fascia texture: 森石油 / MORI SEKIYU
+        const fasciaCanvas = document.createElement('canvas');
+        fasciaCanvas.width = 512; fasciaCanvas.height = 96;
+        const fctx = fasciaCanvas.getContext('2d');
+        fctx.fillStyle = '#1b4738'; // cozy deep forest green
+        fctx.fillRect(0, 0, 512, 96);
+        fctx.fillStyle = '#d94f2a'; // vermilion accent stripe
+        fctx.fillRect(0, 78, 512, 18);
+        fctx.fillStyle = '#f8f2e4';
+        fctx.font = 'bold 38px sans-serif';
+        fctx.textAlign = 'center';
+        fctx.textBaseline = 'middle';
+        fctx.fillText('森石油   MORI SEKIYU', 256, 40);
+        const fasciaTex = new THREE.CanvasTexture(fasciaCanvas);
+        fasciaTex.colorSpace = THREE.SRGBColorSpace;
+
+        // Reusable sign texture helper
+        const mkSignTex = (title, sub, bg = '#1c4d3e', stripe = '#d94f2a', arrowDir = 0) => {
+          const c = document.createElement('canvas');
+          c.width = 256; c.height = 144;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, 256, 144);
+          ctx.strokeStyle = '#f6efe0';
+          ctx.lineWidth = 8;
+          ctx.strokeRect(4, 4, 248, 136);
+          ctx.fillStyle = stripe;
+          ctx.fillRect(8, 108, 240, 28);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 34px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(title, 128, 48);
+          ctx.font = 'bold 20px sans-serif';
+          ctx.fillStyle = '#fff3d6';
+          ctx.fillText(sub, 128, 86);
+          if (arrowDir !== 0) {
+            ctx.fillStyle = '#ffe173';
+            ctx.beginPath();
+            if (arrowDir < 0) {
+              ctx.moveTo(22, 122); ctx.lineTo(54, 111); ctx.lineTo(54, 133);
+            } else {
+              ctx.moveTo(234, 122); ctx.lineTo(202, 111); ctx.lineTo(202, 133);
+            }
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.font = 'bold 16px sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('MORI SEKIYU · 森石油', 128, 122);
+          }
+          const t = new THREE.CanvasTexture(c);
+          t.colorSpace = THREE.SRGBColorSpace;
+          return t;
+        };
+
+        this.assets = {
+          apronMat: new THREE.MeshStandardMaterial({ map: apronTex, roughness: 0.90, metalness: 0.04, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+          laneMat: new THREE.MeshStandardMaterial({ map: laneTex, roughness: 0.88, metalness: 0.04, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+          concMat: new THREE.MeshStandardMaterial({ color: 0xb9b6ae, roughness: 0.86, metalness: 0.05 }),
+          roofMat: new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.65, metalness: 0.25 }),
+          fasciaMat: new THREE.MeshStandardMaterial({ map: fasciaTex, roughness: 0.36, metalness: 0.14, emissive: 0x22382b, emissiveIntensity: 0.42 }),
+          creamMat: new THREE.MeshStandardMaterial({ color: 0xefe7d7, roughness: 0.72, metalness: 0.06 }),
+          greenMat: new THREE.MeshStandardMaterial({ color: 0x1b4738, roughness: 0.45, metalness: 0.18 }),
+          redMat: new THREE.MeshStandardMaterial({ color: 0xd94f2a, roughness: 0.40, metalness: 0.18 }),
+          pillarMat: new THREE.MeshStandardMaterial({ color: 0xd6d2c8, roughness: 0.48, metalness: 0.22 }),
+          darkMetalMat: new THREE.MeshStandardMaterial({ color: 0x2b2f35, roughness: 0.42, metalness: 0.68 }),
+          glowWarmMat: new THREE.MeshStandardMaterial({ color: 0xfff5db, emissive: 0xffd28a, emissiveIntensity: 1.55, roughness: 0.2 }),
+          windowGlowMat: new THREE.MeshStandardMaterial({ color: 0xfff2cc, emissive: 0xffca72, emissiveIntensity: 0.95, roughness: 0.18 }),
+          vendGlowMat: new THREE.MeshStandardMaterial({ color: 0xf4f8ff, emissive: 0xb8e0ff, emissiveIntensity: 0.9, roughness: 0.2 }),
+          markerRingMat: new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb830, emissiveIntensity: 1.4, roughness: 0.25, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
+          markerDiscMat: new THREE.MeshStandardMaterial({ color: 0xffcc44, emissive: 0xffaa22, emissiveIntensity: 0.55, roughness: 0.5, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide }),
+          signBackMat: new THREE.MeshStandardMaterial({ color: 0x5c6268, roughness: 0.6, metalness: 0.4 }),
+          sign2kmMat: new THREE.MeshStandardMaterial({ map: mkSignTex('FUEL 2 km', 'ガソリンスタンド 2km'), roughness: 0.35, metalness: 0.1 }),
+          sign500mMat: new THREE.MeshStandardMaterial({ map: mkSignTex('FUEL 500 m', 'まもなく左折 / TURN'), roughness: 0.35, metalness: 0.1 }),
+          signTurnLMat: new THREE.MeshStandardMaterial({ map: mkSignTex('FUEL ↙', 'ENTRY / 入口', '#175442', '#e2a322', -1), roughness: 0.32, metalness: 0.12 }),
+          signTurnRMat: new THREE.MeshStandardMaterial({ map: mkSignTex('FUEL ↘', 'ENTRY / 入口', '#175442', '#e2a322', 1), roughness: 0.32, metalness: 0.12 }),
+          postGeo: new THREE.CylinderGeometry(0.06, 0.075, 3.6, 8),
+          signBoardGeo: new THREE.BoxGeometry(2.6, 1.45, 0.08)
+        };
+        return this.assets;
+      },
+
+      _buildAccessRoadMesh(st, a) {
+        const s0 = st.sEntry - 10;
+        const s1 = st.sExit + 10;
+        const step = 4;
+        const pos = [];
+        const uv = [];
+        const idx = [];
+        let vCount = 0;
+        let uvLen = 0;
+        let prevX = 0, prevZ = 0;
+        const hw = STATION_LANE_HALF_WIDTH;
+
+        for (let s = s0; s <= s1; s += step) {
+          const sp = RoadSystem.sampleAtS(s);
+          // Blend vertical height smoothly from main road height to station flat apron
+          const rel = Math.abs(s - st.sCenter);
+          const flatT = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, rel);
+          const off = StationData.getAccessOffset(st, s) - st.side * 3.4 * flatT;
+          const cx = sp.x + sp.nx * off;
+          const cz = sp.z + sp.nz * off;
+          const cy = lerp(sp.y + 0.095, st.y + 0.088, flatT);
+          if (vCount > 0) uvLen += Math.hypot(cx - prevX, cz - prevZ) * 0.11;
+          prevX = cx; prevZ = cz;
+
+          // Approximate lane tangent using finite difference for crisp perpendicular cross-section
+          const spNext = RoadSystem.sampleAtS(s + 2.0);
+          const relNext = Math.abs((s + 2.0) - st.sCenter);
+          const flatNext = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, relNext);
+          const offNext = StationData.getAccessOffset(st, s + 2.0) - st.side * 3.4 * flatNext;
+          const tx = (spNext.x + spNext.nx * offNext) - cx;
+          const tz = (spNext.z + spNext.nz * offNext) - cz;
+          const tLen = Math.hypot(tx, tz) || 1;
+          const nx = -tz / tLen;
+          const nz = tx / tLen;
+
+          pos.push(cx - nx * hw, cy, cz - nz * hw);
+          pos.push(cx + nx * hw, cy, cz + nz * hw);
+          uv.push(0, uvLen, 1, uvLen);
+          if (vCount >= 2) {
+            idx.push(vCount - 2, vCount - 1, vCount, vCount - 1, vCount + 1, vCount);
+          }
+          vCount += 2;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        geo.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geo, a.laneMat);
+        mesh.receiveShadow = true;
+        return { mesh, geo };
+      },
+
+      _makeRoadsideSign(mat, sPos, side, a) {
+        const sp = RoadSystem.sampleAtS(sPos);
+        const grp = new THREE.Group();
+        const post = new THREE.Mesh(a.postGeo, a.darkMetalMat);
+        post.position.y = 1.8;
+        grp.add(post);
+        const board = new THREE.Mesh(a.signBoardGeo, [a.signBackMat, a.signBackMat, a.signBackMat, a.signBackMat, mat, a.signBackMat]);
+        board.position.y = 3.25;
+        grp.add(board);
+        const lat = ROAD_HALF_WIDTH + 2.3;
+        grp.position.set(sp.x + sp.nx * side * lat, sp.y, sp.z + sp.nz * side * lat);
+        grp.rotation.y = -sp.heading;
+        return grp;
+      },
+
+      buildStationGroup(st) {
+        const a = this.init();
+        const root = new THREE.Group();
+        root.name = `MoriSekiyu_${st.idx}`;
+        const localDisposables = [];
+        const lights = [];
+
+        // 1. Curved paved access lane from main road -> apron -> rejoin
+        const laneObj = this._buildAccessRoadMesh(st, a);
+        root.add(laneObj.mesh);
+        localDisposables.push(laneObj.geo);
+
+        // 2. Roadside signage: "Fuel 2 km", "Fuel 500 m", and turn-off arrow sign
+        root.add(this._makeRoadsideSign(a.sign2kmMat, st.sCenter - 2000, st.side, a));
+        root.add(this._makeRoadsideSign(a.sign500mMat, st.sCenter - 500, st.side, a));
+        root.add(this._makeRoadsideSign(st.side < 0 ? a.signTurnLMat : a.signTurnRMat, st.sEntry - 14, st.side, a));
+
+        // 3. Tucked-away station apron & buildings oriented parallel to the road
+        const site = new THREE.Group();
+        site.position.set(st.x, st.y, st.z);
+        site.rotation.y = -st.heading;
+        // Mirror local X so +outX always points away from main road (shop at back, pumps & lane closer to road)
+        const outDir = st.side;
+
+        // Flat paved station apron
+        const apronGeo = new THREE.BoxGeometry(STATION_APRON_HALF_X * 2.0, 0.14, STATION_APRON_HALF_S * 2.0);
+        const apronMesh = new THREE.Mesh(apronGeo, a.apronMat);
+        apronMesh.position.y = 0.02;
+        apronMesh.receiveShadow = true;
+        site.add(apronMesh);
+        localDisposables.push(apronGeo);
+
+        // Painted lane bay stripes beside pumps
+        const stripeGeo = new THREE.BoxGeometry(0.14, 0.02, 13.5);
+        for (const sx of [-5.2, -1.6]) {
+          const sMesh = new THREE.Mesh(stripeGeo, a.creamMat);
+          sMesh.position.set(outDir * sx, 0.095, 0);
+          site.add(sMesh);
+        }
+        localDisposables.push(stripeGeo);
+
+        // Raised concrete pump island
+        const islandGeo = new THREE.BoxGeometry(2.2, 0.24, 12.2);
+        const island = new THREE.Mesh(islandGeo, a.concMat);
+        island.position.set(outDir * 1.4, 0.16, 0);
+        island.receiveShadow = true;
+        site.add(island);
+        localDisposables.push(islandGeo);
+
+        // Two detailed petrol pumps on the island
+        const pumpBodyGeo = new THREE.BoxGeometry(0.86, 1.95, 0.62);
+        const pumpTopGeo = new THREE.BoxGeometry(0.92, 0.30, 0.68);
+        const screenGeo = new THREE.BoxGeometry(0.60, 0.44, 0.05);
+        for (const pz of [-3.4, 3.4]) {
+          const pg = new THREE.Group();
+          pg.position.set(outDir * 1.4, 0.28, pz);
+          const body = new THREE.Mesh(pumpBodyGeo, a.creamMat);
+          body.position.y = 0.97;
+          pg.add(body);
+          const band = new THREE.Mesh(pumpTopGeo, a.redMat);
+          band.position.y = 1.98;
+          pg.add(band);
+          const dispA = new THREE.Mesh(screenGeo, a.glowWarmMat);
+          dispA.position.set(0, 1.38, 0.32);
+          pg.add(dispA);
+          const dispB = new THREE.Mesh(screenGeo, a.glowWarmMat);
+          dispB.position.set(0, 1.38, -0.32);
+          pg.add(dispB);
+          site.add(pg);
+        }
+        localDisposables.push(pumpBodyGeo, pumpTopGeo, screenGeo);
+
+        // Canopy (13.6m x 16.8m) supported by wide outer steel pillars so chase camera & driving bay stay completely clear
+        const canopyGeo = new THREE.BoxGeometry(13.6, 0.85, 16.8);
+        const canopy = new THREE.Mesh(canopyGeo, [
+          a.fasciaMat, a.fasciaMat, a.roofMat, a.greenMat, a.fasciaMat, a.fasciaMat
+        ]);
+        canopy.position.set(outDir * -1.1, 4.95, 0);
+        canopy.castShadow = true;
+        site.add(canopy);
+        localDisposables.push(canopyGeo);
+
+        const pilGeo = new THREE.CylinderGeometry(0.22, 0.26, 4.7, 10);
+        for (const px of [-7.1, 4.9]) {
+          for (const pz of [-7.4, 7.4]) {
+            const pil = new THREE.Mesh(pilGeo, a.pillarMat);
+            pil.position.set(outDir * px, 2.35, pz);
+            pil.castShadow = true;
+            site.add(pil);
+          }
+        }
+        localDisposables.push(pilGeo);
+
+        // Glowing warm canopy ceiling panels
+        const lightPanelGeo = new THREE.BoxGeometry(2.6, 0.08, 1.1);
+        for (const lx of [-2.2, 2.6]) {
+          for (const lz of [-4.2, 0, 4.2]) {
+            const lp = new THREE.Mesh(lightPanelGeo, a.glowWarmMat);
+            lp.position.set(outDir * lx, 4.50, lz);
+            site.add(lp);
+          }
+        }
+        localDisposables.push(lightPanelGeo);
+
+        // Small cozy convenience shop at the back edge of the apron
+        const shopGeo = new THREE.BoxGeometry(5.6, 3.3, 12.6);
+        const shop = new THREE.Mesh(shopGeo, a.creamMat);
+        shop.position.set(outDir * 9.0, 1.72, -1.0);
+        shop.castShadow = true;
+        shop.receiveShadow = true;
+        site.add(shop);
+        localDisposables.push(shopGeo);
+
+        const awningGeo = new THREE.BoxGeometry(6.2, 0.58, 13.0);
+        const awning = new THREE.Mesh(awningGeo, a.greenMat);
+        awning.position.set(outDir * 8.6, 3.45, -1.0);
+        site.add(awning);
+        localDisposables.push(awningGeo);
+
+        const winGeo = new THREE.BoxGeometry(0.08, 1.65, 8.2);
+        const shopWin = new THREE.Mesh(winGeo, a.windowGlowMat);
+        shopWin.position.set(outDir * 6.18, 1.55, -1.0);
+        site.add(shopWin);
+        localDisposables.push(winGeo);
+
+        // Two glowing vending machines beside the shop
+        const vendGeo = new THREE.BoxGeometry(0.86, 1.88, 1.05);
+        const vendFrontGeo = new THREE.BoxGeometry(0.06, 1.32, 0.84);
+        for (const vz of [7.2, 8.55]) {
+          const vg = new THREE.Group();
+          vg.position.set(outDir * 8.8, 1.02, vz);
+          const vb = new THREE.Mesh(vendGeo, vz < 8 ? a.redMat : a.creamMat);
+          vg.add(vb);
+          const vf = new THREE.Mesh(vendFrontGeo, a.vendGlowMat);
+          vf.position.set(-outDir * 0.44, 0.14, 0);
+          vg.add(vf);
+          site.add(vg);
+        }
+        localDisposables.push(vendGeo, vendFrontGeo);
+
+        // Tall Mori Sekiyu price/beacon totem sign at the edge of the apron
+        const totemGeo = new THREE.BoxGeometry(1.1, 6.2, 2.2);
+        const totem = new THREE.Mesh(totemGeo, a.greenMat);
+        totem.position.set(-outDir * 7.8, 3.1, 14.5);
+        site.add(totem);
+        const totemCapGeo = new THREE.BoxGeometry(1.2, 1.1, 2.3);
+        const totemCap = new THREE.Mesh(totemCapGeo, a.redMat);
+        totemCap.position.set(-outDir * 7.8, 5.7, 14.5);
+        site.add(totemCap);
+        localDisposables.push(totemGeo, totemCapGeo);
+
+        // 4 warm pole lamps around apron & access corners for cozy night driving
+        const lampPoleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5.4, 8);
+        const lampHeadGeo = new THREE.BoxGeometry(0.65, 0.18, 0.36);
+        const lampCoords = [[-8.6, -18.5], [-8.6, 18.5], [7.2, -18.5], [7.2, 18.5]];
+        for (const [lx, lz] of lampCoords) {
+          const p = new THREE.Mesh(lampPoleGeo, a.darkMetalMat);
+          p.position.set(outDir * lx, 2.7, lz);
+          site.add(p);
+          const h = new THREE.Mesh(lampHeadGeo, a.glowWarmMat);
+          h.position.set(outDir * (lx + (lx < 0 ? 0.32 : -0.32)), 5.38, lz);
+          site.add(h);
+        }
+        localDisposables.push(lampPoleGeo, lampHeadGeo);
+
+        // Glowing animated pulsing ring marker beside the pumps (stop here to refuel!)
+        const ringGeo = new THREE.RingGeometry(2.35, 2.88, 36);
+        ringGeo.rotateX(-Math.PI / 2);
+        const markerRing = new THREE.Mesh(ringGeo, a.markerRingMat);
+        markerRing.position.set(-outDir * 3.4, 0.15, 0);
+        site.add(markerRing);
+        localDisposables.push(ringGeo);
+
+        const discGeo = new THREE.CircleGeometry(2.4, 32);
+        discGeo.rotateX(-Math.PI / 2);
+        const markerDisc = new THREE.Mesh(discGeo, a.markerDiscMat);
+        markerDisc.position.set(-outDir * 3.4, 0.13, 0);
+        site.add(markerDisc);
+        localDisposables.push(discGeo);
+
+        // Warm canopy & apron point lights (only active near player at Dusk/Night)
+        const canopyLight = new THREE.PointLight(0xffcf88, 0.0, 42, 1.4);
+        canopyLight.position.set(outDir * 0.4, 4.2, 0);
+        site.add(canopyLight);
+        lights.push(canopyLight);
+
+        const shopLight = new THREE.PointLight(0xffd699, 0.0, 26, 1.5);
+        shopLight.position.set(outDir * 5.2, 3.0, -1.0);
+        site.add(shopLight);
+        lights.push(shopLight);
+
+        root.add(site);
+        root.position.set(-worldOrigin.x, 0, -worldOrigin.z);
+        this.group.add(root);
+        return { st, group: root, markerRing, markerDisc, lights, disposables: localDisposables };
+      },
+
+      disposeStation(rec) {
+        if (this.group) this.group.remove(rec.group);
+        for (let i = 0; i < rec.disposables.length; i++) {
+          rec.disposables[i].dispose();
+        }
+        this.activeStations.delete(rec.st.idx);
+      },
+
+      syncOriginOffset() {
+        for (const rec of this.activeStations.values()) {
+          rec.group.position.set(-worldOrigin.x, 0, -worldOrigin.z);
+        }
+      },
+
+      update(carLocalX, carLocalZ, dt, timeSec) {
+        if (!this.group) this.init();
+        const wx = worldOrigin.x + carLocalX;
+        const wz = worldOrigin.z + carLocalZ;
+        const curS = RoadSystem.queryNearest(wx, wz).s;
+        StationData.ensureUpToS(curS + 2200);
+
+        // Mount stations within 2400m (ensures "Fuel 2 km" sign is always visible!)
+        const wanted = new Set();
+        for (let i = 0; i < StationData.stations.length; i++) {
+          const st = StationData.stations[i];
+          if (Math.abs(st.sCenter - curS) <= 2450) {
+            wanted.add(st.idx);
+            if (!this.activeStations.has(st.idx)) {
+              this.activeStations.set(st.idx, this.buildStationGroup(st));
+            }
+          }
+        }
+        for (const [idx, rec] of Array.from(this.activeStations.entries())) {
+          if (!wanted.has(idx)) this.disposeStation(rec);
+        }
+
+        // Animate glowing marker ring & warm night lights
+        const nightBoost = todCurrent ? Math.max(0, 1.0 - todCurrent.skyOpacity * 0.9) : 0;
+        const lightInt = lerp(0.0, 22.0, nightBoost);
+        const pulse = 1.0 + Math.sin(timeSec * 3.1) * 0.08;
+        const refuelling = typeof FuelSystem !== 'undefined' && FuelSystem.refuelling;
+        for (const rec of this.activeStations.values()) {
+          rec.markerRing.scale.set(pulse, 1, pulse);
+          if (rec.lights) {
+            for (let i = 0; i < rec.lights.length; i++) rec.lights[i].intensity = lightInt;
+          }
+        }
+        if (this.assets) {
+          this.assets.markerRingMat.color.setHex(refuelling ? 0x5effa2 : 0xffe066);
+          this.assets.markerRingMat.emissive.setHex(refuelling ? 0x22cc66 : 0xffb830);
+          this.assets.markerDiscMat.color.setHex(refuelling ? 0x44ee88 : 0xffcc44);
+          this.assets.markerDiscMat.emissive.setHex(refuelling ? 0x22bb66 : 0xffaa22);
+        }
+      },
+
+      reset() {
+        for (const rec of Array.from(this.activeStations.values())) {
+          this.disposeStation(rec);
+        }
+      }
+    };
+
+    // =========================================================================
+    // ===== FUEL SYSTEM (TASKS 2, 3 & 4) ======================================
+    // 90 L tank, realistic Defender consumption curve (~10 L/100km @ 60-90,
+    // higher >120 km/h, hard accel, uphill; near-zero coasting; 1.5 L/hr idle),
+    // Settings multiplier (Game 20x / Realistic 1x / Off), localStorage persist,
+    // stop-on-marker refuelling (6 L/s), amber/red-blink warnings, soft chime,
+    // out-of-fuel coast-to-stop modal & roadside help rescue to next station.
+    // =========================================================================
+    const FuelSystem = {
+      liters: FUEL_TANK_LITERS,
+      avgLPer100km: FUEL_BASE_L_PER_100KM,
+      lastInstLPer100km: FUEL_BASE_L_PER_100KM,
+      warnAmberPlayed: false,
+      warnRedPlayed: false,
+      refuelling: false,
+      refuelAdded: 0,
+      outOfFuelOpen: false,
+      rescuing: false,
+      _saveAccum: 0,
+
+      load() {
+        try {
+          const raw = localStorage.getItem(FUEL_STORAGE_KEY);
+          if (raw !== null) {
+            const val = Number(raw);
+            if (Number.isFinite(val) && val >= 0 && val <= FUEL_TANK_LITERS) {
+              this.liters = val;
+            }
+          }
+        } catch {}
+        this.warnAmberPlayed = this.liters < FUEL_WARN_AMBER_L;
+        this.warnRedPlayed = this.liters < FUEL_WARN_RED_L;
+      },
+
+      save(force = false) {
+        if (!force && this._saveAccum < 2.0) return;
+        this._saveAccum = 0;
+        try {
+          localStorage.setItem(FUEL_STORAGE_KEY, this.liters.toFixed(2));
+        } catch {}
+      },
+
+      getMultiplier() {
+        const mode = (typeof userSettings !== 'undefined' && userSettings.fuelUse) ? userSettings.fuelUse : 'game';
+        return Object.prototype.hasOwnProperty.call(FUEL_USE_MODES, mode) ? FUEL_USE_MODES[mode] : 20.0;
+      },
+
+      isUnlimited() {
+        return this.getMultiplier() === 0;
+      },
+
+      isEmpty() {
+        return !this.isUnlimited() && this.liters <= 0.001;
+      },
+
+      // Instantaneous realistic fuel burn in base (1x) liters/second & L/100km
+      computeInstantBurn(speedMps, throttle, slopeSin) {
+        const absSpd = Math.abs(speedMps);
+        const kmh = absSpd * 3.6;
+        if (absSpd < 0.8) {
+          const idleLps = FUEL_IDLE_L_PER_HOUR / 3600.0;
+          return { baseLps: idleLps, instL100: FUEL_BASE_L_PER_100KM };
+        }
+        // Coasting with foot off throttle: fuel cut-off (near zero)
+        if (throttle < 0.05 && absSpd > 4.0) {
+          const coastL100 = 0.25;
+          const coastLps = (coastL100 / 100000.0) * absSpd;
+          return { baseLps: coastLps, instL100: coastL100 };
+        }
+        // Steady cruise curve: ~10.0 L/100km @ 60-90 km/h, climbing sharply above 120 km/h
+        let l100 = 10.0;
+        if (kmh < 55) {
+          l100 = lerp(13.8, 10.0, kmh / 55.0);
+        } else if (kmh <= 95) {
+          l100 = 9.9 + Math.abs(kmh - 76) * 0.025;
+        } else if (kmh <= 120) {
+          l100 = lerp(10.4, 12.6, (kmh - 95) / 25.0);
+        } else {
+          l100 = 12.6 + Math.pow((kmh - 120) / 60.0, 1.45) * 9.8; // ~22.4 L/100km @ 180 km/h
+        }
+        // Hard acceleration & uphill load penalty; downhill eases fuel demand
+        const accelFactor = 1.0 + throttle * throttle * 0.55;
+        const slopeAdj = slopeSin >= 0 ? (slopeSin * 110.0) : (slopeSin * 45.0);
+        l100 = Math.max(0.25, l100 * accelFactor + slopeAdj);
+        const baseLps = (l100 / 100000.0) * absSpd;
+        return { baseLps, instL100: l100 };
+      },
+
+      consumeStep(dt, speedMps, throttle, slopeSin) {
+        if (this.refuelling) return;
+        const mult = this.getMultiplier();
+        if (mult <= 0) return;
+
+        const { baseLps, instL100 } = this.computeInstantBurn(speedMps, throttle, slopeSin);
+        this.lastInstLPer100km = instL100;
+        if (Math.abs(speedMps) > 2.5) {
+          this.avgLPer100km = THREE.MathUtils.damp(this.avgLPer100km, instL100, 0.35, dt);
+        }
+        const burn = baseLps * mult * dt;
+        const prev = this.liters;
+        this.liters = Math.max(0, this.liters - burn);
+        this._saveAccum += dt;
+
+        // Soft warning chimes when crossing amber (15 L) and red (7 L) thresholds
+        if (prev >= FUEL_WARN_AMBER_L && this.liters < FUEL_WARN_AMBER_L && !this.warnAmberPlayed) {
+          this.warnAmberPlayed = true;
+          if (typeof AudioSystem !== 'undefined' && AudioSystem.playFuelChime) AudioSystem.playFuelChime(false);
+        }
+        if (prev >= FUEL_WARN_RED_L && this.liters < FUEL_WARN_RED_L && !this.warnRedPlayed) {
+          this.warnRedPlayed = true;
+          if (typeof AudioSystem !== 'undefined' && AudioSystem.playFuelChime) AudioSystem.playFuelChime(true);
+        }
+      },
+
+      getEstimatedRangeKm() {
+        if (this.isUnlimited()) return Infinity;
+        const mult = Math.max(1.0, this.getMultiplier());
+        const effectiveL100 = Math.max(2.0, this.avgLPer100km * mult);
+        return (this.liters / effectiveL100) * 100.0;
+      },
+
+      update(dt, carState) {
+        const wx = worldOrigin.x + carState.localX;
+        const wz = worldOrigin.z + carState.localZ;
+        const nearSt = StationData.getAtS(RoadSystem.queryNearest(wx, wz).s, 18.0);
+        const speedAbs = Math.abs(carState.speed);
+
+        // Check if parked on the glowing ring marker beside the pumps
+        const onMarker = Boolean(nearSt && Math.hypot(wx - nearSt.markerX, wz - nearSt.markerZ) <= 5.0);
+        if (onMarker && speedAbs < 0.38 && this.liters < FUEL_TANK_LITERS - 0.01) {
+          if (!this.refuelling) {
+            this.refuelling = true;
+            this.refuelAdded = 0;
+          }
+          const add = Math.min(FUEL_REFUEL_RATE_LPS * dt, FUEL_TANK_LITERS - this.liters);
+          this.liters += add;
+          this.refuelAdded += add;
+          if (this.liters >= FUEL_WARN_AMBER_L) this.warnAmberPlayed = false;
+          if (this.liters >= FUEL_WARN_RED_L) this.warnRedPlayed = false;
+          if (dom.refuelToast) {
+            dom.refuelToast.classList.add('is-active');
+            if (dom.refuelToastText) {
+              dom.refuelToastText.textContent = this.liters >= FUEL_TANK_LITERS - 0.05
+                ? `Tank full · +${this.refuelAdded.toFixed(1)} L · 90 / 90 L`
+                : `Refuelling · +${this.refuelAdded.toFixed(1)} L · ${Math.round(this.liters)} / 90 L`;
+            }
+            if (dom.refuelBarFill) {
+              dom.refuelBarFill.style.width = `${Math.min(100, (this.liters / FUEL_TANK_LITERS) * 100).toFixed(1)}%`;
+            }
+          }
+          this.save(false);
+        } else {
+          if (this.refuelling) {
+            this.refuelling = false;
+            this.save(true);
+          }
+          if (dom.refuelToast && (!onMarker || speedAbs >= 0.5 || this.liters >= FUEL_TANK_LITERS - 0.01)) {
+            if (!onMarker || speedAbs >= 0.5) dom.refuelToast.classList.remove('is-active');
+            else if (dom.refuelToastText && this.liters >= FUEL_TANK_LITERS - 0.05) {
+              dom.refuelToastText.textContent = `Tank full · 90 / 90 L`;
+              if (dom.refuelBarFill) dom.refuelBarFill.style.width = '100%';
+            }
+          }
+        }
+
+        // Open "Out of fuel" modal once car coasts completely to a stop at 0 L
+        if (this.isEmpty() && speedAbs < 0.25 && !this.outOfFuelOpen && !this.rescuing && gameState.phase === 'playing') {
+          this.outOfFuelOpen = true;
+          clearHeldInputs();
+          if (dom.outOfFuelModal) dom.outOfFuelModal.classList.add('is-open');
+        }
+        this.save(false);
+      },
+
+      callRoadsideHelp() {
+        if (this.rescuing) return;
+        this.rescuing = true;
+        this.outOfFuelOpen = false;
+        if (dom.outOfFuelModal) dom.outOfFuelModal.classList.remove('is-open');
+        if (dom.fadeOverlay) dom.fadeOverlay.classList.add('is-active');
+
+        window.setTimeout(() => {
+          const st = VehicleSystem.state;
+          const curS = RoadSystem.queryNearest(worldOrigin.x + st.localX, worldOrigin.z + st.localZ).s;
+          const nextSt = StationData.getNextStationAhead(curS);
+          if (nextSt) {
+            RoadSystem.extendForward(nextSt.sExit + 500);
+            worldOrigin.x = Math.trunc(nextSt.markerX / CHUNK_SIZE) * CHUNK_SIZE;
+            worldOrigin.z = Math.trunc(nextSt.markerZ / CHUNK_SIZE) * CHUNK_SIZE;
+            st.localX = nextSt.markerX - worldOrigin.x;
+            st.localZ = nextSt.markerZ - worldOrigin.z;
+            st.heading = nextSt.heading;
+            st.speed = 0;
+            st.currentSteer = 0; st.currentThrottle = 0; st.currentBrake = 0; st.currentHandbrake = 0;
+            st.steerAngle = 0; st.bodyPitch = 0; st.bodyRoll = 0; st.bodyHeave = 0;
+            st.suspReady = false; st.braking = false;
+            TerrainSystem.reset();
+            RoadSystem.lastCenterIdx = null;
+            RoadSystem.syncOriginOffset();
+            StationSystem.syncOriginOffset();
+            RoadSystem.update(st.localX, st.localZ, true);
+            TerrainSystem.update(st.localX, st.localZ, true);
+            StationSystem.update(st.localX, st.localZ, 0.016, elapsedTime);
+            ScatterSystem.syncHeroShrineOrigin();
+            ScatterSystem.updateLOD(st.localX, st.localZ, true);
+            st.y = getDrivableSurfaceHeight(nextSt.markerX, nextSt.markerZ);
+            VehicleSystem.syncTransforms();
+            CameraController.snapToCar();
+          }
+          this.liters = FUEL_ROADSIDE_RESCUE_L;
+          this.warnAmberPlayed = true;
+          this.warnRedPlayed = false;
+          this.refuelAdded = 0;
+          this.save(true);
+          updateHudReadout(true);
+          window.setTimeout(() => {
+            if (dom.fadeOverlay) dom.fadeOverlay.classList.remove('is-active');
+            this.rescuing = false;
+          }, 260);
+        }, 420);
+      }
+    };
 
     // =========================================================================
     // ===== VEHICLE =====
@@ -7471,9 +8754,10 @@
       stepPhysics(dt, input) {
         const st = this.state;
 
-        // 1. Raw target inputs (-1, 0, or 1) from keyboard state
-        const targetThrottle = input.forward ? 1 : 0;
-        const targetBrake = input.backward ? 1 : 0;
+        // 1. Raw target inputs (-1, 0, or 1) from keyboard state (cut engine drive when fuel tank is empty)
+        const fuelEmpty = typeof FuelSystem !== 'undefined' && FuelSystem.isEmpty();
+        const targetThrottle = (input.forward && !fuelEmpty) ? 1 : 0;
+        const targetBrake = (input.backward && (!fuelEmpty || st.speed > 0.35)) ? 1 : 0;
         const targetHandbrake = input.brake ? 1 : 0;
         // Compass heading convention: +steer = turn right (+heading clockwise)
         const targetSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -7591,7 +8875,7 @@
         const wxPost = worldOrigin.x + st.localX;
         const wzPost = worldOrigin.z + st.localZ;
         const postNearest = RoadSystem.queryNearest(wxPost, wzPost);
-        const latBounds = RoadSystem.getLateralBoundsAtS(postNearest.s);
+        const latBounds = RoadSystem.getLateralBoundsAtS(postNearest.s, postNearest.signedOffset);
         let hitBarrier = false;
         let clampedOffset = postNearest.signedOffset;
         let sideHit = 0;
@@ -7642,6 +8926,9 @@
           st.distanceMeters += stepDist;
         }
         st.wheelSpin -= (st.speed * dt) / SUV_SPECS.wheelRadius;
+        if (typeof FuelSystem !== 'undefined' && gameState.phase === 'playing') {
+          FuelSystem.consumeStep(dt, st.speed, st.currentThrottle, Math.sin(st.chassisSlopePitch || 0));
+        }
 
         const kmh = Math.round(Math.abs(st.speed) * 3.6);
         if (kmh > st.peakKmh) st.peakKmh = kmh;
@@ -11391,6 +12678,7 @@
         const isClearOfRoadAndWater = (wx, wz, minRoadDist, riverPad = 4.5, allowOnBridge = false) => {
           const road = RoadSystem.queryNearest(wx, wz);
           if (!allowOnBridge && getBridgeFactorAtS(road.s, 10).factor > 0.25) return null;
+          if (StationData.isClearanceBlocked(road.s, road.signedOffset, 2.8)) return null;
           const tun = getTunnelSpanFactor(road.s);
           const roofH = tun.span ? getTerrainHeight(wx, wz) : -9999;
           const isHighTunnelRidge = Boolean(
@@ -15667,6 +16955,27 @@
         }
       },
 
+      playFuelChime(urgent = false) {
+        if (!this.ctx || this.muted) return;
+        try {
+          const t0 = this.ctx.currentTime + 0.01;
+          const freqs = urgent ? [660, 523.25, 660] : [587.33, 440];
+          freqs.forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, t0 + idx * 0.16);
+            g.gain.setValueAtTime(0.0001, t0 + idx * 0.16);
+            g.gain.exponentialRampToValueAtTime(urgent ? 0.09 : 0.065, t0 + idx * 0.16 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + idx * 0.16 + 0.24);
+            osc.connect(g);
+            g.connect(this.masterGain || this.ctx.destination);
+            osc.start(t0 + idx * 0.16);
+            osc.stop(t0 + idx * 0.16 + 0.26);
+          });
+        } catch {}
+      },
+
       getCurrentTrackLabel() {
         if (this.playlist.length === 0) return 'No music loaded';
         return this.playlist[this.trackIdx].name;
@@ -15738,7 +17047,14 @@
       sliderMouseSens: document.getElementById('slider-mouse-sens'),
       valMouseSens: document.getElementById('val-mouse-sens'),
       hudQualitySelect: document.getElementById('hud-quality-select'),
+      hudFuelModeSelect: document.getElementById('hud-fuel-mode-select'),
       btnSettingsReset: document.getElementById('btn-settings-reset'),
+      refuelToast: document.getElementById('refuel-toast'),
+      refuelToastText: document.getElementById('refuel-toast-text'),
+      refuelBarFill: document.getElementById('refuel-bar-fill'),
+      outOfFuelModal: document.getElementById('out-of-fuel-modal'),
+      btnRoadsideHelp: document.getElementById('btn-roadside-help'),
+      fadeOverlay: document.getElementById('fade-overlay'),
       pauseDistance: document.getElementById('pause-distance'),
       pauseSeason: document.getElementById('pause-season'),
       pausePeak: document.getElementById('pause-peak')
@@ -15827,6 +17143,8 @@
       TerrainSystem.reset();
       RoadSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ, true);
       TerrainSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ, true);
+      StationSystem.reset();
+      StationSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ, 0.016, elapsedTime);
       ScatterSystem.syncHeroShrineOrigin();
       CameraController.snapToCar();
       setPhase('playing');
@@ -16012,6 +17330,10 @@
         const fuelTrack = document.getElementById('cluster-fuel-track');
         const fuelRes = document.getElementById('cluster-fuel-reserve');
         this.fuelFillEl = document.getElementById('cluster-fuel-fill');
+        this.fuelIconEl = document.getElementById('cluster-fuel-icon');
+        this.fuelLitersEl = document.getElementById('cluster-fuel-liters');
+        this.fuelRangeEl = document.getElementById('cluster-fuel-range');
+        this.nextStationEl = document.getElementById('cluster-next-station');
         if (fuelTrack) fuelTrack.setAttribute('d', this.arcPath(lcx, dcy, 82, 126, 54));
         if (fuelRes) fuelRes.setAttribute('d', this.arcPath(lcx, dcy, 82, 126, 114));
         if (this.fuelFillEl) this.fuelFillEl.setAttribute('d', this.arcPath(lcx, dcy, 82, 113, 64));
@@ -16120,12 +17442,26 @@
           const tEnd = 114 - (114 - 66) * THREE.MathUtils.clamp(this.coolantTemp, 0.06, 0.95);
           this.tempFillEl.setAttribute('d', this.arcPath(344, 106, 82, 114, tEnd));
         }
-        if (gameState.phase === 'playing' && absKmh > 1) {
-          this.fuelPct = Math.max(0.14, this.fuelPct - dt * (0.00012 + (absKmh / 240) * 0.00025));
-        }
+        // Sync real FuelSystem gauge (amber < 15 L, blinking red < 7 L)
+        const fUnlimited = typeof FuelSystem !== 'undefined' && FuelSystem.isUnlimited();
+        const fLiters = typeof FuelSystem !== 'undefined' ? FuelSystem.liters : FUEL_TANK_LITERS;
+        const fPct = fUnlimited ? 1.0 : THREE.MathUtils.clamp(fLiters / FUEL_TANK_LITERS, 0.0, 1.0);
+        const lowAmber = !fUnlimited && fLiters < FUEL_WARN_AMBER_L && fLiters >= FUEL_WARN_RED_L;
+        const lowRed = !fUnlimited && fLiters < FUEL_WARN_RED_L;
+        const barColor = lowRed ? '#ff4838' : (lowAmber ? '#f2a83b' : '#ffffff');
         if (this.fuelFillEl) {
-          const fEnd = 113 - (113 - 54) * THREE.MathUtils.clamp(this.fuelPct, 0.04, 1.0);
-          this.fuelFillEl.setAttribute('d', this.arcPath(120, 106, 82, 113, fEnd));
+          const fEnd = 126 - (126 - 54) * Math.max(fLiters > 0.01 ? 0.03 : 0.0, fPct);
+          this.fuelFillEl.setAttribute('d', this.arcPath(120, 106, 82, 126, fEnd));
+          this.fuelFillEl.setAttribute('stroke', barColor);
+          this.fuelFillEl.classList.toggle('fuel-blink', lowRed);
+        }
+        if (this.fuelIconEl) {
+          this.fuelIconEl.setAttribute('fill', barColor);
+          this.fuelIconEl.classList.toggle('fuel-blink', lowRed);
+        }
+        if (this.fuelLitersEl) {
+          this.fuelLitersEl.textContent = fUnlimited ? '∞ L' : `${Math.round(fLiters)} L`;
+          this.fuelLitersEl.setAttribute('fill', lowRed ? '#ff6a5c' : (lowAmber ? '#ffd07a' : '#eef2f7'));
         }
       },
 
@@ -16158,6 +17494,27 @@
           this.lastClockStr = clockStr;
           this.clockEl.textContent = clockStr;
         }
+        // Fuel range & distance to next petrol station
+        if (this.fuelRangeEl && typeof FuelSystem !== 'undefined') {
+          if (FuelSystem.isUnlimited()) {
+            this.fuelRangeEl.textContent = 'Range: ∞';
+          } else {
+            const rKm = Math.max(0, Math.round(FuelSystem.getEstimatedRangeKm()));
+            this.fuelRangeEl.textContent = `Range: ${rKm} km`;
+          }
+        }
+        if (this.nextStationEl && typeof StationData !== 'undefined') {
+          const curWX = worldOrigin.x + VehicleSystem.state.localX;
+          const curWZ = worldOrigin.z + VehicleSystem.state.localZ;
+          const curS = RoadSystem.queryNearest(curWX, curWZ).s;
+          const nxt = StationData.getNextStationAhead(curS);
+          if (nxt) {
+            const dM = Math.max(0, nxt.sCenter - curS);
+            this.nextStationEl.textContent = dM >= 1000
+              ? `Fuel: ${(dM / 1000).toFixed(1)} km`
+              : `Fuel: ${Math.round(dM)} m`;
+          }
+        }
       }
     };
 
@@ -16168,7 +17525,7 @@
 
       const kmh = Math.round(Math.abs(VehicleSystem.state.speed) * 3.6);
       if (dom.hudDistance) {
-        dom.hudDistance.textContent = `A: ${(VehicleSystem.state.distanceMeters / 1000).toFixed(1)} km`;
+        dom.hudDistance.textContent = `${(VehicleSystem.state.distanceMeters / 1000).toFixed(1)} km`;
       }
       InstrumentCluster.updateSlowMeta();
       if (dom.hudDashWrap) {
@@ -16220,6 +17577,7 @@
       TerrainSystem.reset();
       RoadSystem.lastCenterIdx = null;
       RoadSystem.syncOriginOffset();
+      StationSystem.syncOriginOffset();
       RoadSystem.update(st.localX, st.localZ, true);
       TerrainSystem.update(st.localX, st.localZ, true);
       ScatterSystem.syncHeroShrineOrigin();
@@ -16285,6 +17643,7 @@
       TerrainSystem.reset();
       RoadSystem.lastCenterIdx = null;
       RoadSystem.syncOriginOffset();
+      StationSystem.syncOriginOffset();
       RoadSystem.update(st.localX, st.localZ, true);
       TerrainSystem.update(st.localX, st.localZ, true);
       ScatterSystem.syncHeroShrineOrigin();
@@ -16344,6 +17703,9 @@
       }
       if (dom.hudQualitySelect) {
         dom.hudQualitySelect.value = userSettings.quality;
+      }
+      if (dom.hudFuelModeSelect) {
+        dom.hudFuelModeSelect.value = userSettings.fuelUse || 'game';
       }
     }
 
@@ -16423,6 +17785,22 @@
           e.target.blur();
         });
       }
+      if (dom.hudFuelModeSelect) {
+        dom.hudFuelModeSelect.addEventListener('change', (e) => {
+          const m = e.target.value;
+          if (m === 'game' || m === 'realistic' || m === 'off') {
+            userSettings.fuelUse = m;
+            saveUserSettings();
+            updateHudReadout(true);
+          }
+          e.target.blur();
+        });
+      }
+      if (dom.btnRoadsideHelp) {
+        dom.btnRoadsideHelp.addEventListener('click', () => {
+          FuelSystem.callRoadsideHelp();
+        });
+      }
       if (dom.btnSettingsReset) {
         dom.btnSettingsReset.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -16430,10 +17808,12 @@
           userSettings.fov = DEFAULT_SETTINGS.fov;
           userSettings.mouseSensitivity = DEFAULT_SETTINGS.mouseSensitivity;
           userSettings.quality = DEFAULT_SETTINGS.quality;
+          userSettings.fuelUse = DEFAULT_SETTINGS.fuelUse;
           saveUserSettings();
           syncSettingsUI();
           applyQualitySettings();
           applyRenderDistance(true);
+          updateHudReadout(true);
           e.currentTarget.blur();
         });
       }
@@ -16521,6 +17901,8 @@
         TerrainSystem.reset();
         RoadSystem.update(0, 0, true);
         TerrainSystem.update(0, 0, true);
+        StationSystem.reset();
+        StationSystem.update(0, 0, 0.016, elapsedTime);
         ScatterSystem.syncHeroShrineOrigin();
         setPhase('title');
       });
@@ -16627,6 +18009,7 @@
                 TerrainSystem.reset();
                 RoadSystem.lastCenterIdx = null;
                 RoadSystem.syncOriginOffset();
+                StationSystem.syncOriginOffset();
                 RoadSystem.update(st.localX, st.localZ, true);
                 TerrainSystem.update(st.localX, st.localZ, true);
                 ScatterSystem.syncHeroShrineOrigin();
@@ -16761,6 +18144,8 @@
           ScatterSystem.syncHeroShrineOrigin();
           RoadSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ);
           TerrainSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ);
+          StationSystem.update(VehicleSystem.state.localX, VehicleSystem.state.localZ, dt, elapsedTime);
+          FuelSystem.update(dt, VehicleSystem.state);
           CameraController.updateChase(dt);
           InstrumentCluster.update(dt);
           updateHudReadout();
@@ -17653,8 +19038,12 @@
         const tTerrainStart = performance.now();
         LOAD_RADIUS = 1;
         DISPOSE_RADIUS = Math.max(targetRenderDist + 1, 2);
+        FuelSystem.load();
+        StationData.ensureUpToS(0);
+        StationSystem.init();
         RoadSystem.update(0, 0, true);
         TerrainSystem.update(0, 0, true);
+        StationSystem.update(0, 0, 0.016, 0);
         timings.preplayChunks = TerrainSystem.chunks.size;
         ScatterSystem.updateLOD(0, 0, true);
         if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(0);
