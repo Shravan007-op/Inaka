@@ -1837,19 +1837,19 @@
       jungle_forest: {
         id: 'jungle_forest',
         label: 'Jungle Forest',
-        curveAmp: 0.014,
-        elevAmp: 8.5,
-        valleyLift: 17.5,
-        terrainAmp: 1.08,
+        curveAmp: 0.018,
+        elevAmp: 6.2,
+        valleyLift: 5.5,
+        terrainAmp: 0.72,
         rockBias: 0.14,
         meadowFlat: 0.0,
-        ringScaleY: 1.18,
-        grassTint: 0x16381c,
-        vergeTint: 0x3a402b,
-        lightMult: 0.54,
-        fogDensityBoost: 0.0052,
-        mistTint: 0x7b9680,
-        greenTint: [0.87, 1.05, 0.89]
+        ringScaleY: 1.05,
+        grassTint: 0x163820,
+        vergeTint: 0x1c2e20,
+        lightMult: 0.78,
+        fogDensityBoost: 0.0080,
+        mistTint: 0x9ec4b0,
+        greenTint: [0.81, 1.06, 0.92]
       },
       mountain_pass: {
         id: 'mountain_pass',
@@ -3317,9 +3317,88 @@
         });
       },
 
+      createJungleGravelTextures(maxAniso) {
+        const size = 512;
+        const cAlb = document.createElement('canvas');
+        cAlb.width = size; cAlb.height = size;
+        const ctxA = cAlb.getContext('2d');
+        const imgA = ctxA.createImageData(size, size);
+        const da = imgA.data;
+
+        const cRgh = document.createElement('canvas');
+        cRgh.width = size; cRgh.height = size;
+        const ctxR = cRgh.getContext('2d');
+        const imgR = ctxR.createImageData(size, size);
+        const dr = imgR.data;
+
+        const rng = createRng(WORLD_SEED + 7331);
+        for (let y = 0; y < size; y++) {
+          const v = y / size;
+          for (let x = 0; x < size; x++) {
+            const u = x / size;
+            const i = (y * size + x) * 4;
+            // Fine damp cool-slate gravel base
+            const macro = fbm2D(u * 8.0, v * 8.0, 3, WORLD_SEED + 7349);
+            const med = fbm2D(u * 28.0, v * 28.0, 2, WORLD_SEED + 7369);
+            const grit = (rng() - 0.5) * 34.0 + (rng() > 0.94 ? 22.0 : 0.0) - (rng() > 0.95 ? 18.0 : 0.0);
+
+            // Two faint smoothed damp wheel tracks along each lane
+            const trackL = Math.exp(-Math.pow((u - 0.28) / 0.085, 2));
+            const trackR = Math.exp(-Math.pow((u - 0.72) / 0.085, 2));
+            const trackMask = Math.max(trackL, trackR);
+            const centerMoss = Math.exp(-Math.pow((u - 0.5) / 0.075, 2)) * smoothstep(0.46, 0.78, macro);
+            // Soft ragged mossy gravel edge transitioning into undergrowth
+            const edgeDist = Math.min(u, 1.0 - u);
+            const edgeMoss = (1.0 - smoothstep(0.02, 0.16 + macro * 0.07, edgeDist));
+
+            let base = 54 + (macro - 0.5) * 18 + (med - 0.5) * 16 + grit * (1.0 - trackMask * 0.52);
+            base *= (1.0 - trackMask * 0.22); // slightly darker damp compacted tire tracks
+            const coolR = base * 0.94;
+            const coolG = base * 1.00;
+            const coolB = base * 1.02;
+
+            const mossW = Math.min(0.82, edgeMoss * 0.78 + centerMoss * 0.28);
+            da[i]     = Math.max(0, Math.min(255, lerp(coolR, 28, mossW)));
+            da[i + 1] = Math.max(0, Math.min(255, lerp(coolG, 52, mossW)));
+            da[i + 2] = Math.max(0, Math.min(255, lerp(coolB, 34, mossW)));
+            da[i + 3] = 255;
+
+            // Damp sheen in tire tracks & puddles, matte fine gravel elsewhere
+            const dampPatch = smoothstep(0.58, 0.80, macro);
+            const rgh = Math.max(72, Math.min(242, Math.round(
+              224 - trackMask * 82 - dampPatch * 36 + (rng() - 0.5) * 18
+            )));
+            dr[i] = rgh; dr[i + 1] = rgh; dr[i + 2] = rgh; dr[i + 3] = 255;
+          }
+        }
+        ctxA.putImageData(imgA, 0, 0);
+        ctxR.putImageData(imgR, 0, 0);
+
+        const map = new THREE.CanvasTexture(cAlb);
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.wrapS = THREE.RepeatWrapping; map.wrapT = THREE.RepeatWrapping;
+        map.anisotropy = maxAniso;
+
+        const roughnessMap = new THREE.CanvasTexture(cRgh);
+        roughnessMap.wrapS = THREE.RepeatWrapping; roughnessMap.wrapT = THREE.RepeatWrapping;
+        roughnessMap.anisotropy = maxAniso;
+        return { map, roughnessMap };
+      },
+
       init(roadMat, shoulderMat) {
         this.roadMaterial = roadMat;
         this.shoulderMaterial = shoulderMat;
+        const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 2;
+        this.jungleGravelTex = this.createJungleGravelTextures(maxAniso);
+        if (typeof jungleRoadUniforms !== 'undefined') {
+          jungleRoadUniforms.uGravelMap.value = this.jungleGravelTex.map;
+          jungleRoadUniforms.uGravelRough.value = this.jungleGravelTex.roughnessMap;
+        }
+        this.jungleShoulderMat = new THREE.MeshStandardMaterial({
+          color: 0x1a2e1e,
+          roughness: 1.0,
+          metalness: 0.0
+        });
 
         // Reusable geometry/material for roadside delineator posts
         this.postGeo = new THREE.CylinderGeometry(0.06, 0.065, 1.05, 6);
@@ -3355,7 +3434,6 @@
         });
 
         // Weathered horseshoe-arch Japanese mountain tunnel PBR materials
-        const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
         const tTex = this.createTunnelTextures(maxAniso);
         this.tunnelLiningMat = new THREE.MeshStandardMaterial({
           color: 0xc6c3bc,
@@ -4583,16 +4661,18 @@
         const extraInsts = [];
         const chunkGroup = new THREE.Group();
 
-        // Cross-section profile: 3 asphalt vertices (left, crown center, right) + wetness factor inside/near tunnels
+        // Cross-section profile: 3 vertices + wetness factor (tunnels) + jungle gravel blend factor
         const positions = [];
         const normals = [];
         const uvs = [];
         const tunnelWets = [];
+        const jungleRoads = [];
         const indices = [];
 
         const crown = 0.05;
         const baseLift = 0.09; // Cleanly above flattened terrain shelf (-0.08)
 
+        let jungleCount = 0;
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
           const vCoord = (p.s * 0.08);
@@ -4600,6 +4680,15 @@
           if (p.tunnelSpan) {
             const sp = p.tunnelSpan;
             wet = smoothstep(sp.s0 - 16, sp.s0 + 3, p.s) * (1.0 - smoothstep(sp.s1 - 3, sp.s1 + 16, p.s));
+          }
+          let jRoad = 0.0;
+          if (!p.isBridge && !p.isTunnel) {
+            const slot = getRegionSlotAtS(p.s);
+            if (slot.id === 'jungle_forest') {
+              jRoad = smoothstep(slot.sStart - 40, slot.sStart + 80, p.s)
+                    * (1.0 - smoothstep(slot.sEnd - 80, slot.sEnd + 40, p.s));
+              jungleCount++;
+            }
           }
           positions.push(
             p.x - p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z - p.nz * ROAD_HALF_WIDTH,
@@ -4609,6 +4698,7 @@
           normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
           uvs.push(0, vCoord, 0.5, vCoord, 1, vCoord);
           tunnelWets.push(wet, wet, wet);
+          jungleRoads.push(jRoad, jRoad, jRoad);
 
           if (i < pts.length - 1) {
             const row = i * 3;
@@ -4623,6 +4713,7 @@
         roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
         roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         roadGeo.setAttribute('aTunnelWet', new THREE.Float32BufferAttribute(tunnelWets, 1));
+        roadGeo.setAttribute('aJungleRoad', new THREE.Float32BufferAttribute(jungleRoads, 1));
         roadGeo.setIndex(indices);
         roadGeo.computeVertexNormals();
         roadGeo.computeBoundingSphere();
@@ -4634,6 +4725,7 @@
         // Raised shoulder aprons + subterranean skirt extending down -0.95m into terrain
         // Skipped on bridge segments and inside tunnels (where concrete inspection curbs meet the asphalt cleanly)
         const skPos = [];
+        const skUvs = [];
         const skIdx = [];
         const outerW = ROAD_HALF_WIDTH + 1.05;
         const dropY = -0.95;
@@ -4651,11 +4743,13 @@
               const iz = p.z + p.nz * side * (ROAD_HALF_WIDTH - 0.04);
               const ox = p.x + p.nx * side * outerW;
               const oz = p.z + p.nz * side * outerW;
+              const sv = p.s * 0.16;
               skPos.push(
                 ix, p.y + baseLift + 0.01, iz,
                 ox, p.y + baseLift - 0.06, oz,
                 ox, p.y + dropY, oz
               );
+              skUvs.push(0.05, sv, 0.92, sv, 0.98, sv);
             }
             const r0 = vBase;
             const r1 = vBase + 3;
@@ -4671,10 +4765,12 @@
         const skirtGeo = new THREE.BufferGeometry();
         if (skPos.length > 0) {
           skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(skPos, 3));
+          skirtGeo.setAttribute('uv', new THREE.Float32BufferAttribute(skUvs, 2));
           skirtGeo.setIndex(skIdx);
           skirtGeo.computeVertexNormals();
           skirtGeo.computeBoundingSphere();
-          const skirtMesh = new THREE.Mesh(skirtGeo, this.shoulderMaterial);
+          const isJungleSkirt = jungleCount > pts.length * 0.4;
+          const skirtMesh = new THREE.Mesh(skirtGeo, isJungleSkirt && this.jungleShoulderMat ? this.jungleShoulderMat : this.shoulderMaterial);
           skirtMesh.receiveShadow = true;
           chunkGroup.add(skirtMesh);
         }
@@ -4955,8 +5051,8 @@
           const nearHeroShrine = p.s >= 42 && p.s <= 66;
           for (let side = -1; side <= 1; side += 2) {
             if (nearHeroShrine && side > 0) continue;
-            // Inside mountain pass guardrails already define the edge nicely; skip overlapping posts
-            if (p.regionId === 'mountain_pass') continue;
+            // Inside mountain pass guardrails already define the edge; inside jungle forest keep natural ragged edges
+            if (p.regionId === 'mountain_pass' || p.regionId === 'jungle_forest') continue;
             const px = p.x + p.nx * side * (ROAD_HALF_WIDTH + 0.72);
             const pz = p.z + p.nz * side * (ROAD_HALF_WIDTH + 0.72);
             const py = p.y + baseLift - 0.08;
@@ -4968,13 +5064,14 @@
           }
         }
 
-        // Embedded retroreflective road studs along amber centerline & white edge lines
+        // Embedded retroreflective road studs along amber centerline & white edge lines (skipped on gravel jungle road)
         const amberStudMats = [];
         const whiteStudMats = [];
         const edgeLat = ROAD_HALF_WIDTH - 0.34;
         const edgeLift = baseLift + crown * (1.0 - (edgeLat / ROAD_HALF_WIDTH) ** 2);
         for (let i = 0; i < ROAD_CHUNK_STEPS; i += 3) {
           const p = pts[i];
+          if (p.regionId === 'jungle_forest') continue;
           _dummy.position.set(p.x, p.y + baseLift + crown + 0.002, p.z);
           _dummy.rotation.set(0, -p.heading, 0);
           _dummy.scale.setScalar(1);
@@ -7777,6 +7874,220 @@
             ctx.fill();
           }
         }
+      } else if (kind === 'leafyBranch') {
+        // Airy arching twig sprayed with many small individual pointed green leaves (NOT a solid clump!)
+        ctx.strokeStyle = 'rgb(72, 78, 66)';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(size * 0.5, size * 0.96);
+        ctx.quadraticCurveTo(size * 0.44, size * 0.55, size * 0.54, size * 0.08);
+        ctx.stroke();
+        const subBranches = 9;
+        for (let sb = 0; sb < subBranches; sb++) {
+          const t = 0.14 + (sb / subBranches) * 0.78;
+          const sx = size * (0.49 + Math.sin(t * 3.1) * 0.03);
+          const sy = size * (1.0 - t);
+          const side = sb % 2 === 0 ? 1 : -1;
+          const bLen = size * (0.18 + Math.sin(t * Math.PI) * 0.25);
+          const ang = side * (0.68 + rng() * 0.42);
+          const ex = sx + Math.sin(ang) * bLen;
+          const ey = sy - Math.cos(ang) * bLen * 0.65;
+          ctx.strokeStyle = 'rgb(64, 72, 58)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+          // Small individual ovate pointed leaves along each twig with airy sky gaps
+          const leafN = 10 + Math.floor(rng() * 6);
+          for (let li = 0; li < leafN; li++) {
+            const lt = 0.12 + (li / leafN) * 0.88;
+            const lx = lerp(sx, ex, lt) + (rng() - 0.5) * 18;
+            const ly = lerp(sy, ey, lt) + (rng() - 0.5) * 18;
+            const lLen = 15 + rng() * 14;
+            const lWid = 6 + rng() * 6;
+            const lAng = ang + (rng() - 0.5) * 2.1;
+            const shade = Math.round(145 + rng() * 102);
+            ctx.fillStyle = `rgb(${Math.max(55, shade - 36)}, ${Math.min(255, shade + 10)}, ${Math.max(55, shade - 22)})`;
+            ctx.save();
+            ctx.translate(lx, ly);
+            ctx.rotate(lAng);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(lWid, -lLen * 0.45, 0, -lLen);
+            ctx.quadraticCurveTo(-lWid, -lLen * 0.45, 0, 0);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        // Scatter a few delicate sunlit outer tips
+        for (let k = 0; k < 28; k++) {
+          const lx = size * (0.12 + rng() * 0.76);
+          const ly = size * (0.06 + rng() * 0.76);
+          const d = Math.hypot(lx - size * 0.5, ly - size * 0.46) / (size * 0.48);
+          if (d > 0.96 || rng() < d * 0.45) continue;
+          const lLen = 13 + rng() * 13;
+          const lWid = 5 + rng() * 5;
+          const shade = Math.round(165 + rng() * 88);
+          ctx.fillStyle = `rgb(${Math.max(60, shade - 34)}, ${Math.min(255, shade + 12)}, ${Math.max(60, shade - 20)})`;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(rng() * Math.PI * 2);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(lWid, -lLen * 0.42, 0, -lLen);
+          ctx.quadraticCurveTo(-lWid, -lLen * 0.42, 0, 0);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (kind === 'fernFrond') {
+        // Woodland sword/lady fern frond with crisp tapering serrate pinnae
+        ctx.strokeStyle = 'rgb(112, 162, 108)';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(size * 0.5, size * 0.99);
+        ctx.quadraticCurveTo(size * 0.49, size * 0.52, size * 0.5, size * 0.03);
+        ctx.stroke();
+        const pairs = 20;
+        for (let i = 0; i < pairs; i++) {
+          const t = 0.06 + (i / pairs) * 0.88;
+          const sy = size * (1.0 - t);
+          const span = Math.sin(Math.pow(t, 0.72) * Math.PI) * size * 0.36 + size * 0.03;
+          for (const side of [-1, 1]) {
+            const shade = Math.round(150 + rng() * 94);
+            ctx.fillStyle = `rgb(${Math.max(55, shade - 34)}, ${Math.min(255, shade + 14)}, ${Math.max(55, shade - 22)})`;
+            ctx.beginPath();
+            ctx.moveTo(size * 0.5, sy);
+            const tipX = size * 0.5 + side * span * (0.88 + rng() * 0.16);
+            const tipY = sy - (10 + t * 18) + rng() * 4;
+            ctx.quadraticCurveTo(size * 0.5 + side * span * 0.52, sy - 11, tipX, tipY);
+            ctx.quadraticCurveTo(size * 0.5 + side * span * 0.48, sy + 7, size * 0.5, sy + 6);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      } else if (kind === 'broadleaf') {
+        // Cluster of broad heart/hosta-style cool-green woodland leaves
+        const leaves = 7;
+        for (let i = 0; i < leaves; i++) {
+          const ang = -1.15 + (i / (leaves - 1)) * 2.3 + (rng() - 0.5) * 0.25;
+          const len = size * (0.48 + rng() * 0.28);
+          const wid = size * (0.14 + rng() * 0.06);
+          const shade = Math.round(142 + rng() * 92);
+          ctx.save();
+          ctx.translate(size * 0.5, size * 0.94);
+          ctx.rotate(ang);
+          ctx.fillStyle = `rgb(${Math.max(50, shade - 34)}, ${Math.min(255, shade + 12)}, ${Math.max(52, shade - 22)})`;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(wid * 1.45, -len * 0.48, 0, -len);
+          ctx.quadraticCurveTo(-wid * 1.45, -len * 0.48, 0, 0);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(200, 232, 195, 0.42)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -4);
+          ctx.lineTo(0, -len * 0.88);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (kind === 'coniferBough') {
+        // Dark drooping conifer spray with feathery layered needle sprigs
+        ctx.strokeStyle = 'rgb(64, 68, 58)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(size * 0.5, size * 0.06);
+        ctx.lineTo(size * 0.5, size * 0.94);
+        ctx.stroke();
+        for (let row = 0; row < 16; row++) {
+          const t = 0.08 + (row / 16) * 0.84;
+          const sy = size * t;
+          const spread = (0.14 + (1.0 - Math.abs(t - 0.52) * 1.45) * 0.34) * size;
+          for (const side of [-1, 1]) {
+            const shade = Math.round(108 + rng() * 88);
+            ctx.strokeStyle = `rgb(${Math.max(38, shade - 28)}, ${Math.min(220, shade + 12)}, ${Math.max(42, shade - 14)})`;
+            ctx.lineWidth = 3.2;
+            for (let n = 0; n < 6; n++) {
+              const ang = side * (0.45 + n * 0.14 + rng() * 0.08);
+              const nl = spread * (0.48 + rng() * 0.55);
+              ctx.beginPath();
+              ctx.moveTo(size * 0.5, sy + n * 3);
+              ctx.lineTo(size * 0.5 + Math.sin(ang) * nl, sy + Math.cos(ang) * nl * 0.65);
+              ctx.stroke();
+            }
+          }
+        }
+      } else if (kind === 'ivy') {
+        // Trailing rock/bank ivy curtains with small dark-green 3-lobed leaves
+        for (let st = 0; st < 7; st++) {
+          const sx = size * (0.14 + (st / 6) * 0.72 + (rng() - 0.5) * 0.08);
+          const len = size * (0.58 + rng() * 0.38);
+          ctx.strokeStyle = 'rgb(58, 76, 54)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.bezierCurveTo(sx - 18, len * 0.35, sx + 22, len * 0.68, sx + (rng() - 0.5) * 26, len);
+          ctx.stroke();
+          const leaves = 11 + Math.floor(rng() * 5);
+          for (let li = 0; li < leaves; li++) {
+            const lt = (li + 0.5) / leaves;
+            const lx = sx + Math.sin(lt * 5.2 + st) * 14 + (rng() - 0.5) * 10;
+            const ly = lt * len;
+            const side = li % 2 === 0 ? 1 : -1;
+            const r = (10 + rng() * 9) * (1.0 - lt * 0.28);
+            const shade = Math.round(125 + rng() * 88);
+            ctx.fillStyle = `rgb(${Math.max(40, shade - 32)}, ${Math.min(235, shade + 10)}, ${Math.max(42, shade - 18)})`;
+            ctx.save();
+            ctx.translate(lx + side * 6, ly);
+            ctx.rotate(side * (0.4 + rng() * 0.5));
+            ctx.beginPath();
+            ctx.moveTo(0, -r);
+            ctx.quadraticCurveTo(r * 1.15, -r * 0.2, r * 0.65, r * 0.75);
+            ctx.lineTo(0, r * 0.38);
+            ctx.lineTo(-r * 0.65, r * 0.75);
+            ctx.quadraticCurveTo(-r * 1.15, -r * 0.2, 0, -r);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      } else if (kind === 'litter') {
+        // Delicate sparse fallen leaves & fine twigs scattered over damp gravel (NO solid brown puddle blobs!)
+        for (let tw = 0; tw < 12; tw++) {
+          const x = rng() * size;
+          const y = rng() * size;
+          const a = rng() * Math.PI * 2;
+          const l = 14 + rng() * 32;
+          ctx.strokeStyle = `rgba(88, 92, 78, ${0.45 + rng() * 0.35})`;
+          ctx.lineWidth = 1.6 + rng() * 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+          ctx.stroke();
+        }
+        for (let i = 0; i < 68; i++) {
+          const x = size * (0.06 + rng() * 0.88);
+          const y = size * (0.06 + rng() * 0.88);
+          const d = Math.hypot(x - size * 0.5, y - size * 0.5) / (size * 0.5);
+          if (d > 0.94 || rng() < d * 0.55) continue;
+          const lLen = 8 + rng() * 11;
+          const lWid = 4 + rng() * 5;
+          const v = Math.round(92 + rng() * 76);
+          // Cool muted olive-sage-grey fallen leaf palette (zero bright orange/brown cast)
+          ctx.fillStyle = rng() < 0.52
+            ? `rgba(${v - 8}, ${v + 12}, ${v - 10}, 0.92)`
+            : `rgba(${v + 4}, ${v + 4}, ${v - 12}, 0.88)`;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(rng() * Math.PI * 2);
+          ctx.beginPath();
+          ctx.moveTo(0, -lLen * 0.5);
+          ctx.quadraticCurveTo(lWid, 0, 0, lLen * 0.5);
+          ctx.quadraticCurveTo(-lWid, 0, 0, -lLen * 0.5);
+          ctx.fill();
+          ctx.restore();
+        }
       }
 
       const tex = new THREE.CanvasTexture(c);
@@ -8971,11 +9282,245 @@
         this.geoms.jungleArchCanopy = this.geoms.forestTypes[4].canopy;
         this.geoms.jungleVine = this.geoms.vineVariants[0];
 
-        // 24. Fallen jungle leaf litter patch resting gently along road shoulders
-        const litGeo = new THREE.PlaneGeometry(2.6, 3.4);
+        // 24. Fallen jungle leaf litter patch resting gently along gravel edges (delicate individual leaves)
+        const litGeo = new THREE.PlaneGeometry(2.8, 3.2);
         litGeo.rotateX(-Math.PI * 0.5);
-        litGeo.translate(0, 0.045, 0);
+        litGeo.translate(0, 0.032, 0);
         this.geoms.jungleLeafLitter = litGeo;
+
+        // 24b. Dedicated cool-emerald forest canopy trees: slender straight mossy trunks with sweeping arching leafy branches
+        this.geoms.jungleSlender = [];
+        for (let sv = 0; sv < 2; sv++) {
+          const tr = [];
+          const ca = [];
+          const anchors = [];
+          const lrng = createRng(WORLD_SEED + 7800 + sv * 107);
+          const topH = sv === 0 ? 15.8 : 14.4;
+          const swayX = sv === 0 ? 0.24 : -0.22;
+          tr.push(makeTubeBranch([
+            [0, -0.5, 0],
+            [swayX * 0.4, 5.2, (sv === 0 ? -0.14 : 0.16)],
+            [swayX * 0.9, 10.4, (sv === 0 ? 0.12 : -0.10)],
+            [swayX * 0.3, topH, 0.0]
+          ], sv === 0 ? 0.31 : 0.26, 0.09, 8, 6));
+
+          // 6 slender arching upper branches reaching gently out to form a lush backlit canopy arch overhead
+          const bCount = sv === 0 ? 6 : 5;
+          for (let b = 0; b < bCount; b++) {
+            const ang = (b / bCount) * Math.PI * 2 + sv * 0.65 + (lrng() - 0.5) * 0.35;
+            const startY = 6.9 + b * 1.18 + lrng() * 0.45;
+            const reach = 5.4 + lrng() * 2.8;
+            const mx = Math.cos(ang) * reach * 0.56;
+            const mz = Math.sin(ang) * reach * 0.56;
+            const ex = Math.cos(ang) * reach;
+            const ez = Math.sin(ang) * reach;
+            const endY = startY + 2.4 + lrng() * 1.5;
+            tr.push(makeTubeBranch([[swayX * 0.5, startY, 0], [mx, startY + 1.8, mz], [ex, endY, ez]], 0.11, 0.032, 6, 4));
+            anchors.push([mx, startY + 1.65, mz]);
+            // Layered angled leafy-branch cards (small individual leaves, airy sky gaps!)
+            for (let c = 0; c < 4; c++) {
+              const frac = 0.38 + c * 0.24;
+              const cx = lerp(mx, ex, Math.min(1, frac)) + (lrng() - 0.5) * 1.5;
+              const cy = lerp(startY + 1.5, endY + 0.6, Math.min(1, frac)) + (lrng() - 0.5) * 0.9;
+              const cz = lerp(mz, ez, Math.min(1, frac)) + (lrng() - 0.5) * 1.5;
+              const cw = 3.8 + lrng() * 1.4;
+              const ch = 3.2 + lrng() * 1.2;
+              const p = new THREE.PlaneGeometry(cw, ch, 2, 1);
+              p.rotateX(-1.12 + (lrng() - 0.5) * 0.62);
+              p.rotateY(ang + (lrng() - 0.5) * 1.2);
+              p.rotateZ((lrng() - 0.5) * 0.45);
+              p.translate(cx, cy, cz);
+              ca.push(p);
+            }
+          }
+          // Crown airy skylight topper
+          for (let tc = 0; tc < 4; tc++) {
+            const p = new THREE.PlaneGeometry(4.4, 3.8, 2, 1);
+            p.rotateX(-1.0 + (lrng() - 0.5) * 0.55);
+            p.rotateY((tc / 4) * Math.PI + lrng() * 0.4);
+            p.translate((lrng() - 0.5) * 1.8, topH - 0.3 + (lrng() - 0.5) * 1.1, (lrng() - 0.5) * 1.8);
+            ca.push(p);
+          }
+          this.geoms.jungleSlender.push({
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: topH,
+            branchAnchors: anchors
+          });
+        }
+
+        // 24c. Dark drooping conifer overhanging bough framing the forest road
+        {
+          const tr = [];
+          const ca = [];
+          const lrng = createRng(WORLD_SEED + 7911);
+          tr.push(makeTubeBranch([[0, -0.5, 0], [0.06, 6.0, 0], [-0.10, 12.2, 0.04], [0.0, 16.5, 0]], 0.34, 0.06, 7, 6));
+          for (let t = 0; t < 6; t++) {
+            const ty = 5.8 + t * 1.7;
+            const span = (1.0 - t * 0.10) * 4.4;
+            const bCount = t < 3 ? 4 : 3;
+            for (let b = 0; b < bCount; b++) {
+              const ang = (b / bCount) * Math.PI * 2 + t * 0.9 + (lrng() - 0.5) * 0.35;
+              const bx = Math.cos(ang) * span;
+              const bz = Math.sin(ang) * span;
+              tr.push(makeBranch(0, ty, 0, bx * 0.72, ty - 0.45, bz * 0.72, 0.065, 0.02, 4));
+              const bp = new THREE.PlaneGeometry(span * 0.92, 3.0 + (1 - t * 0.1) * 0.8, 2, 1);
+              bp.translate(0, -1.2, 0);
+              bp.rotateX(-1.12 + (lrng() - 0.5) * 0.25);
+              bp.rotateY(-ang + Math.PI * 0.5);
+              bp.translate(bx * 0.26, ty + 0.15, bz * 0.26);
+              ca.push(bp);
+            }
+          }
+          this.geoms.jungleConifer = {
+            trunk: this.mergeParts(tr),
+            canopy: this.mergeParts(ca),
+            baseHeight: 16.5
+          };
+        }
+
+        // 24d. Large lush arching fern clump (9 curved pinnate fernFrond planes)
+        {
+          const fp = [];
+          for (let f = 0; f < 9; f++) {
+            const ang = (f / 9) * Math.PI * 2 + (f % 2) * 0.22;
+            const len = 1.45 + (f % 3) * 0.24;
+            const g = new THREE.PlaneGeometry(0.68, len, 1, 4);
+            g.translate(0, len * 0.5, 0);
+            const gp = g.attributes.position;
+            for (let vi = 0; vi < gp.count; vi++) {
+              const fy = gp.getY(vi);
+              const t = fy / len;
+              gp.setZ(vi, gp.getZ(vi) + t * len * 0.78);
+              gp.setY(vi, fy * (1.0 - t * 0.42) - t * t * 0.46);
+            }
+            g.computeVertexNormals();
+            g.rotateY(ang);
+            fp.push(g);
+          }
+          this.geoms.largeFern = this.mergeParts(fp);
+        }
+
+        // 24e. Lush broadleaf woodland plant clump (hosta / butterbur)
+        {
+          const bp = [];
+          for (let b = 0; b < 6; b++) {
+            const g = new THREE.PlaneGeometry(0.95, 0.88, 2, 1);
+            g.translate(0, 0.42, 0);
+            g.rotateX(0.36 + (b % 2) * 0.28);
+            g.rotateY((b / 6) * Math.PI * 2 + 0.18);
+            bp.push(g);
+          }
+          this.geoms.broadleafPlant = this.mergeParts(bp);
+        }
+
+        // 24f. Trailing dark ivy curtain draped on rocky banks & mossy boulders
+        {
+          const iv = [];
+          for (let i = 0; i < 2; i++) {
+            const g = new THREE.PlaneGeometry(1.75, 2.35, 2, 3);
+            g.translate(0, -1.05, 0);
+            g.rotateY(i * 0.65);
+            iv.push(g);
+          }
+          this.geoms.ivyDrape = this.mergeParts(iv);
+        }
+
+        // 24g. Occasional weathered forest landmarks (footbridge, mossy stone cottage, broken fence, trail signpost)
+        // Weathered wooden footbridge with X-braced handrails
+        {
+          const parts = [];
+          const deck = new THREE.BoxGeometry(2.2, 0.16, 4.6);
+          deck.translate(0, 0.56, 0);
+          parts.push(deck);
+          for (const sz of [-1.9, 0.0, 1.9]) {
+            const sill = new THREE.BoxGeometry(2.4, 0.22, 0.24);
+            sill.translate(0, 0.36, sz);
+            parts.push(sill);
+          }
+          for (const sx of [-1.04, 1.04]) {
+            for (const sz of [-2.05, -0.05, 2.05]) {
+              const post = new THREE.BoxGeometry(0.11, 1.18, 0.11);
+              post.translate(sx, 1.14, sz);
+              parts.push(post);
+            }
+            const topRail = new THREE.BoxGeometry(0.09, 0.08, 4.35);
+            topRail.translate(sx, 1.66, 0);
+            parts.push(topRail);
+            const midRail = new THREE.BoxGeometry(0.08, 0.07, 4.30);
+            midRail.translate(sx, 1.18, 0);
+            parts.push(midRail);
+            for (const bz of [-1.05, 1.05]) {
+              const br = new THREE.BoxGeometry(0.07, 0.08, 1.85);
+              br.rotateX(bz < 0 ? 0.52 : -0.52);
+              br.translate(sx, 1.02, bz);
+              parts.push(br);
+            }
+          }
+          this.geoms.footbridgeWood = this.mergeParts(parts);
+        }
+
+        // Old mossy stone cottage (rough fieldstone body + overhanging dark timber roof + shuttered window/door)
+        {
+          const body = new THREE.BoxGeometry(6.8, 3.3, 4.4);
+          body.translate(0, 1.5, 0);
+          this.geoms.cottageStone = body;
+
+          const rfA = new THREE.BoxGeometry(7.7, 0.22, 3.0);
+          rfA.rotateX(0.42);
+          rfA.translate(0, 3.55, 1.24);
+          const rfB = new THREE.BoxGeometry(7.7, 0.22, 3.0);
+          rfB.rotateX(-0.42);
+          rfB.translate(0, 3.55, -1.24);
+          const gable = new THREE.BoxGeometry(6.9, 1.1, 0.22);
+          gable.translate(0, 3.2, 0);
+          this.geoms.cottageRoof = this.mergeParts([rfA, rfB, gable]);
+
+          const door = new THREE.BoxGeometry(1.15, 2.15, 0.16);
+          door.translate(-1.35, 1.0, 2.24);
+          const win = new THREE.BoxGeometry(1.35, 1.15, 0.18);
+          win.translate(1.45, 1.65, 2.24);
+          const frame = new THREE.BoxGeometry(1.62, 1.40, 0.10);
+          frame.translate(1.45, 1.65, 2.20);
+          const shutter = new THREE.BoxGeometry(0.14, 1.18, 0.16);
+          shutter.rotateZ(0.24);
+          shutter.translate(1.35, 1.62, 2.34);
+          this.geoms.cottageWood = this.mergeParts([door, win, frame, shutter]);
+        }
+
+        // Broken leaning rustic wooden fence
+        {
+          const parts = [];
+          const xs = [-2.6, -1.35, -0.1, 1.15, 2.45];
+          xs.forEach((px, idx) => {
+            const p = new THREE.BoxGeometry(0.13, 1.22 + (idx % 2) * 0.14, 0.13);
+            p.rotateZ((idx === 2 ? 0.24 : (idx === 4 ? -0.18 : (idx % 2 === 0 ? 0.05 : -0.06))));
+            p.translate(px, 0.56, 0);
+            parts.push(p);
+          });
+          const r1 = new THREE.BoxGeometry(3.2, 0.09, 0.07);
+          r1.rotateZ(0.06);
+          r1.translate(-1.1, 0.94, 0.08);
+          const r2 = new THREE.BoxGeometry(2.5, 0.08, 0.07);
+          r2.rotateZ(-0.14);
+          r2.translate(1.35, 0.72, 0.08);
+          const r3 = new THREE.BoxGeometry(4.2, 0.08, 0.07);
+          r3.rotateZ(-0.02);
+          r3.translate(-0.2, 0.44, 0.08);
+          parts.push(r1, r2, r3);
+          this.geoms.brokenFence = this.mergeParts(parts);
+        }
+
+        // Small weathered wooden trail signpost
+        {
+          const post = new THREE.BoxGeometry(0.12, 1.95, 0.12);
+          post.translate(0, 0.92, 0);
+          this.geoms.trailSignPost = post;
+          const plate = new THREE.BoxGeometry(0.76, 0.28, 0.06);
+          plate.rotateZ(-0.06);
+          plate.translate(0.12, 1.56, 0.09);
+          this.geoms.trailSignPlate = plate;
+        }
 
         // 25. Distant tree LOD simple crossed-billboard cards (4 tris per tree!)
         const makeCrossLod = (w, h) => {
@@ -9275,26 +9820,131 @@
           side: THREE.DoubleSide
         });
         attachWindSway(this.mats.palm, 0.18, 7.5, 'sway-palm');
+        this.foliageTex.leafyBranch = createFoliageCardTexture('leafyBranch');
+        this.foliageTex.fernFrond = createFoliageCardTexture('fernFrond');
+        this.foliageTex.broadleaf = createFoliageCardTexture('broadleaf');
+        this.foliageTex.coniferBough = createFoliageCardTexture('coniferBough');
+        this.foliageTex.ivy = createFoliageCardTexture('ivy');
+        this.foliageTex.litter = createFoliageCardTexture('litter');
+
+        this.mats.leafyBranch = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.leafyBranch,
+          alphaTest: 0.36,
+          side: THREE.DoubleSide,
+          roughness: 0.80,
+          metalness: 0.02
+        });
+        attachWindSway(this.mats.leafyBranch, 0.16, 9.0, 'sway-leafy-branch');
+
+        this.mats.fernFrond = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.fernFrond,
+          alphaTest: 0.34,
+          side: THREE.DoubleSide,
+          roughness: 0.84,
+          metalness: 0.0
+        });
+        attachWindSway(this.mats.fernFrond, 0.09, 1.4, 'sway-fern-frond');
+
+        this.mats.broadleaf = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.broadleaf,
+          alphaTest: 0.35,
+          side: THREE.DoubleSide,
+          roughness: 0.72,
+          metalness: 0.02
+        });
+        attachWindSway(this.mats.broadleaf, 0.07, 0.9, 'sway-broadleaf');
+
+        this.mats.coniferBough = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.coniferBough,
+          alphaTest: 0.36,
+          side: THREE.DoubleSide,
+          roughness: 0.86,
+          metalness: 0.02
+        });
+        attachWindSway(this.mats.coniferBough, 0.12, 9.5, 'sway-conifer-bough');
+
+        this.mats.ivy = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: this.foliageTex.ivy,
+          alphaTest: 0.34,
+          side: THREE.DoubleSide,
+          roughness: 0.84,
+          metalness: 0.0
+        });
+
         this.mats.forestLeaf = new THREE.MeshStandardMaterial({
           color: 0xffffff,
-          map: this.foliageTex.broad,
-          alphaTest: 0.38,
+          map: this.foliageTex.leafyBranch,
+          alphaTest: 0.36,
           side: THREE.DoubleSide,
           roughness: 0.82,
           metalness: 0.02
         });
         attachWindSway(this.mats.forestLeaf, 0.18, 8.5, 'sway-forest-leaf');
+
         this.mats.leafLitter = new THREE.MeshStandardMaterial({
-          color: 0x624e28,
-          map: this.foliageTex.broad,
-          alphaTest: 0.36,
-          roughness: 0.92,
+          color: 0x7c8672,
+          map: this.foliageTex.litter,
+          alphaTest: 0.40,
+          roughness: 0.94,
           metalness: 0.0,
           side: THREE.DoubleSide,
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2
         });
+
+        // Weathered moss-toned wood & stone landmark materials
+        this.mats.weatheredWood = new THREE.MeshStandardMaterial({
+          color: 0x626658,
+          map: this.pbrSets.wood.map,
+          normalMap: this.pbrSets.wood.normalMap,
+          normalScale: new THREE.Vector2(0.8, 0.8),
+          roughnessMap: this.pbrSets.wood.roughnessMap,
+          roughness: 0.92,
+          metalness: 0.02
+        });
+        this.mats.cottageDarkWood = new THREE.MeshStandardMaterial({
+          color: 0x2c3029,
+          map: this.pbrSets.wood.map,
+          roughness: 0.90,
+          metalness: 0.04
+        });
+        this.mats.cottageRoof = new THREE.MeshStandardMaterial({
+          color: 0x384237,
+          map: this.pbrSets.roofTiles.map,
+          normalMap: this.pbrSets.roofTiles.normalMap,
+          roughness: 0.92,
+          metalness: 0.04
+        });
+        (() => {
+          const sc = document.createElement('canvas');
+          sc.width = 256; sc.height = 96;
+          const sctx = sc.getContext('2d');
+          sctx.fillStyle = '#c8c4b4';
+          sctx.fillRect(0, 0, 256, 96);
+          sctx.fillStyle = 'rgba(54, 68, 52, 0.28)';
+          sctx.fillRect(0, 0, 256, 18);
+          sctx.fillRect(0, 76, 256, 20);
+          sctx.strokeStyle = '#4c463c';
+          sctx.lineWidth = 6;
+          sctx.strokeRect(4, 4, 248, 88);
+          sctx.fillStyle = '#242924';
+          sctx.font = '700 42px "Inter", system-ui, sans-serif';
+          sctx.textAlign = 'center';
+          sctx.fillText('NR.51  →', 128, 62);
+          const stex = new THREE.CanvasTexture(sc);
+          stex.colorSpace = THREE.SRGBColorSpace;
+          this.mats.trailSignPlate = new THREE.MeshStandardMaterial({
+            map: stex,
+            roughness: 0.88,
+            metalness: 0.05
+          });
+        })();
         this.mats.lighthouseWhite = new THREE.MeshStandardMaterial({ color: 0xedeae0, roughness: 0.72, metalness: 0.04 });
         this.mats.lighthouseRed = new THREE.MeshStandardMaterial({ color: 0xc23828, roughness: 0.65, metalness: 0.06 });
         this.mats.lighthouseCap = new THREE.MeshStandardMaterial({ color: 0x2d3238, roughness: 0.55, metalness: 0.25 });
@@ -9414,9 +10064,9 @@
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-            float mossMask = smoothstep(0.32, 0.78, vRockWorldN.y);
-            vec3 mossCol = vec3(0.14, 0.24, 0.09);
-            diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossMask * 0.68);`
+            float mossMask = smoothstep(0.28, 0.76, vRockWorldN.y);
+            vec3 mossCol = vec3(0.032, 0.068, 0.028);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossMask * 0.76);`
           );
         };
         this.mats.rock.customProgramCacheKey = () => 'rock-moss-v1';
@@ -9600,6 +10250,15 @@
         const jungleArches = [];
         const jungleVines = [];
         const leafLitters = [];
+        const jungleSlenderItems = [[], []];
+        const jungleConiferItems = [];
+        const largeFerns = [];
+        const broadleaves = [];
+        const ivyDrapes = [];
+        const footbridges = [];
+        const cottages = [];
+        const brokenFences = [];
+        const trailSigns = [];
         const lakePiers = [];
         const lighthouses = [];
         const coastPosts = [];
@@ -10225,8 +10884,17 @@
         }
 
         // Shared forest tree helpers: 8 distinct archetypes, bark/leaf variation, real branch-attached curved leafy vines
-        const pickBarkHex = (typeIdx) => {
+        const pickBarkHex = (typeIdx, regionId = '') => {
           const r = rng();
+          if (regionId === 'jungle_forest') {
+            // Strictly cool mossy grey, weathered slate & dark olive-brown bark (zero warm orange/red cast)
+            const coolBrowns = [0x53574a, 0x4b5046, 0x5c5d4e, 0x464a42];
+            const coolGreys = [0x7e857e, 0x6f7771, 0x8a8f87, 0x646b66];
+            const mossies = [0x4c6848, 0x597352, 0x405a3f, 0x627a57];
+            if (r < 0.42) return mossies[Math.floor(rng() * mossies.length)];
+            if (r < 0.78) return coolGreys[Math.floor(rng() * coolGreys.length)];
+            return coolBrowns[Math.floor(rng() * coolBrowns.length)];
+          }
           // Brightened multipliers over neutral warm-grey bark texture so brown / grey / mossy stay distinct
           const browns = [0x825d40, 0x946b48, 0x6f4e36, 0xa27752];
           const greys = [0xb6b8b6, 0xa0a4a2, 0xc4c0b6, 0x969b99];
@@ -10247,11 +10915,15 @@
         };
 
         const pickLeafHex = (typeIdx, regionId) => {
-          const junglePalette = [0x245622, 0x2f6b28, 0x1e4a1f, 0x3b782e, 0x456e2b, 0x285f30, 0x527d32];
+          const junglePalette = [0x1e5628, 0x286c32, 0x34803b, 0x429245, 0x225d2c, 0x4da04e, 0x59ad54, 0x184722];
           const cedarPalette = [0x1f4526, 0x27522c, 0x1b3c22, 0x335d2c, 0x2c4f24, 0x3d6334];
           const pal = regionId === 'jungle_forest' ? junglePalette : cedarPalette;
-          if (typeIdx === 6) return [0x3b7e2d, 0x4d8c34, 0x2f6a25, 0x5c943c][Math.floor(rng() * 4)];
-          if (typeIdx === 7) return [0x4c7c32, 0x3c6928, 0x628c3a][Math.floor(rng() * 3)];
+          if (typeIdx === 6) return regionId === 'jungle_forest'
+            ? [0x265c2c, 0x2f6d34, 0x1f4d24, 0x3b7b3e][Math.floor(rng() * 4)]
+            : [0x3b7e2d, 0x4d8c34, 0x2f6a25, 0x5c943c][Math.floor(rng() * 4)];
+          if (typeIdx === 7) return regionId === 'jungle_forest'
+            ? [0x2f5a30, 0x264c28, 0x3d6837][Math.floor(rng() * 3)]
+            : [0x4c7c32, 0x3c6928, 0x628c3a][Math.floor(rng() * 3)];
           return pal[Math.floor(rng() * pal.length)];
         };
 
@@ -10339,7 +11011,7 @@
             _dummy.updateMatrix();
             forestTypeItems[typeIdx].push({
               mat: _dummy.matrix.clone(),
-              barkHex: pickBarkHex(typeIdx),
+              barkHex: pickBarkHex(typeIdx, regionId),
               leafHex: pickLeafHex(typeIdx, regionId),
               colorIdx: Math.floor(rng() * 5),
               jitter: (rng() - 0.5) * 0.16
@@ -10358,7 +11030,7 @@
           const matClone = _dummy.matrix.clone();
           const item = {
             mat: matClone,
-            barkHex: pickBarkHex(typeIdx),
+            barkHex: pickBarkHex(typeIdx, regionId),
             leafHex: pickLeafHex(typeIdx, regionId),
             colorIdx: Math.floor(rng() * 5),
             jitter: (rng() - 0.5) * 0.16,
@@ -10401,134 +11073,401 @@
           return true;
         };
 
-        // Jungle Forest biome: irregular jittered clusters arching unevenly over road with light gaps, real leafy vines, ferns, bushes & fallen leaves!
+        // Jungle Forest biome: cool emerald misty Japanese forest tunnel — slender mossy trunks at multiple depths,
+        // airy sweeping leafy-branch canopy cards, overhanging dark conifer boughs, mossy boulder banks + ferns + ivy,
+        // lush undergrowth hugging damp gravel edges, delicate leaf litter & occasional weathered landmarks!
         if (chunkRegion === 'jungle_forest') {
-          let rs = minS + rng() * 6.0;
+          const slenderStep = qSetting === 'low' ? 5.2 : 3.0;
+          let rs = minS + rng() * 2.8;
           while (rs <= maxS) {
-            rs += 5.0 + rng() * 10.5; // Irregular spacing — NO uniform rows!
+            rs += slenderStep + rng() * 2.4;
             if (getRegionAtS(rs).id !== 'jungle_forest') continue;
             if (getBridgeFactorAtS(rs, 8).factor > 0.25 || getTunnelSpanFactor(rs).outer > 0.15) continue;
             const sp = RoadSystem.sampleAtS(rs);
-            const sideMode = rng();
-            const sides = sideMode < 0.34 ? [-1] : (sideMode < 0.68 ? [1] : [-1, 1]);
-            for (const side of sides) {
-              const clusterSize = 1 + (rng() < 0.58 ? 1 : 0) + (rng() < 0.24 ? 1 : 0);
-              for (let ci = 0; ci < clusterSize; ci++) {
-                const subS = rs + (rng() - 0.5) * 6.5;
+            for (const side of [-1, 1]) {
+              // Multi-depth staggered forest curtain (3–4 rows deep so ZERO bare grey walls show between trunks!)
+              const depthCount = qSetting === 'low' ? 2 : (3 + (rng() < 0.65 ? 1 : 0));
+              for (let di = 0; di < depthCount; di++) {
+                const subS = rs + (rng() - 0.5) * 3.4;
                 if (getRegionAtS(subS).id !== 'jungle_forest') continue;
                 const spC = RoadSystem.sampleAtS(subS);
-                const tIdx = pickForestType('jungle_forest', true, false);
-                const isWideCanopy = (tIdx === 0 || tIdx === 3 || tIdx === 4 || tIdx === 5);
-                const minLat = isWideCanopy ? (ROAD_HALF_WIDTH + 4.0) : (ROAD_HALF_WIDTH + 3.1);
-                const lat = side * (minLat + rng() * (ci === 0 ? 3.8 : 9.5));
+                const latBand = di === 0 ? (ROAD_HALF_WIDTH + 2.2 + rng() * 1.9)
+                  : (di === 1 ? (ROAD_HALF_WIDTH + 4.4 + rng() * 3.6)
+                  : (di === 2 ? (ROAD_HALF_WIDTH + 8.0 + rng() * 5.6) : (ROAD_HALF_WIDTH + 13.5 + rng() * 8.0)));
+                const lat = side * latBand;
                 const wx = spC.x + spC.nx * lat;
                 const wz = spC.z + spC.nz * lat;
                 if (!inChunk(wx, wz, 0.8)) continue;
-                if (!canPlace(wx - baseWX, wz - baseWZ, isWideCanopy ? 2.4 : 1.5)) continue;
+                if (!canPlace(wx - baseWX, wz - baseWZ, di === 0 ? 1.0 : 1.35)) continue;
                 const y = getTerrainHeight(wx, wz);
+                const yRoad = getTerrainHeight(wx - spC.nx * side * 2.2, wz - spC.nz * side * 2.2);
+                const yGround = Math.min(y, yRoad);
                 getTerrainNormal(wx, wz, _v1);
-                if (_v1.y < 0.36) continue;
-                // Gentle lean toward road so canopy arches unevenly overhead without blocking lane/camera
+                if (_v1.y < 0.22) continue;
+
                 const inwardX = -spC.nx * side;
                 const inwardZ = -spC.nz * side;
-                const leanAmt = isWideCanopy ? (0.09 + rng() * 0.13) : ((rng() - 0.25) * 0.14);
-                const leanPitch = inwardZ * leanAmt + (rng() - 0.5) * 0.06;
-                const leanRoll = -inwardX * leanAmt + (rng() - 0.5) * 0.06;
-                if (addForestTree(tIdx, wx - baseWX, wz - baseWZ, wx, wz, y, _v1.y, 'jungle_forest', leanPitch, leanRoll, rng() * Math.PI * 2, isWideCanopy)) {
-                  occupied.push({ x: wx - baseWX, z: wz - baseWZ, r: isWideCanopy ? 2.2 : 1.4 });
+                const leanAmt = di === 0 ? (0.11 + rng() * 0.11) : ((rng() - 0.32) * 0.09);
+                const leanPitch = inwardZ * leanAmt + (rng() - 0.5) * 0.04;
+                const leanRoll = -inwardX * leanAmt + (rng() - 0.5) * 0.04;
+
+                const rPick = rng();
+                if (rPick < 0.74) {
+                  // Slender straight mossy trunk with sweeping individual-leaf-card arching canopy
+                  const sv = rng() < 0.5 ? 0 : 1;
+                  const arch = this.geoms.jungleSlender[sv];
+                  const hTarget = 13.0 + rng() * 9.5 + (di === 0 ? 1.0 : 0.0);
+                  const sY = hTarget / arch.baseHeight;
+                  const thick = 0.70 + rng() * 0.52;
+                  const sXZ = sY * thick * (di === 0 ? 0.90 : 0.96);
+                  const sink = 1.35 + (1.0 - _v1.y) * 4.8;
+                  _dummy.position.set(wx - baseWX, yGround - sink, wz - baseWZ);
+                  _dummy.rotation.set(leanPitch, rng() * Math.PI * 2, leanRoll);
+                  _dummy.scale.set(sXZ, sY, sXZ);
+                  _dummy.updateMatrix();
+                  const matClone = _dummy.matrix.clone();
+                  jungleSlenderItems[sv].push({
+                    mat: matClone,
+                    barkHex: pickBarkHex(1, 'jungle_forest'),
+                    leafHex: pickLeafHex(1, 'jungle_forest'),
+                    jitter: (rng() - 0.5) * 0.16
+                  });
+                  occupied.push({ x: wx - baseWX, z: wz - baseWZ, r: di === 0 ? 1.1 : 1.45 });
+                  if (di === 0) {
+                    chunkBambooStands.push({ wx, wy: y + hTarget * 0.74, wz, radius: 3.6 });
+                    // Attach occasional real curved leafy vine high under sweeping arch
+                    if (arch.branchAnchors.length > 0 && rng() < (qSetting === 'low' ? 0.25 : 0.48)) {
+                      const a = arch.branchAnchors[Math.floor(rng() * arch.branchAnchors.length)];
+                      _vAnchor.set(a[0], a[1], a[2]).applyMatrix4(matClone);
+                      const avx = baseWX + _vAnchor.x;
+                      const avz = baseWZ + _vAnchor.z;
+                      const avy = _vAnchor.y;
+                      const roadChk = RoadSystem.queryNearest(avx, avz);
+                      const vIdx = Math.floor(rng() * 2);
+                      const vLen = vIdx === 0 ? 2.6 : 3.8;
+                      if (Math.abs(roadChk.signedOffset) > ROAD_HALF_WIDTH + 1.8 || avy - vLen > roadChk.y + 5.6) {
+                        _dummy.position.set(_vAnchor.x, avy + 0.08, _vAnchor.z);
+                        _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+                        _dummy.scale.set(0.85 + rng() * 0.35, 0.78 + rng() * 0.35, 0.85 + rng() * 0.35);
+                        _dummy.updateMatrix();
+                        vineVariantItems[vIdx].push({
+                          mat: _dummy.matrix.clone(),
+                          leafHex: [0x1c4a26, 0x265d30, 0x163d1e, 0x2e6e36][Math.floor(rng() * 4)]
+                        });
+                      }
+                    }
+                  }
+                } else if (rPick < 0.87) {
+                  // Dark drooping conifer bough framing the corridor high above the road
+                  const cLat = side * Math.max(ROAD_HALF_WIDTH + 3.4, latBand);
+                  const cwx = spC.x + spC.nx * cLat;
+                  const cwz = spC.z + spC.nz * cLat;
+                  if (inChunk(cwx, cwz, 0.8)) {
+                    const cy = Math.min(getTerrainHeight(cwx, cwz), yRoad);
+                    const chTarget = 14.5 + rng() * 7.5;
+                    const csY = chTarget / this.geoms.jungleConifer.baseHeight;
+                    const csXZ = csY * (0.85 + rng() * 0.35);
+                    _dummy.position.set(cwx - baseWX, cy - 1.45 - (1.0 - _v1.y) * 4.2, cwz - baseWZ);
+                    _dummy.rotation.set(leanPitch * 0.8, rng() * Math.PI * 2, leanRoll * 0.8);
+                    _dummy.scale.set(csXZ, csY, csXZ);
+                    _dummy.updateMatrix();
+                    jungleConiferItems.push({
+                      mat: _dummy.matrix.clone(),
+                      barkHex: pickBarkHex(1, 'jungle_forest'),
+                      leafHex: [0x14331d, 0x1a4124, 0x204d2a, 0x102917][Math.floor(rng() * 4)],
+                      jitter: (rng() - 0.5) * 0.14
+                    });
+                    occupied.push({ x: cwx - baseWX, z: cwz - baseWZ, r: 1.5 });
+                  }
+                } else {
+                  // Mix in thin young saplings (2) and occasional buttress (0) / banyan (3) / palm (6)
+                  const tIdx = rng() < 0.56 ? 2 : (rng() < 0.78 ? 6 : (rng() < 0.90 ? 0 : 3));
+                  addForestTree(tIdx, wx - baseWX, wz - baseWZ, wx, wz, yGround - 0.65, _v1.y, 'jungle_forest', leanPitch * 0.7, leanRoll * 0.7, rng() * Math.PI * 2, false);
+                  occupied.push({ x: wx - baseWX, z: wz - baseWZ, r: tIdx === 2 ? 0.95 : 1.7 });
                 }
               }
-              // Occasional fallen mossy log tucked right outside the jungle verge
-              if (rng() < 0.24) {
-                const lLat = side * (ROAD_HALF_WIDTH + 4.2 + rng() * 7.5);
+
+              // Occasional fallen mossy log tucked just off the gravel shoulder
+              if (rng() < 0.20) {
+                const lLat = side * (ROAD_HALF_WIDTH + 3.4 + rng() * 6.5);
                 const lwx = sp.x + sp.nx * lLat;
                 const lwz = sp.z + sp.nz * lLat;
-                if (inChunk(lwx, lwz, 1.5) && canPlace(lwx - baseWX, lwz - baseWZ, 2.2)) {
-                  const ly = getTerrainHeight(lwx, lwz);
+                if (inChunk(lwx, lwz, 1.5) && canPlace(lwx - baseWX, lwz - baseWZ, 1.8)) {
+                  const ly = Math.min(getTerrainHeight(lwx, lwz), getTerrainHeight(lwx - sp.nx * side * 1.5, lwz - sp.nz * side * 1.5));
                   getTerrainNormal(lwx, lwz, _v1);
-                  if (_v1.y >= 0.62) {
-                    addForestTree(7, lwx - baseWX, lwz - baseWZ, lwx, lwz, ly, _v1.y, 'jungle_forest', 0, 0, rng() * Math.PI * 2, false);
-                    occupied.push({ x: lwx - baseWX, z: lwz - baseWZ, r: 2.0 });
+                  if (_v1.y >= 0.45) {
+                    addForestTree(7, lwx - baseWX, lwz - baseWZ, lwx, lwz, ly - 0.25, _v1.y, 'jungle_forest', 0, 0, rng() * Math.PI * 2, false);
+                    occupied.push({ x: lwx - baseWX, z: lwz - baseWZ, r: 1.8 });
                   }
                 }
               }
             }
           }
-          // Fallen leaf litter resting along road shoulders inside Jungle Forest
-          const litStep = qSetting === 'low' ? 12.0 : 7.0;
+
+          // Large partly-buried moss-covered boulder banks clothing roadside slopes, deeply grounded & topped with ferns & trailing ivy!
+          const bankStep = qSetting === 'low' ? 11.5 : 7.0;
+          for (let brs = minS; brs <= maxS; brs += bankStep) {
+            if (getRegionAtS(brs).id !== 'jungle_forest') continue;
+            if (getBridgeFactorAtS(brs, 8).factor > 0.25 || getTunnelSpanFactor(brs).outer > 0.15) continue;
+            const sp = RoadSystem.sampleAtS(brs + (rng() - 0.5) * 3.0);
+            for (const side of [-1, 1]) {
+              if (rng() < 0.30) continue;
+              const lat = side * (ROAD_HALF_WIDTH + 2.8 + rng() * 6.2);
+              const wx = sp.x + sp.nx * lat;
+              const wz = sp.z + sp.nz * lat;
+              if (!inChunk(wx, wz, 1.2)) continue;
+              const y = getTerrainHeight(wx, wz);
+              const yEdge = getTerrainHeight(wx - sp.nx * side * 2.2, wz - sp.nz * side * 2.2);
+              const yBase = Math.min(y, yEdge);
+              getTerrainNormal(wx, wz, _v1);
+              const bScale = 1.45 + rng() * 1.65;
+              const sink = 1.25 + (1.0 - _v1.y) * 3.6 + bScale * 0.22;
+              _dummy.position.set(wx - baseWX, yBase - sink, wz - baseWZ);
+              _dummy.rotation.set((rng() - 0.5) * 0.28, rng() * Math.PI * 2, (rng() - 0.5) * 0.28);
+              _dummy.scale.set(bScale * (0.95 + rng() * 0.3), bScale * (0.88 + rng() * 0.34), bScale * (0.92 + rng() * 0.3));
+              _dummy.updateMatrix();
+              rockVariants[Math.floor(rng() * 3)].push({ mat: _dummy.matrix.clone(), shade: 0.34 + rng() * 0.22 });
+
+              // Grow 1–3 lush ferns right out of / beside each mossy boulder
+              const fn = qSetting === 'low' ? 1 : (1 + Math.floor(rng() * 3));
+              for (let fi = 0; fi < fn; fi++) {
+                const fx = wx - baseWX + (rng() - 0.5) * 2.2;
+                const fz = wz - baseWZ + (rng() - 0.5) * 2.2;
+                const fy = Math.min(getTerrainHeight(baseWX + fx, baseWZ + fz), yBase + 0.35);
+                _dummy.position.set(fx, fy - 0.22, fz);
+                _dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
+                _dummy.scale.setScalar(0.95 + rng() * 0.72);
+                _dummy.updateMatrix();
+                largeFerns.push({ mat: _dummy.matrix.clone(), leafHex: [0x1c5025, 0x26642f, 0x337538, 0x174420][Math.floor(rng() * 4)] });
+              }
+              // Drape trailing dark ivy curtain down steeper rocky banks
+              if (_v1.y < 0.88 && rng() < 0.65) {
+                const inYaw = Math.atan2(-sp.nx * side, -sp.nz * side);
+                _dummy.position.set(wx - baseWX - sp.nx * side * 0.85, yBase + bScale * 0.45, wz - baseWZ - sp.nz * side * 0.85);
+                _dummy.rotation.set(0.18, inYaw + (rng() - 0.5) * 0.5, 0);
+                _dummy.scale.set(0.9 + rng() * 0.65, 0.85 + rng() * 0.70, 1.0);
+                _dummy.updateMatrix();
+                ivyDrapes.push({ mat: _dummy.matrix.clone(), leafHex: [0x1b4b24, 0x245c2c, 0x153b1d][Math.floor(rng() * 3)] });
+              }
+            }
+          }
+
+          // Extra interior slender forest depth filling slopes so no bare hillside or sky leaks through the sides
+          const deepCount = Math.round(105 * qMult);
+          for (let d = 0; d < deepCount; d++) {
+            const lx = 2 + rng() * (CHUNK_SIZE - 4);
+            const lz = 2 + rng() * (CHUNK_SIZE - 4);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 6.8, 2.0);
+            if (!chk) continue;
+            if (!canPlace(lx, lz, 2.2)) continue;
+            const y = getTerrainHeight(wx, wz);
+            getTerrainNormal(wx, wz, _v1);
+            if (_v1.y < 0.30) continue;
+            const sv = rng() < 0.5 ? 0 : 1;
+            const arch = this.geoms.jungleSlender[sv];
+            const hTarget = 12.0 + rng() * 10.5;
+            const sY = hTarget / arch.baseHeight;
+            const sXZ = sY * (0.78 + rng() * 0.5);
+            _dummy.position.set(lx, y - 0.6 - (1.0 - _v1.y) * 3.8, lz);
+            _dummy.rotation.set((rng() - 0.5) * 0.08, rng() * Math.PI * 2, (rng() - 0.5) * 0.08);
+            _dummy.scale.set(sXZ, sY, sXZ);
+            _dummy.updateMatrix();
+            jungleSlenderItems[sv].push({
+              mat: _dummy.matrix.clone(),
+              barkHex: pickBarkHex(1, 'jungle_forest'),
+              leafHex: pickLeafHex(1, 'jungle_forest'),
+              jitter: (rng() - 0.5) * 0.16
+            });
+            occupied.push({ x: lx, z: lz, r: 2.0 });
+          }
+
+          // Delicate sparse fallen leaf litter along damp dark gravel edges (NO brown puddles!)
+          const litStep = qSetting === 'low' ? 12.0 : 6.2;
           for (let lrs = minS; lrs <= maxS; lrs += litStep) {
             if (getRegionAtS(lrs).id !== 'jungle_forest') continue;
             if (getBridgeFactorAtS(lrs, 6).factor > 0.25 || getTunnelSpanFactor(lrs).outer > 0.15) continue;
-            const sp = RoadSystem.sampleAtS(lrs);
+            const sp = RoadSystem.sampleAtS(lrs + (rng() - 0.5) * 2.5);
             for (const side of [-1, 1]) {
-              const lat = side * (ROAD_HALF_WIDTH - 1.15 + rng() * 1.9);
+              if (rng() < 0.25) continue;
+              const lat = side * (2.65 + rng() * 1.65);
               const wx = sp.x + sp.nx * lat;
               const wz = sp.z + sp.nz * lat;
               if (!inChunk(wx, wz, 0.5)) continue;
-              _dummy.position.set(wx - baseWX, sp.y + 0.04, wz - baseWZ);
+              _dummy.position.set(wx - baseWX, sp.y + 0.032, wz - baseWZ);
               _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-              _dummy.scale.set(0.8 + rng() * 0.65, 1.0, 0.8 + rng() * 0.65);
+              _dummy.scale.set(0.75 + rng() * 0.55, 1.0, 0.75 + rng() * 0.55);
               _dummy.updateMatrix();
               leafLitters.push({ mat: _dummy.matrix.clone() });
             }
           }
-          // Dense irregular roadside shrubs & giant ferns framing both verges
-          const vergeStep = qSetting === 'low' ? 7.5 : 4.2;
+
+          // Thick layered undergrowth right up to the ragged gravel edge (large ferns, broadleaf hostas, tall grass & shrubs)
+          // Left side keeps |lat| >= 3.85m so SUV driving in left lane (-2.15m) stays completely clear!
+          const vergeStep = qSetting === 'low' ? 4.4 : 2.2;
           for (let vrs = minS; vrs <= maxS; vrs += vergeStep) {
             if (getRegionAtS(vrs).id !== 'jungle_forest') continue;
             if (getBridgeFactorAtS(vrs, 6).factor > 0.25 || getTunnelSpanFactor(vrs).outer > 0.15) continue;
-            const sp = RoadSystem.sampleAtS(vrs + (rng() - 0.5) * 2.2);
+            const sp = RoadSystem.sampleAtS(vrs + (rng() - 0.5) * 1.4);
             for (const side of [-1, 1]) {
-              const lat = side * (ROAD_HALF_WIDTH + 2.2 + rng() * 5.2);
-              const wx = sp.x + sp.nx * lat;
-              const wz = sp.z + sp.nz * lat;
-              if (!inChunk(wx, wz, 0.8)) continue;
-              const y = getTerrainHeight(wx, wz);
-              _dummy.position.set(wx - baseWX, y - 0.1, wz - baseWZ);
-              _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-              _dummy.scale.setScalar(1.25 + rng() * 1.15);
-              _dummy.updateMatrix();
-              shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
-              if (rng() < 0.85) {
-                _dummy.position.set(wx - baseWX + (rng() - 0.5) * 2.4, y - 0.08, wz - baseWZ + (rng() - 0.5) * 2.4);
-                _dummy.scale.setScalar(1.15 + rng() * 1.05);
-                _dummy.updateMatrix();
-                ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+              const innerSafe = side < 0 ? 3.88 : 3.68;
+              // Front ragged low fringe (ferns + broadleaf + tall grass) hugging the gravel edge
+              const fLat = side * (innerSafe + rng() * 1.95);
+              const fwx = sp.x + sp.nx * fLat;
+              const fwz = sp.z + sp.nz * fLat;
+              if (inChunk(fwx, fwz, 0.6)) {
+                const fy = getTerrainHeight(fwx, fwz);
+                _dummy.position.set(fwx - baseWX, fy - 0.06, fwz - baseWZ);
+                _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+                const rType = rng();
+                if (rType < 0.44) {
+                  _dummy.scale.setScalar(0.88 + rng() * 0.65);
+                  _dummy.updateMatrix();
+                  largeFerns.push({ mat: _dummy.matrix.clone(), leafHex: [0x1c5025, 0x26622f, 0x317336, 0x174220][Math.floor(rng() * 4)] });
+                } else if (rType < 0.78) {
+                  _dummy.scale.setScalar(0.95 + rng() * 0.62);
+                  _dummy.updateMatrix();
+                  broadleaves.push({ mat: _dummy.matrix.clone(), leafHex: [0x1e5326, 0x296832, 0x184420, 0x367638][Math.floor(rng() * 4)] });
+                } else {
+                  _dummy.scale.set(1.2 + rng() * 0.8, 1.35 + rng() * 0.9, 1.2 + rng() * 0.8);
+                  _dummy.updateMatrix();
+                  grassTufts.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 5), jitter: (rng() - 0.5) * 0.14 });
+                }
+              }
+              // Second mid-layer backing shrubs & giant ferns so ZERO bare ground leaks behind the edge
+              if (rng() < 0.92) {
+                const bLat = side * (ROAD_HALF_WIDTH + 0.6 + rng() * 6.5);
+                const bwx = sp.x + sp.nx * bLat;
+                const bwz = sp.z + sp.nz * bLat;
+                if (inChunk(bwx, bwz, 0.8)) {
+                  const by = getTerrainHeight(bwx, bwz);
+                  _dummy.position.set(bwx - baseWX, by - 0.10, bwz - baseWZ);
+                  _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+                  if (rng() < 0.52) {
+                    _dummy.scale.setScalar(1.35 + rng() * 1.15);
+                    _dummy.updateMatrix();
+                    shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+                  } else {
+                    _dummy.scale.setScalar(1.15 + rng() * 0.85);
+                    _dummy.updateMatrix();
+                    largeFerns.push({ mat: _dummy.matrix.clone(), leafHex: [0x184521, 0x23592b, 0x2c6a32][Math.floor(rng() * 3)] });
+                  }
+                }
               }
             }
           }
-          // Floor ferns & understory shrubs packing the jungle interior
-          const floorCount = Math.round(78 * qMult);
+
+          // Floor ferns, broadleaf plants & understory shrubs carpeting the jungle interior slopes
+          const floorCount = Math.round(115 * qMult);
           for (let f = 0; f < floorCount; f++) {
             const lx = 2 + rng() * (CHUNK_SIZE - 4);
             const lz = 2 + rng() * (CHUNK_SIZE - 4);
             const wx = baseWX + lx;
             const wz = baseWZ + lz;
-            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 3.0, 2.0);
+            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 1.8, 2.0);
             if (!chk) continue;
             const y = getTerrainHeight(wx, wz);
             getTerrainNormal(wx, wz, _v1);
-            if (_v1.y < 0.60) continue;
+            if (_v1.y < 0.36) continue;
             _dummy.position.set(lx, y - 0.08, lz);
             _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-            _dummy.scale.setScalar(1.0 + rng() * 1.2);
-            _dummy.updateMatrix();
-            if (f % 2 === 0) shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
-            else ferns.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+            const fMod = f % 3;
+            if (fMod === 0) {
+              _dummy.scale.setScalar(1.15 + rng() * 1.1);
+              _dummy.updateMatrix();
+              largeFerns.push({ mat: _dummy.matrix.clone(), leafHex: [0x1b4c24, 0x255e2e, 0x317037][Math.floor(rng() * 3)] });
+            } else if (fMod === 1) {
+              _dummy.scale.setScalar(1.1 + rng() * 0.95);
+              _dummy.updateMatrix();
+              broadleaves.push({ mat: _dummy.matrix.clone(), leafHex: [0x1c4e24, 0x276230, 0x16411f][Math.floor(rng() * 3)] });
+            } else {
+              _dummy.scale.setScalar(1.3 + rng() * 1.15);
+              _dummy.updateMatrix();
+              shrubs.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.12 });
+            }
           }
-          // Soft angled light shafts piercing the gaps between jungle clusters
-          const shaftCount = qSetting === 'low' ? 4 : 9;
+
+          // Occasional weathered forest landmarks: wooden footbridge, mossy stone cottage, broken fence, NR.51 signpost
+          const lmPick = rng();
+          if (lmPick < 0.78) {
+            const lmS = minS + 18 + rng() * Math.max(12, maxS - minS - 36);
+            if (getRegionAtS(lmS).id === 'jungle_forest' && getBridgeFactorAtS(lmS, 12).factor < 0.1 && getTunnelSpanFactor(lmS).outer < 0.1) {
+              const spL = RoadSystem.sampleAtS(lmS);
+              const lSide = rng() < 0.5 ? -1 : 1;
+              const roadFaceYaw = Math.atan2(-spL.nx * lSide, -spL.nz * lSide);
+              if (lmPick < 0.22) {
+                // Weathered wooden footbridge tucked right beside the verge over a fern hollow
+                const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH + 3.4);
+                const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH + 3.4);
+                if (inChunk(lwx, lwz, 2.5)) {
+                  const ly = getTerrainHeight(lwx, lwz);
+                  _dummy.position.set(lwx - baseWX, ly - 0.22, lwz - baseWZ);
+                  _dummy.rotation.set(0, roadFaceYaw + 0.12, 0);
+                  _dummy.scale.setScalar(1.0);
+                  _dummy.updateMatrix();
+                  footbridges.push({ mat: _dummy.matrix.clone() });
+                  for (let fi = 0; fi < 5; fi++) {
+                    _dummy.position.set(lwx - baseWX + (rng() - 0.5) * 4.5, ly - 0.08, lwz - baseWZ + (rng() - 0.5) * 4.5);
+                    _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+                    _dummy.scale.setScalar(1.05 + rng() * 0.5);
+                    _dummy.updateMatrix();
+                    largeFerns.push({ mat: _dummy.matrix.clone(), leafHex: 0x245d2c });
+                  }
+                }
+              } else if (lmPick < 0.40) {
+                // Old mossy stone cottage nestled back slightly behind ferns
+                const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH + 6.4);
+                const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH + 6.4);
+                if (inChunk(lwx, lwz, 4.0)) {
+                  const ly = getTerrainHeight(lwx, lwz);
+                  _dummy.position.set(lwx - baseWX, ly - 0.45, lwz - baseWZ);
+                  _dummy.rotation.set(0, roadFaceYaw + (rng() - 0.5) * 0.25, 0);
+                  _dummy.scale.setScalar(0.95 + rng() * 0.12);
+                  _dummy.updateMatrix();
+                  cottages.push({ mat: _dummy.matrix.clone(), shade: 0.62 + rng() * 0.16 });
+                  occupied.push({ x: lwx - baseWX, z: lwz - baseWZ, r: 4.5 });
+                }
+              } else if (lmPick < 0.62) {
+                // Broken leaning rustic wooden fence hugging the opposite gravel edge
+                const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH + 0.9);
+                const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH + 0.9);
+                if (inChunk(lwx, lwz, 2.0)) {
+                  const ly = getTerrainHeight(lwx, lwz);
+                  _dummy.position.set(lwx - baseWX, ly - 0.12, lwz - baseWZ);
+                  _dummy.rotation.set(0, roadFaceYaw + Math.PI * 0.5 + (rng() - 0.5) * 0.15, 0);
+                  _dummy.scale.setScalar(0.95 + rng() * 0.2);
+                  _dummy.updateMatrix();
+                  brokenFences.push({ mat: _dummy.matrix.clone() });
+                }
+              } else {
+                // Small weathered wooden trail signpost (NR.51 →) beside the gravel verge
+                const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH - 0.2);
+                const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH - 0.2);
+                if (inChunk(lwx, lwz, 1.0)) {
+                  const ly = getTerrainHeight(lwx, lwz);
+                  _dummy.position.set(lwx - baseWX, ly - 0.08, lwz - baseWZ);
+                  _dummy.rotation.set(0, Math.atan2(-spL.tx, -spL.tz) + lSide * 0.35, 0);
+                  _dummy.scale.setScalar(1.0);
+                  _dummy.updateMatrix();
+                  trailSigns.push({ mat: _dummy.matrix.clone() });
+                }
+              }
+            }
+          }
+
+          // Cool soft atmospheric glow shafts breaking through canopy gaps ahead
+          const shaftCount = qSetting === 'low' ? 3 : 5;
           for (let sh = 0; sh < shaftCount; sh++) {
-            const lx = 10 + rng() * (CHUNK_SIZE - 20);
-            const lz = 10 + rng() * (CHUNK_SIZE - 20);
-            const wx = baseWX + lx;
-            const wz = baseWZ + lz;
-            const road = RoadSystem.queryNearest(wx, wz);
-            if (road.dist > 22 || getRegionAtS(road.s).id !== 'jungle_forest') continue;
-            const y = getTerrainHeight(wx, wz);
-            _dummy.position.set(lx, y - 0.4, lz);
-            _dummy.rotation.set(0.24, (rng() - 0.5) * 0.9, 0.30);
-            _dummy.scale.set(0.95 + rng() * 0.65, 1.0 + rng() * 0.35, 1.0);
+            const srs = minS + rng() * (maxS - minS);
+            if (getRegionAtS(srs).id !== 'jungle_forest') continue;
+            const spSh = RoadSystem.sampleAtS(srs);
+            const wx = spSh.x + spSh.nx * ((rng() - 0.5) * 7.5);
+            const wz = spSh.z + spSh.nz * ((rng() - 0.5) * 7.5);
+            if (!inChunk(wx, wz, 2.0)) continue;
+            _dummy.position.set(wx - baseWX, spSh.y + 0.1, wz - baseWZ);
+            _dummy.rotation.set(0.14, (rng() - 0.5) * 0.8, 0.18);
+            _dummy.scale.set(1.45 + rng() * 0.80, 1.0 + rng() * 0.25, 1.35);
             _dummy.updateMatrix();
             lightShafts.push({ mat: _dummy.matrix.clone() });
           }
@@ -10794,7 +11733,7 @@
         }
 
         // Angular mossy rocks / boulders buried cleanly into terrain (no floating white blobs!)
-        const rockTarget = chunkRegion === 'mountain_pass' ? 30 : (chunkRegion === 'river_valley' ? 28 : 14);
+        const rockTarget = chunkRegion === 'mountain_pass' ? 30 : (chunkRegion === 'river_valley' || chunkRegion === 'jungle_forest' ? 28 : 14);
         for (let r = 0; r < rockTarget; r++) {
           const lx = 3 + rng() * (CHUNK_SIZE - 6);
           const lz = 3 + rng() * (CHUNK_SIZE - 6);
@@ -10807,8 +11746,8 @@
 
           const y = getTerrainHeight(wx, wz);
           getTerrainNormal(wx, wz, _v1);
-          if (_v1.y < 0.72) continue;
-          const big = chunkRegion === 'mountain_pass' ? 1.32 : 1.0;
+          if (_v1.y < (chunkRegion === 'jungle_forest' ? 0.38 : 0.72)) continue;
+          const big = chunkRegion === 'mountain_pass' ? 1.32 : (chunkRegion === 'jungle_forest' ? 1.48 : 1.0);
           const sx = (0.68 + rng() * 1.42) * big;
           const sy = (0.58 + rng() * 0.96) * big;
           const sz = (0.68 + rng() * 1.42) * big;
@@ -11111,7 +12050,9 @@
             addInst(this.makeInstanced(
               this.geoms.rockVariants[rv], this.mats.rock, rockVariants[rv], true, true,
               (item, col) => {
-                if (chunkRegion === 'cedar_forest' || chunkRegion === 'jungle_forest' || chunkRegion === 'bamboo_grove') {
+                if (chunkRegion === 'jungle_forest') {
+                  col.setRGB(item.shade * 0.42, item.shade * 0.54, item.shade * 0.40);
+                } else if (chunkRegion === 'cedar_forest' || chunkRegion === 'bamboo_grove') {
                   col.setRGB(item.shade * 0.62, item.shade * 0.78, item.shade * 0.52);
                 } else {
                   col.setRGB(item.shade * 0.88, item.shade * 0.90, item.shade * 0.86);
@@ -11177,6 +12118,67 @@
           }
         }
         addInst(this.makeInstanced(this.geoms.jungleLeafLitter, this.mats.leafLitter, leafLitters, false, true));
+
+        // Dedicated cool-emerald forest canopy trees (high-detail + airy distant LOD cards), ferns, broadleaf, ivy & landmarks
+        const allSlenderLod = [];
+        for (let sv = 0; sv < this.geoms.jungleSlender.length; sv++) {
+          const items = jungleSlenderItems[sv];
+          if (items.length === 0) continue;
+          addInst(this.makeInstanced(
+            this.geoms.jungleSlender[sv].trunk, this.mats.trunk, items, true, true,
+            (item, col) => col.setHex(item.barkHex)
+          ), hiTreeGroup);
+          addInst(this.makeInstanced(
+            this.geoms.jungleSlender[sv].canopy, this.mats.leafyBranch, items, true, true,
+            (item, col) => {
+              col.setHex(item.leafHex);
+              col.offsetHSL(item.jitter * 0.08, item.jitter * 0.14, item.jitter * 0.22);
+            }
+          ), hiTreeGroup);
+          for (let i = 0; i < items.length; i++) allSlenderLod.push(items[i]);
+        }
+        if (allSlenderLod.length > 0) {
+          addInst(this.makeInstanced(
+            this.geoms.broadLod, this.mats.leafyBranch, allSlenderLod, false, false,
+            (item, col) => col.setHex(item.leafHex)
+          ), lodTreeGroup);
+        }
+        if (jungleConiferItems.length > 0) {
+          addInst(this.makeInstanced(
+            this.geoms.jungleConifer.trunk, this.mats.trunk, jungleConiferItems, true, true,
+            (item, col) => col.setHex(item.barkHex)
+          ), hiTreeGroup);
+          addInst(this.makeInstanced(
+            this.geoms.jungleConifer.canopy, this.mats.coniferBough, jungleConiferItems, true, true,
+            (item, col) => col.setHex(item.leafHex)
+          ), hiTreeGroup);
+          addInst(this.makeInstanced(
+            this.geoms.pineLod, this.mats.pineLod, jungleConiferItems, false, false,
+            (item, col) => col.setHex(item.leafHex)
+          ), lodTreeGroup);
+        }
+        addInst(this.makeInstanced(
+          this.geoms.largeFern, this.mats.fernFrond, largeFerns, false, true,
+          (item, col) => col.setHex(item.leafHex)
+        ));
+        addInst(this.makeInstanced(
+          this.geoms.broadleafPlant, this.mats.broadleaf, broadleaves, false, true,
+          (item, col) => col.setHex(item.leafHex)
+        ));
+        addInst(this.makeInstanced(
+          this.geoms.ivyDrape, this.mats.ivy, ivyDrapes, false, true,
+          (item, col) => col.setHex(item.leafHex)
+        ));
+        addInst(this.makeInstanced(this.geoms.footbridgeWood, this.mats.weatheredWood, footbridges, true, true));
+        addInst(this.makeInstanced(
+          this.geoms.cottageStone, this.mats.rock, cottages, true, true,
+          (item, col) => col.setRGB(item.shade * 0.66, item.shade * 0.78, item.shade * 0.60)
+        ));
+        addInst(this.makeInstanced(this.geoms.cottageRoof, this.mats.cottageRoof, cottages, true, true));
+        addInst(this.makeInstanced(this.geoms.cottageWood, this.mats.cottageDarkWood, cottages, true, true));
+        addInst(this.makeInstanced(this.geoms.brokenFence, this.mats.weatheredWood, brokenFences, true, true));
+        addInst(this.makeInstanced(this.geoms.trailSignPost, this.mats.weatheredWood, trailSigns, true, true));
+        addInst(this.makeInstanced(this.geoms.trailSignPlate, this.mats.trailSignPlate, trailSigns, false, true));
 
         // Lake Shore wooden pier & Coast lighthouse + coastal guardrail posts
         addInst(this.makeInstanced(this.geoms.lakePier, this.mats.barnWall, lakePiers, true, true));
@@ -11838,6 +12840,12 @@
       uPlanarMap: { value: null },
       uPlanarRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
       uPlanarEnabled: { value: 0.0 }
+    };
+    const _fallbackWhiteTex = new THREE.DataTexture(new Uint8Array([90, 96, 92, 255]), 1, 1);
+    _fallbackWhiteTex.needsUpdate = true;
+    const jungleRoadUniforms = {
+      uGravelMap: { value: _fallbackWhiteTex },
+      uGravelRough: { value: _fallbackWhiteTex }
     };
     const sunDirection = new THREE.Vector3();
 
@@ -12754,8 +13762,9 @@
       // Compute horizon-matched fog color first so the sky dome matches distant hills seamlessly
       scene.fog.color.copy(todCurrent.fogColor);
       if (regAtmo && regAtmo.mistWeight > 0.01 && todCurrent.skyOpacity > 0.08) {
+        const isJungleAtmo = carAtmoNearest && getRegionAtS(carAtmoNearest.s).id === 'jungle_forest';
         _c1.setHex(regAtmo.mistTint).multiplyScalar(0.32 + todCurrent.envIntensity * 0.68);
-        scene.fog.color.lerp(_c1, regAtmo.mistWeight * 0.38 * todCurrent.skyOpacity);
+        scene.fog.color.lerp(_c1, regAtmo.mistWeight * (isJungleAtmo ? 0.56 : 0.38) * todCurrent.skyOpacity);
       }
       // Inside tunnels transition fog toward warm amber interior haze without affecting open mountain roads
       if (carTunAtmo.bore > 0.005) {
@@ -12831,14 +13840,28 @@
           climate.grade.tint[1] * gG * tg,
           climate.grade.tint[2] * gB * tb
         );
-        colorGradePass.uniforms.vignette.value = lerp(climate.grade.vignette, Math.min(0.32, climate.grade.vignette + 0.08), nightW + lowSun * 0.4);
+        const inJungleGrade = (carAtmoNearest && getRegionAtS(carAtmoNearest.s).id === 'jungle_forest') ? 1.0 : 0.0;
+        colorGradePass.uniforms.vignette.value = lerp(
+          climate.grade.vignette,
+          Math.min(0.34, climate.grade.vignette + 0.08),
+          nightW + lowSun * 0.4
+        ) + inJungleGrade * 0.09;
       }
 
       // Volumetric sunbeam light shafts peak at Dawn/Dusk low sun angles, soften in Day, fade out at Night
+      // Inside Jungle Forest, shift shafts to cool overcast mint-white light breaking through canopy gaps
       if (ScatterSystem.mats.lightShaft) {
+        const inJungleShaft = carAtmoNearest && getRegionAtS(carAtmoNearest.s).id === 'jungle_forest';
         const lowSunBoost = 1.0 + smoothstep(24, 5, todCurrent.elevation) * 1.45;
-        ScatterSystem.mats.lightShaft.opacity = Math.min(0.30, 0.11 * lowSunBoost * Math.max(0, todCurrent.skyOpacity));
-        ScatterSystem.mats.lightShaft.color.copy(todCurrent.sunColor).lerp(_c1.setHex(0xfff0d0), 0.35);
+        ScatterSystem.mats.lightShaft.opacity = Math.min(
+          inJungleShaft ? 0.085 : 0.30,
+          (inJungleShaft ? 0.058 : 0.11) * lowSunBoost * Math.max(0, todCurrent.skyOpacity)
+        );
+        if (inJungleShaft) {
+          ScatterSystem.mats.lightShaft.color.setHex(0xdff5e8);
+        } else {
+          ScatterSystem.mats.lightShaft.color.copy(todCurrent.sunColor).lerp(_c1.setHex(0xfff0d0), 0.35);
+        }
       }
 
       // Subtle volumetric headlight mist cones in Dusk/Night fog
@@ -14932,22 +15955,35 @@
           shader.uniforms.uPlanarMap = planarReflUniforms.uPlanarMap;
           shader.uniforms.uPlanarRes = planarReflUniforms.uPlanarRes;
           shader.uniforms.uPlanarEnabled = planarReflUniforms.uPlanarEnabled;
-          shader.vertexShader = 'attribute float aTunnelWet;\nvarying float vTunnelWet;\n' + shader.vertexShader;
+          shader.uniforms.uGravelMap = jungleRoadUniforms.uGravelMap;
+          shader.uniforms.uGravelRough = jungleRoadUniforms.uGravelRough;
+          shader.vertexShader = 'attribute float aTunnelWet;\nattribute float aJungleRoad;\nvarying float vTunnelWet;\nvarying float vJungleRoad;\nvarying vec2 vRoadUvJ;\n' + shader.vertexShader;
           shader.vertexShader = shader.vertexShader.replace(
             '#include <begin_vertex>',
-            '#include <begin_vertex>\nvTunnelWet = aTunnelWet;'
+            '#include <begin_vertex>\nvTunnelWet = aTunnelWet;\nvJungleRoad = aJungleRoad;\nvRoadUvJ = uv;'
           );
           shader.fragmentShader =
-            'uniform sampler2D uPlanarMap;\nuniform vec2 uPlanarRes;\nuniform float uPlanarEnabled;\nvarying float vTunnelWet;\n' +
+            'uniform sampler2D uPlanarMap;\nuniform vec2 uPlanarRes;\nuniform float uPlanarEnabled;\nuniform sampler2D uGravelMap;\nuniform sampler2D uGravelRough;\nvarying float vTunnelWet;\nvarying float vJungleRoad;\nvarying vec2 vRoadUvJ;\n' +
             shader.fragmentShader;
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <map_fragment>',
             `#include <map_fragment>
+            if (vJungleRoad > 0.01) {
+              vec3 gravCol = texture2D(uGravelMap, vec2(vRoadUvJ.x, vRoadUvJ.y * 1.4)).rgb;
+              // Soft ragged dark mossy blend along road edges inside jungle
+              float edgeMoss = smoothstep(0.16, 0.0, vRoadUvJ.x) + smoothstep(0.84, 1.0, vRoadUvJ.x);
+              gravCol = mix(gravCol, vec3(0.055, 0.115, 0.068), clamp(edgeMoss * 0.72, 0.0, 0.85));
+              diffuseColor.rgb = mix(diffuseColor.rgb, gravCol, vJungleRoad);
+            }
             diffuseColor.rgb *= mix(1.0, 0.56, vTunnelWet * 0.90);`
           );
           shader.fragmentShader = shader.fragmentShader.replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
+            if (vJungleRoad > 0.01) {
+              float gravR = texture2D(uGravelRough, vec2(vRoadUvJ.x, vRoadUvJ.y * 1.4)).g;
+              roughnessFactor = mix(roughnessFactor, mix(0.46, 0.88, gravR), vJungleRoad);
+            }
             roughnessFactor = mix(roughnessFactor, 0.14, vTunnelWet * 0.88);`
           );
           shader.fragmentShader = shader.fragmentShader.replace(
@@ -14960,7 +15996,7 @@
             #include <dithering_fragment>`
           );
         };
-        roadMaterial.customProgramCacheKey = () => 'road-wet-tunnel-v1';
+        roadMaterial.customProgramCacheKey = () => 'road-wet-tunnel-jungle-v2';
 
         // Textured gravel/crushed-stone shoulder (replaces plain flat grey slab)
         shoulderMaterial = new THREE.MeshStandardMaterial({
