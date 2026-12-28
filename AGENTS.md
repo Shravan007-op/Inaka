@@ -71,6 +71,13 @@
 - Synthesized Web Audio beds stand in for real field recordings.
 - Only Spring and Autumn climates are wired up (Winter hook exists in `createRoadsideLeafSystem`).
 - `N` / `Shift+N` (`jumpToNextRegion` / Mountain Pass tunnel toggle) and `Front` camera mode (`mode === 3`) are temporary inspection helpers.
+- **Laptop 4 GB GPU & Web Worker Optimization (`ChunkBufferPool`, `WorldGenWorkerPool`, `PendingChunkMountQueue`, `DynamicResController`, `PerfMonitor` / `F3`)**:
+  - Background inline Blob Web Worker pool (up to 2 workers) generates terrain height/normals/vertex-colors/tunnel-carving, road ribbons, river/lake/coast water ribbons, and dense grass scatter off the main thread, returning zero-copy transferable typed arrays (`ArrayBuffer`s) mounted into `THREE.BufferGeometry` directly without extra copies.
+  - `ChunkBufferPool` (24 MB cap) recycles `Float32Array` / `Uint16Array` / `Uint32Array` chunk buffers on `TerrainSystem.disposeChunk()` and `RoadSystem.disposeRoadChunk()`.
+  - `PendingChunkMountQueue` deduplicates in-flight/queued chunk keys (`terrainKeys`/`roadKeys`) and mounts at most **2 chunks per frame** inside `tick()`.
+  - GPU caps & effects: `powerPreference: "high-performance"`, pixel ratio capped at **`1`**, true half-resolution **`UnrealBloomPass`** (`720×450` at `1440×900` via `bloomPass.setSize(sw, sh)`), half-resolution **`planarRT`** (`0.5×` High / `0.4×` Medium / off Low; no full-res AO or god-ray RT passes), car-tight shadows (**`1024px`, `±36m`, `near: 24, far: 190`** across all quality tiers), `KTX2Loader` helper (`initKtx2Support`) wired for optional `.ktx2` textures alongside `512px` procedural PBR sets and 1K WebP + Draco `defender.glb`.
+  - `DynamicResController` adjusts render scale in discrete `0.05` steps (`0.65–1.00`) when sustained FPS stays `< 50` (down) or `> 56` (up) with `1.2s` cooldown using `renderer.setSize(sw, sh, false)` (zero per-frame RT reallocation).
+  - **`F3` Performance Overlay** (`#f3-overlay`, `window.__inakaPerf()`) shows live FPS, frame time, full-frame draw calls (`renderer.info.autoReset = false`), triangles, estimated GPU memory (textures/buffers/RTs vs `1536 MB` budget), canvas/DPR/render scale, bloom/reflection resolutions, shadow frustum, worker count, mount queue, and pooled buffer MB.
 
 ## Conventions
 - **Banner section order inside `/index.html` `<script type="module">`:**

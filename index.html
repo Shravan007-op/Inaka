@@ -1271,6 +1271,35 @@
       .intro-torii-stroke { animation: none; opacity: 0; }
       .intro-torii-fill { animation: none; opacity: 1; }
     }
+
+    /* ---- F3 PERFORMANCE OVERLAY ---- */
+    #f3-overlay {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 90;
+      display: none;
+      min-width: 248px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(244, 240, 233, 0.16);
+      background: rgba(11, 16, 18, 0.84);
+      color: #e9f2ee;
+      font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      pointer-events: none;
+      white-space: pre;
+      letter-spacing: 0.01em;
+    }
+    #f3-overlay.visible {
+      display: block;
+    }
+    #f3-overlay .f3-head {
+      color: #ff8f6b;
+      font-weight: 700;
+    }
+    #f3-overlay .f3-dim {
+      color: rgba(233, 242, 238, 0.6);
+    }
   </style>
 </head>
 <body data-state="title">
@@ -1712,6 +1741,8 @@
     </div>
   </div>
 
+  <div id="f3-overlay" aria-live="off"></div>
+
   <div id="webgl-fallback">
     <div>
       <h2 style="margin-bottom:8px;">WebGL Not Available</h2>
@@ -1733,6 +1764,7 @@
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+    import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
     // Shared scratch math helpers to avoid garbage collection in the render loop
     const _v1 = new THREE.Vector3();
@@ -2526,6 +2558,761 @@
       return out.set(hL - hR, 2.0 * eps, hD - hU).normalize();
     }
 
+    // =========================================================================
+    // ===== POOLED CHUNK BUFFERS, WEB WORKER POOL & MOUNT QUEUE ===============
+    // Offloads terrain, road, river/lake/coast ribbon, and dense scatter
+    // generation onto background Web Workers returning zero-copy transferable
+    // typed arrays, recycles buffers on chunk disposal, and mounts at most a
+    // few meshes per frame to prevent stutter on laptop GPUs/CPUs.
+    // =========================================================================
+    const ChunkBufferPool = {
+      f32: new Map(), // length -> Float32Array[]
+      u32: new Map(), // length -> Uint32Array[]
+      u16: new Map(), // length -> Uint16Array[]
+      totalBytes: 0,
+      maxBytes: 24 * 1024 * 1024,
+      reuses: 0,
+      allocs: 0,
+      _acquire(map, Ctor, len) {
+        if (!len || len <= 0) return new Ctor(0);
+        const bucket = map.get(len);
+        if (bucket && bucket.length > 0) {
+          const arr = bucket.pop();
+          this.totalBytes = Math.max(0, this.totalBytes - arr.byteLength);
+          this.reuses++;
+          return arr;
+        }
+        this.allocs++;
+        return new Ctor(len);
+      },
+      _release(map, arr) {
+        if (!arr || !arr.length || !arr.buffer || arr.buffer.byteLength === 0) return;
+        if (this.totalBytes + arr.byteLength > this.maxBytes) return;
+        let bucket = map.get(arr.length);
+        if (!bucket) { bucket = []; map.set(arr.length, bucket); }
+        if (bucket.length >= 24) return;
+        bucket.push(arr);
+        this.totalBytes += arr.byteLength;
+      },
+      acquireFloat32(len) { return this._acquire(this.f32, Float32Array, len); },
+      acquireUint32(len) { return this._acquire(this.u32, Uint32Array, len); },
+      acquireUint16(len) { return this._acquire(this.u16, Uint16Array, len); },
+      releaseArray(arr) {
+        if (!arr) return;
+        if (arr instanceof Float32Array) this._release(this.f32, arr);
+        else if (arr instanceof Uint32Array) this._release(this.u32, arr);
+        else if (arr instanceof Uint16Array) this._release(this.u16, arr);
+      },
+      releaseGeometry(geom) {
+        if (!geom) return;
+        if (geom.attributes) {
+          for (const k in geom.attributes) {
+            const attr = geom.attributes[k];
+            if (attr && attr.array) this.releaseArray(attr.array);
+          }
+        }
+        if (geom.index && geom.index.array) {
+          this.releaseArray(geom.index.array);
+        }
+      },
+      pooledBytes() { return this.totalBytes; }
+    };
+
+    const PendingChunkMountQueue = {
+      queue: [],
+      terrainKeys: new Set(),
+      roadKeys: new Set(),
+      hasTerrain(key) { return this.terrainKeys.has(key); },
+      hasRoad(idx) { return this.roadKeys.has(idx); },
+      enqueue(item) {
+        if (item.terrainKey) this.terrainKeys.add(item.terrainKey);
+        if (item.roadIdx !== undefined) this.roadKeys.add(item.roadIdx);
+        this.queue.push(item);
+      },
+      flush(maxMounts = 2) {
+        let mounted = 0;
+        while (mounted < maxMounts && this.queue.length > 0) {
+          const item = this.queue.shift();
+          if (item.terrainKey) this.terrainKeys.delete(item.terrainKey);
+          if (item.roadIdx !== undefined) this.roadKeys.delete(item.roadIdx);
+          try {
+            if (item.apply() !== false) mounted++;
+          } catch (err) {
+            console.warn('[MountQueue] Skipped failed chunk mount:', err);
+          }
+        }
+        return mounted;
+      },
+      clear() {
+        while (this.queue.length > 0) {
+          const item = this.queue.shift();
+          if (item.discard) item.discard();
+        }
+        this.terrainKeys.clear();
+        this.roadKeys.clear();
+      }
+    };
+
+    function _createWorldGenWorkerSource() {
+      return `
+        let CFG = null;
+        function hash2D(ix, iz, seed) {
+          let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
+          n = (n ^ (n >>> 13)) >>> 0;
+          n = Math.imul(n, 1274126177) >>> 0;
+          return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+        }
+        function createRng(seed) {
+          let a = seed >>> 0;
+          return function next() {
+            a |= 0;
+            a = (a + 0x6D2B79F5) | 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+        function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+        function lerp(a, b, t) { return a + (b - a) * t; }
+        function smoothstep(e0, e1, x) {
+          const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+          return t * t * (3 - 2 * t);
+        }
+        function noise2D(x, z, seed) {
+          const ix = Math.floor(x), iz = Math.floor(z);
+          const fx = fade(x - ix), fz = fade(z - iz);
+          const v00 = hash2D(ix, iz, seed);
+          const v10 = hash2D(ix + 1, iz, seed);
+          const v01 = hash2D(ix, iz + 1, seed);
+          const v11 = hash2D(ix + 1, iz + 1, seed);
+          return lerp(lerp(v00, v10, fx), lerp(v01, v11, fx), fz);
+        }
+        function fbm2D(x, z, octaves, seed) {
+          let sum = 0, amp = 0.5, freq = 1.0, norm = 0;
+          for (let i = 0; i < octaves; i++) {
+            sum += amp * noise2D(x * freq, z * freq, seed + i * 97);
+            norm += amp; amp *= 0.5; freq *= 2.03;
+          }
+          return sum / norm;
+        }
+        function ridgedFbm2D(x, z, octaves, seed) {
+          let sum = 0, amp = 0.52, freq = 1.0, weight = 1.0, norm = 0;
+          for (let i = 0; i < octaves; i++) {
+            let n = noise2D(x * freq, z * freq, seed + i * 131);
+            n = 1.0 - Math.abs(n * 2.0 - 1.0);
+            n = n * n * weight;
+            weight = Math.max(0.22, Math.min(1.0, n * 1.65));
+            sum += n * amp; norm += amp; amp *= 0.48; freq *= 2.07;
+          }
+          return sum / norm;
+        }
+        function hexToRgb(hex) {
+          return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+        }
+        function srgbToLinear(c) {
+          return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        function hexToLinearRgb(hex) {
+          return [
+            srgbToLinear(((hex >> 16) & 255) / 255),
+            srgbToLinear(((hex >> 8) & 255) / 255),
+            srgbToLinear((hex & 255) / 255)
+          ];
+        }
+        function queryNearest(samples, count, wx, wz) {
+          let bestD2 = Infinity, bestI = 0;
+          for (let i = 0; i < count; i++) {
+            const o = i * 7;
+            const dx = wx - samples[o + 1];
+            const dz = wz - samples[o + 3];
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; bestI = i; }
+          }
+          const o = bestI * 7;
+          const sx = samples[o + 1], sy = samples[o + 2], sz = samples[o + 3];
+          const nx = samples[o + 5], nz = samples[o + 6];
+          let s = samples[o], x = sx, y = sy, z = sz, h = samples[o + 4], outNx = nx, outNz = nz;
+          // Local segment refinement matching main-thread RoadSystem.queryNearest
+          if (bestI < count - 1) {
+            const n = (bestI + 1) * 7;
+            const abx = samples[n + 1] - sx, abz = samples[n + 3] - sz;
+            const len2 = abx * abx + abz * abz;
+            if (len2 > 1e-6) {
+              const t = Math.max(0, Math.min(1, ((wx - sx) * abx + (wz - sz) * abz) / len2));
+              const cx = sx + abx * t, cz = sz + abz * t;
+              const d2 = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+              if (d2 <= bestD2) {
+                bestD2 = d2;
+                s = lerp(samples[o], samples[n], t);
+                x = cx; z = cz;
+                y = lerp(sy, samples[n + 2], t);
+                h = lerp(samples[o + 4], samples[n + 4], t);
+                outNx = Math.cos(h); outNz = Math.sin(h);
+              }
+            }
+          }
+          if (bestI > 0) {
+            const p = (bestI - 1) * 7;
+            const px = samples[p + 1], pz = samples[p + 3];
+            const abx = sx - px, abz = sz - pz;
+            const len2 = abx * abx + abz * abz;
+            if (len2 > 1e-6) {
+              const t = Math.max(0, Math.min(1, ((wx - px) * abx + (wz - pz) * abz) / len2));
+              const cx = px + abx * t, cz = pz + abz * t;
+              const d2 = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+              if (d2 < bestD2) {
+                bestD2 = d2;
+                s = lerp(samples[p], samples[o], t);
+                x = cx; z = cz;
+                y = lerp(samples[p + 2], sy, t);
+                h = lerp(samples[p + 4], samples[o + 4], t);
+                outNx = Math.cos(h); outNz = Math.sin(h);
+              }
+            }
+          }
+          const signedOffset = (wx - x) * outNx + (wz - z) * outNz;
+          return { s, x, y, z, heading: h, nx: outNx, nz: outNz, dist: Math.sqrt(bestD2), signedOffset };
+        }
+        function getSlotAtS(slots, s) {
+          for (let i = 0; i < slots.length; i++) {
+            if (s >= slots[i].sStart && s < slots[i].sEnd) return slots[i];
+          }
+          return slots[s < slots[0].sStart ? 0 : slots.length - 1];
+        }
+        function getBlendedParams(slots, s) {
+          const slot = getSlotAtS(slots, s);
+          const cur = CFG.regionDefs[slot.id];
+          const half = CFG.regionBlendWidth * 0.5;
+          let other = cur, t = 0;
+          if (s < slot.sStart + half) {
+            const pSlot = getSlotAtS(slots, slot.sStart - 1);
+            other = CFG.regionDefs[pSlot.id];
+            t = 0.5 * (1.0 - smoothstep(slot.sStart - half, slot.sStart + half, s));
+          } else if (s > slot.sEnd - half) {
+            const nSlot = getSlotAtS(slots, slot.sEnd + 1);
+            other = CFG.regionDefs[nSlot.id];
+            t = 0.5 * smoothstep(slot.sEnd - half, slot.sEnd + half, s);
+          }
+          return {
+            primary: cur,
+            slot,
+            other,
+            blendT: t,
+            valleyLift: lerp(cur.valleyLift, other.valleyLift, t),
+            terrainAmp: lerp(cur.terrainAmp, other.terrainAmp, t),
+            rockBias: lerp(cur.rockBias, other.rockBias, t),
+            meadowFlat: lerp(cur.meadowFlat, other.meadowFlat, t)
+          };
+        }
+        function getBridgeFactorAtS(spans, s, margin) {
+          let best = 0, kind = null;
+          for (let i = 0; i < spans.length; i++) {
+            const sp = spans[i];
+            if (sp.type !== 'bridge') continue;
+            if (s >= sp.s0 - margin && s <= sp.s1 + margin) {
+              const f = smoothstep(sp.s0 - margin, sp.s0 + 8, s) * (1.0 - smoothstep(sp.s1 - 8, sp.s1 + margin, s));
+              if (f > best) { best = f; kind = sp.kind; }
+            }
+          }
+          return { factor: best, kind };
+        }
+        function getTunnelSpanFactor(spans, s) {
+          for (let i = 0; i < spans.length; i++) {
+            const sp = spans[i];
+            if (sp.type !== 'tunnel') continue;
+            if (s >= sp.s0 - 34 && s <= sp.s1 + 34) {
+              const outer = smoothstep(sp.s0 - 28, sp.s0 + 34, s) * (1.0 - smoothstep(sp.s1 - 34, sp.s1 + 28, s));
+              const core = smoothstep(sp.s0 + 5.5, sp.s0 + 37.0, s) * (1.0 - smoothstep(sp.s1 - 37.0, sp.s1 - 5.5, s));
+              return { outer, core, span: sp };
+            }
+          }
+          return { outer: 0, core: 0, span: null };
+        }
+        function getRiverInfo(slots, spans, s) {
+          const slot = getSlotAtS(slots, s);
+          if (slot.id !== 'river_valley') return { active: false, offset: 999, halfWidth: 0, fade: 0 };
+          const edgeFade = smoothstep(slot.sStart + 20, slot.sStart + 140, s) * (1.0 - smoothstep(slot.sEnd - 140, slot.sEnd - 20, s));
+          const bSpans = spans.filter((sp) => sp.type === 'bridge' && sp.slotIdx === slot.idx);
+          const m1 = bSpans[0] ? (bSpans[0].s0 + bSpans[0].s1) * 0.5 : slot.sStart + 362;
+          const m2 = bSpans[1] ? (bSpans[1].s0 + bSpans[1].s1) * 0.5 : slot.sStart + 942;
+          const period = Math.max(260, m2 - m1);
+          const phase = ((s - m1) / period) * Math.PI;
+          const rawWave = -Math.sin(phase);
+          const shaped = Math.sign(rawWave) * Math.pow(Math.abs(rawWave), 0.58);
+          const meander = shaped * 34.0 + Math.sin(phase * 3.0) * 2.2;
+          const entryPull = (1.0 - edgeFade) * 42.0 * (s < m1 ? 1 : -1);
+          return { active: edgeFade > 0.02, offset: meander + entryPull, halfWidth: 8.6 + Math.sin(s * 0.017) * 1.2, fade: edgeFade };
+        }
+        function getLakeInfo(slots, s) {
+          const slot = getSlotAtS(slots, s);
+          if (slot.id !== 'lake_shore') return { active: false, offset: 999, halfWidth: 0, fade: 0 };
+          const fade = smoothstep(slot.sStart + 30, slot.sStart + 190, s) * (1.0 - smoothstep(slot.sEnd - 190, slot.sEnd - 30, s));
+          return { active: fade > 0.02, offset: 56.0 + Math.sin(s * 0.0085) * 6.5 + (1.0 - fade) * 44.0, halfWidth: 42.0, fade };
+        }
+        function getCoastInfo(slots, s) {
+          const slot = getSlotAtS(slots, s);
+          if (slot.id !== 'coast') return { active: false, shoreOffset: 999, waterOuter: 999, fade: 0 };
+          const fade = smoothstep(slot.sStart + 40, slot.sStart + 210, s) * (1.0 - smoothstep(slot.sEnd - 210, slot.sEnd - 40, s));
+          const shoreOffset = 14.5 + Math.sin(s * 0.011) * 4.5 + (1.0 - fade) * 60.0;
+          return { active: fade > 0.02, shoreOffset, waterOuter: shoreOffset + 240.0, fade };
+        }
+        function sampleBaseHeight(wx, wz) {
+          const S = CFG.worldSeed;
+          const warpX = (fbm2D(wx * 0.0019 + 11.3, wz * 0.0019 + 3.7, 2, S + 211) - 0.5) * 210.0;
+          const warpZ = (fbm2D(wx * 0.0019 - 5.1, wz * 0.0019 + 17.9, 2, S + 229) - 0.5) * 210.0;
+          const qx = wx + warpX, qz = wz + warpZ;
+          const rugged = fbm2D(wx * 0.0032 + 7.2, wz * 0.0032 - 4.1, 2, S + 277);
+          const ridge = Math.pow(ridgedFbm2D(qx * 0.0022, qz * 0.0022, 4, S + 11), 1.25);
+          const macro = fbm2D(qx * 0.0026, qz * 0.0026, 3, S + 19);
+          const mountains = (ridge * 48.0 + Math.pow(macro, 1.45) * 28.0) * (0.62 + rugged * 0.72) - 8.5;
+          const mid = (fbm2D(wx * 0.0092, wz * 0.0092, 3, S + 37) - 0.5) * (8.0 + rugged * 6.5);
+          const crag = (ridgedFbm2D(wx * 0.022, wz * 0.022, 2, S + 59) - 0.45) * rugged * 3.8;
+          const micro = (noise2D(wx * 0.045, wz * 0.045, S + 73) - 0.5) * 1.15;
+          return mountains + mid + crag + micro;
+        }
+        function getHeightWithNearest(wx, wz, nearest, slots, spans) {
+          const dist = nearest.dist;
+          const rp = getBlendedParams(slots, nearest.s);
+          const roadShelfY = nearest.y - 0.08;
+          const baseRaw = sampleBaseHeight(wx, wz);
+          const terrainOffset = baseRaw * rp.terrainAmp;
+          const valleyWall = smoothstep(22.0, 96.0, dist) * rp.valleyLift;
+          const flatBand = lerp(baseRaw * 0.14, terrainOffset, 1.0 - rp.meadowFlat * (1.0 - smoothstep(46, 125, dist)));
+          const flankH = roadShelfY + flatBand + valleyWall;
+          const flatRadius = CFG.roadHalfWidth + 2.8;
+          const blendRadius = CFG.roadHalfWidth + lerp(24.0, 18.0, Math.min(1, rp.rockBias));
+          let h = dist <= flatRadius ? roadShelfY : (dist >= blendRadius ? flankH : lerp(roadShelfY, flankH, smoothstep(flatRadius, blendRadius, dist)));
+          const river = getRiverInfo(slots, spans, nearest.s);
+          if (river.active) {
+            const dR = Math.abs(nearest.signedOffset - river.offset);
+            const cut = 1.0 - smoothstep(river.halfWidth - 2.4, river.halfWidth + 5.8, dR);
+            if (cut > 0.001) h = lerp(h, Math.min(h, nearest.y - 4.55), cut);
+          }
+          const lake = getLakeInfo(slots, nearest.s);
+          if (lake.active) {
+            const dL = Math.abs(nearest.signedOffset - lake.offset);
+            const cut = 1.0 - smoothstep(lake.halfWidth - 6.0, lake.halfWidth + 14.0, dL);
+            if (cut > 0.001) h = lerp(h, Math.min(h, nearest.y - 4.95), cut);
+          }
+          const coast = getCoastInfo(slots, nearest.s);
+          if (coast.active) {
+            if (nearest.signedOffset > CFG.roadHalfWidth + 3.0) {
+              const beachT = smoothstep(CFG.roadHalfWidth + 3.0, coast.shoreOffset + 12.0, nearest.signedOffset);
+              h = lerp(h, Math.min(h, nearest.y - 6.2), beachT * coast.fade);
+            } else if (nearest.signedOffset < -CFG.roadHalfWidth - 9.0) {
+              const cliffT = smoothstep(CFG.roadHalfWidth + 9.0, CFG.roadHalfWidth + 48.0, -nearest.signedOffset);
+              const cn = ridgedFbm2D(wx * 0.022, wz * 0.022, 3, CFG.worldSeed + 823);
+              h += cliffT * (18.0 + cn * 26.0) * coast.fade;
+            }
+          }
+          const br = getBridgeFactorAtS(spans, nearest.s, 14);
+          if (br.factor > 0.001) {
+            if (br.kind === 'ravine') {
+              const gD = lerp(9.5, 16.5, smoothstep(0, 48, Math.abs(nearest.signedOffset) + 10));
+              h = lerp(h, Math.min(h, nearest.y - gD), br.factor);
+            } else if (br.kind === 'river') {
+              const uc = 1.0 - smoothstep(14.0, 34.0, Math.abs(nearest.signedOffset));
+              h = lerp(h, Math.min(h, nearest.y - 4.1), br.factor * Math.max(0.55, uc));
+            }
+          }
+          const tun = getTunnelSpanFactor(spans, nearest.s);
+          if (tun.span) {
+            const sp = tun.span;
+            const sideWall = smoothstep(11.5, 38.0, dist);
+            const ridgeN = ridgedFbm2D(wx * 0.018, wz * 0.018, 3, CFG.worldSeed + 77);
+            const massif = 20.0 + Math.sin(nearest.s * 0.032) * 5.0 + ridgeN * 18.0;
+            const sideLift = sideWall * massif * tun.outer;
+            const insideRoof = nearest.s >= sp.s0 + 2.8 && nearest.s <= sp.s1 - 2.8;
+            if (insideRoof) {
+              const rise = 12.12 + tun.core * (16.0 + Math.max(0, 1.0 - dist / 46.0) * 16.0 + ridgeN * 12.0);
+              h = Math.max(h + sideLift, roadShelfY + rise);
+            } else {
+              const ramp = smoothstep(10.8, 17.5, dist) * smoothstep(sp.s0 - 24.0, sp.s0 + 2.0, nearest.s) * (1.0 - smoothstep(sp.s1 - 2.0, sp.s1 + 24.0, nearest.s));
+              h = Math.max(h + sideLift, roadShelfY + ramp * 11.4);
+              if (dist < 15.2) h = Math.min(h, roadShelfY + smoothstep(10.8, 15.6, dist) * 11.2);
+              if (dist < 10.8) h = roadShelfY;
+            }
+          }
+          return h;
+        }
+        function getHeight(wx, wz, samples, count, slots, spans) {
+          return getHeightWithNearest(wx, wz, queryNearest(samples, count, wx, wz), slots, spans);
+        }
+        function buildTerrain(msg) {
+          const { cx, cz, samples, count, slots, spans, palette } = msg;
+          const sz = CFG.chunkSize, seg = CFG.chunkSegs;
+          const cols = seg + 1;
+          const vertCount = cols * cols;
+          const pos = new Float32Array(vertCount * 3);
+          const nrm = new Float32Array(vertCount * 3);
+          const col = new Float32Array(vertCount * 3);
+          const baseWX = cx * sz, baseWZ = cz * sz;
+          const gLow = hexToLinearRgb(palette.grassLow);
+          const gHigh = hexToLinearRgb(palette.grassHigh);
+          const rock = hexToLinearRgb(palette.rock);
+          const verge = hexToLinearRgb(palette.verge);
+          const wet = hexToLinearRgb(0x524c42);
+          const lakeSand = hexToLinearRgb(0x8e836e);
+          const coastSand = hexToLinearRgb(0xcab68c);
+          const eps = 1.25;
+          const vInfo = new Array(vertCount);
+          let hasTunnel = false;
+          for (let iz = 0; iz < cols; iz++) {
+            const lz = (iz / seg) * sz;
+            const wz = baseWZ + lz;
+            for (let ix = 0; ix < cols; ix++) {
+              const lx = (ix / seg) * sz;
+              const wx = baseWX + lx;
+              const i = iz * cols + ix;
+              const o = i * 3;
+              const nr = queryNearest(samples, count, wx, wz);
+              const h = getHeightWithNearest(wx, wz, nr, slots, spans);
+              const hL = getHeight(wx - eps, wz, samples, count, slots, spans);
+              const hR = getHeight(wx + eps, wz, samples, count, slots, spans);
+              const hD = getHeight(wx, wz - eps, samples, count, slots, spans);
+              const hU = getHeight(wx, wz + eps, samples, count, slots, spans);
+              let nx = hL - hR, ny = 2.0 * eps, nz = hD - hU;
+              const inv = 1.0 / Math.max(1e-6, Math.hypot(nx, ny, nz));
+              nx *= inv; ny *= inv; nz *= inv;
+              pos[o] = lx; pos[o + 1] = h; pos[o + 2] = lz;
+              nrm[o] = nx; nrm[o + 1] = ny; nrm[o + 2] = nz;
+              const rp = getBlendedParams(slots, nr.s);
+              const pN = fbm2D(wx * 0.018, wz * 0.018, 2, CFG.worldSeed + 151);
+              const altT = Math.max(0, Math.min(1, (h + 4) / 36));
+              const gt = Math.min(1, Math.max(0, pN * 0.72 + altT * 0.35));
+              let r = lerp(gLow[0], gHigh[0], gt), g = lerp(gLow[1], gHigh[1], gt), b = lerp(gLow[2], gHigh[2], gt);
+              const rc = hexToLinearRgb(rp.primary.grassTint);
+              let rr = rc[0], rg = rc[1], rb = rc[2];
+              if (rp.blendT > 0.001) {
+                const oc = hexToLinearRgb(rp.other.grassTint);
+                rr = lerp(rr, oc[0], rp.blendT); rg = lerp(rg, oc[1], rp.blendT); rb = lerp(rb, oc[2], rp.blendT);
+              }
+              r = lerp(r, rr, 0.28); g = lerp(g, rg, 0.28); b = lerp(b, rb, 0.28);
+              const slopeT = smoothstep(0.86 - rp.rockBias * 0.06, 0.62, ny);
+              const rk = Math.min(0.95, slopeT * (0.85 + rp.rockBias * 0.35));
+              r = lerp(r, rock[0], rk); g = lerp(g, rock[1], rk); b = lerp(b, rock[2], rk);
+              const riv = getRiverInfo(slots, spans, nr.s);
+              if (riv.active) {
+                const bt = (1.0 - smoothstep(riv.halfWidth - 0.5, riv.halfWidth + 5.5, Math.abs(nr.signedOffset - riv.offset))) * 0.85;
+                r = lerp(r, wet[0], bt); g = lerp(g, wet[1], bt); b = lerp(b, wet[2], bt);
+              }
+              const lak = getLakeInfo(slots, nr.s);
+              if (lak.active) {
+                const st = (1.0 - smoothstep(lak.halfWidth - 3.0, lak.halfWidth + 10.0, Math.abs(nr.signedOffset - lak.offset))) * 0.78;
+                r = lerp(r, lakeSand[0], st); g = lerp(g, lakeSand[1], st); b = lerp(b, lakeSand[2], st);
+              }
+              const cst = getCoastInfo(slots, nr.s);
+              if (cst.active && nr.signedOffset > CFG.roadHalfWidth + 2.0) {
+                const snt = smoothstep(CFG.roadHalfWidth + 2.0, cst.shoreOffset + 2.0, nr.signedOffset) * 0.90;
+                r = lerp(r, coastSand[0], snt); g = lerp(g, coastSand[1], snt); b = lerp(b, coastSand[2], snt);
+              }
+              const vt = (1.0 - smoothstep(CFG.roadHalfWidth + 1.4, CFG.roadHalfWidth + 9.2, nr.dist)) * 0.72;
+              col[o] = lerp(r, verge[0], vt); col[o + 1] = lerp(g, verge[1], vt); col[o + 2] = lerp(b, verge[2], vt);
+              const tun = getTunnelSpanFactor(spans, nr.s);
+              if (tun.span && nr.s >= tun.span.s0 - 4.5 && nr.s <= tun.span.s1 + 4.5 && nr.dist < 8.4) {
+                hasTunnel = true;
+                const insideSpan = nr.s >= tun.span.s0 + 2.8 && nr.s <= tun.span.s1 - 2.8;
+                vInfo[i] = { isRoof: insideSpan && h >= nr.y + 11.4, isFloor: !insideSpan && h <= nr.y + 1.8 };
+              } else {
+                vInfo[i] = null;
+              }
+            }
+          }
+          const idxList = [];
+          for (let iz = 0; iz < seg; iz++) {
+            for (let ix = 0; ix < seg; ix++) {
+              const a = iz * cols + ix;
+              const b = a + 1;
+              const c = a + cols;
+              const d = c + 1;
+              const tris = [[a, c, b], [b, c, d]];
+              for (let k = 0; k < 2; k++) {
+                const t0 = tris[k][0], t1 = tris[k][1], t2 = tris[k][2];
+                if (hasTunnel) {
+                  const i0 = vInfo[t0], i1 = vInfo[t1], i2 = vInfo[t2];
+                  if (i0 || i1 || i2) {
+                    const allRoof = (!i0 || i0.isRoof) && (!i1 || i1.isRoof) && (!i2 || i2.isRoof);
+                    const allFloor = (!i0 || i0.isFloor) && (!i1 || i1.isFloor) && (!i2 || i2.isFloor);
+                    if (!allRoof && !allFloor) continue;
+                  }
+                }
+                idxList.push(t0, t1, t2);
+              }
+            }
+          }
+          const idx = new Uint16Array(idxList);
+          // Optional dense ground scatter (grass tufts & pebbles) generated in worker as transferable Float32Arrays
+          const scatterGrass = [];
+          const scatterPebbles = [];
+          const rng = createRng((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663) ^ CFG.worldSeed ^ 0x5f3759df) >>> 0);
+          const qMult = msg.qMult || 0.78;
+          const gCount = Math.round(36 * qMult);
+          for (let g = 0; g < gCount; g++) {
+            const lx = 2 + rng() * (sz - 4), lz = 2 + rng() * (sz - 4);
+            const wx = baseWX + lx, wz = baseWZ + lz;
+            const nr = queryNearest(samples, count, wx, wz);
+            if (nr.dist < CFG.roadHalfWidth + 1.8) continue;
+            if (getBridgeFactorAtS(spans, nr.s, 10).factor > 0.25) continue;
+            if (getTunnelSpanFactor(spans, nr.s).outer > 0.1) continue;
+            const riv = getRiverInfo(slots, spans, nr.s);
+            if (riv.active && Math.abs(nr.signedOffset - riv.offset) < riv.halfWidth + 1.5) continue;
+            const lak = getLakeInfo(slots, nr.s);
+            if (lak.active && Math.abs(nr.signedOffset - lak.offset) < lak.halfWidth + 2.0) continue;
+            const cst = getCoastInfo(slots, nr.s);
+            if (cst.active && nr.signedOffset > cst.shoreOffset - 2.0) continue;
+            const y = getHeightWithNearest(wx, wz, nr, slots, spans);
+            scatterGrass.push(lx, y - 0.04, lz, rng() * Math.PI * 2, 0.75 + rng() * 0.75, Math.floor(rng() * 4), (rng() - 0.5) * 0.14);
+          }
+          const grassBuf = new Float32Array(scatterGrass);
+          const pebBuf = new Float32Array(scatterPebbles);
+          const transfers = [pos.buffer, nrm.buffer, col.buffer, idx.buffer, grassBuf.buffer, pebBuf.buffer];
+          postMessage({
+            id: msg.id, kind: 'terrain', cx, cz,
+            pos, nrm, col, idx, grassBuf, pebBuf
+          }, transfers);
+        }
+        function buildWaterAndRoad(msg) {
+          const { chunkIdx, pts, slots, spans } = msg;
+          const n = pts.length;
+          const hw = CFG.roadHalfWidth;
+          const crown = 0.05, baseLift = 0.09;
+          const rPos = new Float32Array(n * 9);
+          const rNrm = new Float32Array(n * 9);
+          const rUv = new Float32Array(n * 6);
+          const rWet = new Float32Array(n * 3);
+          const rJng = new Float32Array(n * 3);
+          const rIdx = new Uint16Array((n - 1) * 12);
+          let jCount = 0;
+          for (let i = 0; i < n; i++) {
+            const p = pts[i];
+            const vC = p.s * 0.08;
+            let wet = 0.0;
+            const tun = getTunnelSpanFactor(spans, p.s);
+            if (tun.span && p.s >= tun.span.s0 && p.s <= tun.span.s1) {
+              wet = smoothstep(tun.span.s0 - 16, tun.span.s0 + 3, p.s) * (1.0 - smoothstep(tun.span.s1 - 3, tun.span.s1 + 16, p.s));
+            }
+            let jRoad = 0.0;
+            const br = getBridgeFactorAtS(spans, p.s, 0).factor > 0.5;
+            if (!br && !p.isTunnel) {
+              const slot = getSlotAtS(slots, p.s);
+              if (slot.id === 'jungle_forest') {
+                jRoad = smoothstep(slot.sStart - 40, slot.sStart + 80, p.s) * (1.0 - smoothstep(slot.sEnd - 80, slot.sEnd + 40, p.s));
+                jCount++;
+              }
+            }
+            const o9 = i * 9, o6 = i * 6, o3 = i * 3;
+            rPos[o9] = p.x - p.nx * hw; rPos[o9 + 1] = p.y + baseLift; rPos[o9 + 2] = p.z - p.nz * hw;
+            rPos[o9 + 3] = p.x; rPos[o9 + 4] = p.y + baseLift + crown; rPos[o9 + 5] = p.z;
+            rPos[o9 + 6] = p.x + p.nx * hw; rPos[o9 + 7] = p.y + baseLift; rPos[o9 + 8] = p.z + p.nz * hw;
+            rNrm[o9 + 1] = 1; rNrm[o9 + 4] = 1; rNrm[o9 + 7] = 1;
+            rUv[o6] = 0; rUv[o6 + 1] = vC; rUv[o6 + 2] = 0.5; rUv[o6 + 3] = vC; rUv[o6 + 4] = 1; rUv[o6 + 5] = vC;
+            rWet[o3] = wet; rWet[o3 + 1] = wet; rWet[o3 + 2] = wet;
+            rJng[o3] = jRoad; rJng[o3 + 1] = jRoad; rJng[o3 + 2] = jRoad;
+            if (i < n - 1) {
+              const row = i * 3, nxt = (i + 1) * 3, io = i * 12;
+              rIdx[io] = row; rIdx[io + 1] = row + 1; rIdx[io + 2] = nxt;
+              rIdx[io + 3] = row + 1; rIdx[io + 4] = nxt + 1; rIdx[io + 5] = nxt;
+              rIdx[io + 6] = row + 1; rIdx[io + 7] = row + 2; rIdx[io + 8] = nxt + 1;
+              rIdx[io + 9] = row + 2; rIdx[io + 10] = nxt + 2; rIdx[io + 11] = nxt + 1;
+            }
+          }
+          const riverPosArr = [], riverIdxArr = [];
+          const lakePosArr = [], lakeIdxArr = [];
+          const seaPosArr = [], seaIdxArr = [];
+          const pushQ = (pa, ia, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz) => {
+            const b = pa.length / 3;
+            pa.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+            ia.push(b, b + 1, b + 2, b, b + 2, b + 3);
+          };
+          for (let i = 0; i < n - 1; i++) {
+            const p0 = pts[i], p1 = pts[i + 1];
+            const r0 = getRiverInfo(slots, spans, p0.s), r1 = getRiverInfo(slots, spans, p1.s);
+            if (r0.active || r1.active) {
+              const w0 = r0.halfWidth + 2.6, w1 = r1.halfWidth + 2.6;
+              pushQ(riverPosArr, riverIdxArr,
+                p0.x + p0.nx * (r0.offset - w0), p0.y - 2.65, p0.z + p0.nz * (r0.offset - w0),
+                p0.x + p0.nx * (r0.offset + w0), p0.y - 2.65, p0.z + p0.nz * (r0.offset + w0),
+                p1.x + p1.nx * (r1.offset + w1), p1.y - 2.65, p1.z + p1.nz * (r1.offset + w1),
+                p1.x + p1.nx * (r1.offset - w1), p1.y - 2.65, p1.z + p1.nz * (r1.offset - w1));
+            }
+            const l0 = getLakeInfo(slots, p0.s), l1 = getLakeInfo(slots, p1.s);
+            if (l0.active || l1.active) {
+              const w0 = l0.halfWidth + 8.0, w1 = l1.halfWidth + 8.0;
+              pushQ(lakePosArr, lakeIdxArr,
+                p0.x + p0.nx * (l0.offset - w0), p0.y - 2.35, p0.z + p0.nz * (l0.offset - w0),
+                p0.x + p0.nx * (l0.offset + w0), p0.y - 2.35, p0.z + p0.nz * (l0.offset + w0),
+                p1.x + p1.nx * (l1.offset + w1), p1.y - 2.35, p1.z + p1.nz * (l1.offset + w1),
+                p1.x + p1.nx * (l1.offset - w1), p1.y - 2.35, p1.z + p1.nz * (l1.offset - w1));
+            }
+            const c0 = getCoastInfo(slots, p0.s), c1 = getCoastInfo(slots, p1.s);
+            if (c0.active || c1.active) {
+              pushQ(seaPosArr, seaIdxArr,
+                p0.x + p0.nx * (c0.shoreOffset - 2.0), p0.y - 3.05, p0.z + p0.nz * (c0.shoreOffset - 2.0),
+                p0.x + p0.nx * c0.waterOuter, p0.y - 3.05, p0.z + p0.nz * c0.waterOuter,
+                p1.x + p1.nx * c1.waterOuter, p1.y - 3.05, p1.z + p1.nz * c1.waterOuter,
+                p1.x + p1.nx * (c1.shoreOffset - 2.0), p1.y - 3.05, p1.z + p1.nz * (c1.shoreOffset - 2.0));
+            }
+          }
+          const riverPos = new Float32Array(riverPosArr), riverIdx = new Uint16Array(riverIdxArr);
+          const lakePos = new Float32Array(lakePosArr), lakeIdx = new Uint16Array(lakeIdxArr);
+          const seaPos = new Float32Array(seaPosArr), seaIdx = new Uint16Array(seaIdxArr);
+          const transfers = [
+            rPos.buffer, rNrm.buffer, rUv.buffer, rWet.buffer, rJng.buffer, rIdx.buffer,
+            riverPos.buffer, riverIdx.buffer, lakePos.buffer, lakeIdx.buffer, seaPos.buffer, seaIdx.buffer
+          ];
+          postMessage({
+            id: msg.id, kind: 'road', chunkIdx,
+            rPos, rNrm, rUv, rWet, rJng, rIdx,
+            riverPos, riverIdx, lakePos, lakeIdx, seaPos, seaIdx,
+            isJungleSkirt: jCount > n * 0.4
+          }, transfers);
+        }
+        onmessage = (e) => {
+          const msg = e.data;
+          if (!msg) return;
+          if (msg.kind === 'init') { CFG = msg.cfg; return; }
+          if (msg.kind === 'terrain') buildTerrain(msg);
+          else if (msg.kind === 'road') buildWaterAndRoad(msg);
+        };
+      `;
+    }
+
+    const WorldGenWorkerPool = {
+      workers: [],
+      rr: 0,
+      nextId: 1,
+      callbacks: new Map(),
+      inFlightTerrain: new Set(),
+      inFlightRoad: new Set(),
+      ready: false,
+      init() {
+        if (this.ready) return;
+        this.ready = true;
+        if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return;
+        try {
+          const src = _createWorldGenWorkerSource();
+          const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+          const cfg = {
+            worldSeed: WORLD_SEED,
+            chunkSize: CHUNK_SIZE,
+            chunkSegs: CHUNK_SEGMENTS,
+            roadHalfWidth: ROAD_HALF_WIDTH,
+            regionBlendWidth: REGION_BLEND_WIDTH,
+            regionDefs: REGION_DEFS
+          };
+          const count = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+          for (let i = 0; i < count; i++) {
+            const w = new Worker(url);
+            w.onmessage = (e) => {
+              const data = e.data;
+              const cb = this.callbacks.get(data.id);
+              if (cb) {
+                this.callbacks.delete(data.id);
+                cb(data);
+              }
+            };
+            w.onerror = () => { /* graceful fallback */ };
+            w.postMessage({ kind: 'init', cfg });
+            this.workers.push(w);
+          }
+          URL.revokeObjectURL(url);
+        } catch (err) {
+          console.warn('[WorldGenWorkerPool] Worker init skipped:', err);
+          this.workers = [];
+        }
+      },
+      pendingCount() { return this.callbacks.size; },
+      _collectContextForRange(sMin, sMax) {
+        const slotA = getRegionSlotAtS(sMin - 300);
+        const slotB = getRegionSlotAtS(sMax + 300);
+        const slots = [];
+        const spans = [];
+        for (let idx = slotA.idx - 1; idx <= slotB.idx + 1; idx++) {
+          const sl = getRegionSlot(idx);
+          slots.push({ idx: sl.idx, id: sl.id, sStart: sl.sStart, sEnd: sl.sEnd, length: sl.length });
+          const sps = getSpecialSpansForSlot(idx);
+          for (let j = 0; j < sps.length; j++) {
+            spans.push({ slotIdx: idx, type: sps[j].type, kind: sps[j].kind, s0: sps[j].s0, s1: sps[j].s1 });
+          }
+        }
+        return { slots, spans };
+      },
+      _snapshotRoadSamplesForZ(zMin, zMax) {
+        RoadSystem.ensureCoverageForZ(zMin - 160, zMax + 160);
+        const arr = RoadSystem.samples;
+        const picked = [];
+        let sMin = Infinity, sMax = -Infinity;
+        for (let i = 0; i < arr.length; i++) {
+          const p = arr[i];
+          if (p.z >= zMin - 160 && p.z <= zMax + 160) {
+            picked.push(p.s, p.x, p.y, p.z, p.heading, p.nx, p.nz);
+            if (p.s < sMin) sMin = p.s;
+            if (p.s > sMax) sMax = p.s;
+          }
+        }
+        if (picked.length === 0 && arr.length > 0) {
+          const mid = arr[Math.floor(arr.length * 0.5)];
+          picked.push(mid.s, mid.x, mid.y, mid.z, mid.heading, mid.nx, mid.nz);
+          sMin = mid.s; sMax = mid.s;
+        }
+        return { samples: new Float32Array(picked), count: picked.length / 7, sMin, sMax };
+      },
+      requestTerrainChunk(cx, cz, palette, qMult, onDone) {
+        this.init();
+        const key = `${cx},${cz}`;
+        if (this.inFlightTerrain.has(key) || TerrainSystem.chunks.has(key) || PendingChunkMountQueue.hasTerrain(key)) return false;
+        if (this.workers.length === 0) return false;
+        const baseWZ = cz * CHUNK_SIZE;
+        const snap = this._snapshotRoadSamplesForZ(baseWZ, baseWZ + CHUNK_SIZE);
+        const ctx = this._collectContextForRange(snap.sMin, snap.sMax);
+        const id = this.nextId++;
+        this.inFlightTerrain.add(key);
+        this.callbacks.set(id, (data) => {
+          this.inFlightTerrain.delete(key);
+          onDone(data);
+        });
+        const w = this.workers[this.rr++ % this.workers.length];
+        w.postMessage({
+          id, kind: 'terrain', cx, cz,
+          samples: snap.samples, count: snap.count,
+          slots: ctx.slots, spans: ctx.spans,
+          palette, qMult
+        }, [snap.samples.buffer]);
+        return true;
+      },
+      requestRoadChunk(chunkIdx, onDone) {
+        this.init();
+        if (this.inFlightRoad.has(chunkIdx) || RoadSystem.chunks.has(chunkIdx) || PendingChunkMountQueue.hasRoad(chunkIdx)) return false;
+        if (this.workers.length === 0) return false;
+        const sStart = chunkIdx * ROAD_CHUNK_STEPS * ROAD_STEP;
+        const sEnd = (chunkIdx + 1) * ROAD_CHUNK_STEPS * ROAD_STEP;
+        RoadSystem.extendBackward(sStart - 20);
+        RoadSystem.extendForward(sEnd + 20);
+        const pts = [];
+        for (let i = 0; i <= ROAD_CHUNK_STEPS; i++) {
+          const p = RoadSystem.sampleAtS(sStart + i * ROAD_STEP);
+          pts.push({
+            s: p.s, x: p.x, y: p.y, z: p.z, heading: p.heading, nx: p.nx, nz: p.nz,
+            isTunnel: getTunnelSpanAtS(p.s) !== null
+          });
+        }
+        const ctx = this._collectContextForRange(sStart, sEnd);
+        const id = this.nextId++;
+        this.inFlightRoad.add(chunkIdx);
+        this.callbacks.set(id, (data) => {
+          this.inFlightRoad.delete(chunkIdx);
+          onDone(data);
+        });
+        const w = this.workers[this.rr++ % this.workers.length];
+        w.postMessage({ id, kind: 'road', chunkIdx, pts, slots: ctx.slots, spans: ctx.spans });
+        return true;
+      },
+      reset() {
+        this.inFlightTerrain.clear();
+        this.inFlightRoad.clear();
+      }
+    };
+
     /**
      * Terrain chunk registry + builder + disposer + distant mountain horizon ring.
      */
@@ -2822,8 +3609,70 @@
         return chunk;
       },
 
+      mountWorkerChunk(data) {
+        const key = this.chunkKey(data.cx, data.cz);
+        if (this.chunks.has(key)) {
+          ChunkBufferPool.releaseArray(data.pos);
+          ChunkBufferPool.releaseArray(data.nrm);
+          ChunkBufferPool.releaseArray(data.col);
+          ChunkBufferPool.releaseArray(data.idx);
+          ChunkBufferPool.releaseArray(data.grassBuf);
+          ChunkBufferPool.releaseArray(data.pebBuf);
+          return false;
+        }
+        if (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) {
+          const carCX = Math.floor((worldOrigin.x + VehicleSystem.state.localX) / CHUNK_SIZE);
+          const carCZ = Math.floor((worldOrigin.z + VehicleSystem.state.localZ) / CHUNK_SIZE);
+          if (Math.abs(data.cx - carCX) > DISPOSE_RADIUS || Math.abs(data.cz - carCZ) > DISPOSE_RADIUS) {
+            ChunkBufferPool.releaseArray(data.pos);
+            ChunkBufferPool.releaseArray(data.nrm);
+            ChunkBufferPool.releaseArray(data.col);
+            ChunkBufferPool.releaseArray(data.idx);
+            ChunkBufferPool.releaseArray(data.grassBuf);
+            ChunkBufferPool.releaseArray(data.pebBuf);
+            return false;
+          }
+        }
+        const geom = new THREE.BufferGeometry();
+        // Zero-copy mount: worker transferred these ArrayBuffers; disposal returns them to ChunkBufferPool
+        const seg = CHUNK_SEGMENTS, cols = seg + 1;
+        const uv = ChunkBufferPool.acquireFloat32(cols * cols * 2);
+        for (let iz = 0; iz < cols; iz++) {
+          for (let ix = 0; ix < cols; ix++) {
+            const o = (iz * cols + ix) * 2;
+            uv[o] = ix / seg;
+            uv[o + 1] = 1.0 - iz / seg;
+          }
+        }
+        geom.setAttribute('position', new THREE.BufferAttribute(data.pos, 3));
+        geom.setAttribute('normal', new THREE.BufferAttribute(data.nrm, 3));
+        geom.setAttribute('color', new THREE.BufferAttribute(data.col, 3));
+        geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        geom.setIndex(new THREE.BufferAttribute(data.idx, 1));
+        geom.computeBoundingSphere();
+
+        const mesh = new THREE.Mesh(geom, this.material);
+        mesh.receiveShadow = true;
+        mesh.castShadow = false;
+        mesh.frustumCulled = true;
+
+        const baseWX = data.cx * CHUNK_SIZE;
+        const baseWZ = data.cz * CHUNK_SIZE;
+        const container = new THREE.Group();
+        container.add(mesh);
+        container.position.set(baseWX - worldOrigin.x, 0, baseWZ - worldOrigin.z);
+
+        const chunk = { cx: data.cx, cz: data.cz, key, container, mesh, scatter: null };
+        chunk.scatter = ScatterSystem.populateChunk(data.cx, data.cz, container, data.grassBuf);
+
+        this.group.add(container);
+        this.chunks.set(key, chunk);
+        return true;
+      },
+
       disposeChunk(chunk) {
         this.group.remove(chunk.container);
+        ChunkBufferPool.releaseGeometry(chunk.mesh.geometry);
         chunk.mesh.geometry.dispose();
         if (chunk.scatter) {
           ScatterSystem.disposeChunkScatter(chunk.scatter);
@@ -2872,6 +3721,7 @@
 
       /**
        * Streams chunks inside LOAD_RADIUS around the SUV and disposes distant ones.
+       * When not forced, offloads generation to Web Workers and mounts max 2/frame.
        */
       update(carLocalX, carLocalZ, force = false) {
         const carWX = worldOrigin.x + carLocalX;
@@ -2906,8 +3756,29 @@
           }
         }
         coords.sort((a, b) => a.d2 - b.d2);
+        const qSetting = (typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'medium';
+        const qMult = qSetting === 'low' ? 0.50 : (qSetting === 'medium' ? 0.78 : 1.0);
         for (let i = 0; i < coords.length; i++) {
-          this.buildChunk(coords[i].cx, coords[i].cz);
+          const { cx, cz } = coords[i];
+          if (this.chunks.has(this.chunkKey(cx, cz))) continue;
+          if (!force && WorldGenWorkerPool.workers.length > 0) {
+            WorldGenWorkerPool.requestTerrainChunk(cx, cz, this.activePalette, qMult, (data) => {
+              PendingChunkMountQueue.enqueue({
+                terrainKey: this.chunkKey(cx, cz),
+                apply: () => this.mountWorkerChunk(data),
+                discard: () => {
+                  ChunkBufferPool.releaseArray(data.pos);
+                  ChunkBufferPool.releaseArray(data.nrm);
+                  ChunkBufferPool.releaseArray(data.col);
+                  ChunkBufferPool.releaseArray(data.idx);
+                  ChunkBufferPool.releaseArray(data.grassBuf);
+                  ChunkBufferPool.releaseArray(data.pebBuf);
+                }
+              });
+            });
+          } else {
+            this.buildChunk(cx, cz);
+          }
         }
 
         // Dispose chunks far outside active window
@@ -2919,9 +3790,8 @@
       },
 
       /**
-       * Builds up to maxBuilds missing chunks inside LOAD_RADIUS nearest-first,
-       * allowing distant scenery/terrain to stream in cleanly during idle time.
-       * Returns the number of missing chunks still remaining.
+       * Dispatches missing chunks inside LOAD_RADIUS nearest-first to the Web Worker pool
+       * (with synchronous fallback) so distant terrain & scatter stream with zero stutter.
        */
       stepStream(carLocalX, carLocalZ, maxBuilds = 1) {
         const carWX = worldOrigin.x + carLocalX;
@@ -2936,23 +3806,45 @@
           for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
             const cx = centerCX + dx;
             const cz = centerCZ + dz;
-            if (!this.chunks.has(this.chunkKey(cx, cz))) {
+            const k = this.chunkKey(cx, cz);
+            if (!this.chunks.has(k) && !WorldGenWorkerPool.inFlightTerrain.has(k) && !PendingChunkMountQueue.hasTerrain(k)) {
               missing.push({ cx, cz, d2: dx * dx + dz * dz });
             }
           }
         }
-        if (missing.length === 0) return 0;
+        if (missing.length === 0) return WorldGenWorkerPool.inFlightTerrain.size + PendingChunkMountQueue.terrainKeys.size;
         missing.sort((a, b) => a.d2 - b.d2);
+        const qSetting = (typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'medium';
+        const qMult = qSetting === 'low' ? 0.50 : (qSetting === 'medium' ? 0.78 : 1.0);
         const count = Math.min(maxBuilds, missing.length);
         for (let i = 0; i < count; i++) {
-          this.buildChunk(missing[i].cx, missing[i].cz);
+          const { cx, cz } = missing[i];
+          const dispatched = WorldGenWorkerPool.requestTerrainChunk(cx, cz, this.activePalette, qMult, (data) => {
+            PendingChunkMountQueue.enqueue({
+              terrainKey: this.chunkKey(cx, cz),
+              apply: () => this.mountWorkerChunk(data),
+              discard: () => {
+                ChunkBufferPool.releaseArray(data.pos);
+                ChunkBufferPool.releaseArray(data.nrm);
+                ChunkBufferPool.releaseArray(data.col);
+                ChunkBufferPool.releaseArray(data.idx);
+                ChunkBufferPool.releaseArray(data.grassBuf);
+                ChunkBufferPool.releaseArray(data.pebBuf);
+              }
+            });
+          });
+          if (!dispatched) {
+            this.buildChunk(cx, cz);
+          }
         }
         this.lastCenterCX = centerCX;
         this.lastCenterCZ = centerCZ;
-        return missing.length - count;
+        return missing.length - count + WorldGenWorkerPool.inFlightTerrain.size + PendingChunkMountQueue.terrainKeys.size;
       },
 
       reset() {
+        PendingChunkMountQueue.clear();
+        WorldGenWorkerPool.reset();
         for (const chunk of Array.from(this.chunks.values())) {
           this.disposeChunk(chunk);
         }
@@ -4639,7 +5531,7 @@
        * bridges (concrete box girder deck, railings & piers), mountain guardrails,
        * concrete arch tunnel with ceiling lamps, meandering river ribbon, and studs.
        */
-      buildRoadChunk(chunkIdx) {
+      buildRoadChunk(chunkIdx, workerData = null) {
         if (this.chunks.has(chunkIdx)) return this.chunks.get(chunkIdx);
 
         const sStart = chunkIdx * ROAD_CHUNK_STEPS * ROAD_STEP;
@@ -4661,60 +5553,76 @@
         const extraInsts = [];
         const chunkGroup = new THREE.Group();
 
-        // Cross-section profile: 3 vertices + wetness factor (tunnels) + jungle gravel blend factor
-        const positions = [];
-        const normals = [];
-        const uvs = [];
-        const tunnelWets = [];
-        const jungleRoads = [];
-        const indices = [];
-
         const crown = 0.05;
         const baseLift = 0.09; // Cleanly above flattened terrain shelf (-0.08)
 
         let jungleCount = 0;
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i];
-          const vCoord = (p.s * 0.08);
-          let wet = 0.0;
-          if (p.tunnelSpan) {
-            const sp = p.tunnelSpan;
-            wet = smoothstep(sp.s0 - 16, sp.s0 + 3, p.s) * (1.0 - smoothstep(sp.s1 - 3, sp.s1 + 16, p.s));
-          }
-          let jRoad = 0.0;
-          if (!p.isBridge && !p.isTunnel) {
-            const slot = getRegionSlotAtS(p.s);
-            if (slot.id === 'jungle_forest') {
-              jRoad = smoothstep(slot.sStart - 40, slot.sStart + 80, p.s)
-                    * (1.0 - smoothstep(slot.sEnd - 80, slot.sEnd + 40, p.s));
-              jungleCount++;
+        const roadGeo = new THREE.BufferGeometry();
+        if (workerData && workerData.rPos && workerData.rPos.length > 0) {
+          const rPos = ChunkBufferPool.acquireFloat32(workerData.rPos.length);
+          const rNrm = ChunkBufferPool.acquireFloat32(workerData.rNrm.length);
+          const rUv = ChunkBufferPool.acquireFloat32(workerData.rUv.length);
+          const rWet = ChunkBufferPool.acquireFloat32(workerData.rWet.length);
+          const rJng = ChunkBufferPool.acquireFloat32(workerData.rJng.length);
+          const rIdx = ChunkBufferPool.acquireUint16(workerData.rIdx.length);
+          rPos.set(workerData.rPos); rNrm.set(workerData.rNrm); rUv.set(workerData.rUv);
+          rWet.set(workerData.rWet); rJng.set(workerData.rJng); rIdx.set(workerData.rIdx);
+          roadGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+          roadGeo.setAttribute('normal', new THREE.BufferAttribute(rNrm, 3));
+          roadGeo.setAttribute('uv', new THREE.BufferAttribute(rUv, 2));
+          roadGeo.setAttribute('aTunnelWet', new THREE.BufferAttribute(rWet, 1));
+          roadGeo.setAttribute('aJungleRoad', new THREE.BufferAttribute(rJng, 1));
+          roadGeo.setIndex(new THREE.BufferAttribute(rIdx, 1));
+          if (workerData.isJungleSkirt) jungleCount = pts.length;
+        } else {
+          // Cross-section profile: 3 vertices + wetness factor (tunnels) + jungle gravel blend factor
+          const positions = [];
+          const normals = [];
+          const uvs = [];
+          const tunnelWets = [];
+          const jungleRoads = [];
+          const indices = [];
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const vCoord = (p.s * 0.08);
+            let wet = 0.0;
+            if (p.tunnelSpan) {
+              const sp = p.tunnelSpan;
+              wet = smoothstep(sp.s0 - 16, sp.s0 + 3, p.s) * (1.0 - smoothstep(sp.s1 - 3, sp.s1 + 16, p.s));
+            }
+            let jRoad = 0.0;
+            if (!p.isBridge && !p.isTunnel) {
+              const slot = getRegionSlotAtS(p.s);
+              if (slot.id === 'jungle_forest') {
+                jRoad = smoothstep(slot.sStart - 40, slot.sStart + 80, p.s)
+                      * (1.0 - smoothstep(slot.sEnd - 80, slot.sEnd + 40, p.s));
+                jungleCount++;
+              }
+            }
+            positions.push(
+              p.x - p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z - p.nz * ROAD_HALF_WIDTH,
+              p.x, p.y + baseLift + crown, p.z,
+              p.x + p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z + p.nz * ROAD_HALF_WIDTH
+            );
+            normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+            uvs.push(0, vCoord, 0.5, vCoord, 1, vCoord);
+            tunnelWets.push(wet, wet, wet);
+            jungleRoads.push(jRoad, jRoad, jRoad);
+
+            if (i < pts.length - 1) {
+              const row = i * 3;
+              const nxt = (i + 1) * 3;
+              indices.push(row, row + 1, nxt, row + 1, nxt + 1, nxt);
+              indices.push(row + 1, row + 2, nxt + 1, row + 2, nxt + 2, nxt + 1);
             }
           }
-          positions.push(
-            p.x - p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z - p.nz * ROAD_HALF_WIDTH,
-            p.x, p.y + baseLift + crown, p.z,
-            p.x + p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z + p.nz * ROAD_HALF_WIDTH
-          );
-          normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
-          uvs.push(0, vCoord, 0.5, vCoord, 1, vCoord);
-          tunnelWets.push(wet, wet, wet);
-          jungleRoads.push(jRoad, jRoad, jRoad);
-
-          if (i < pts.length - 1) {
-            const row = i * 3;
-            const nxt = (i + 1) * 3;
-            indices.push(row, row + 1, nxt, row + 1, nxt + 1, nxt);
-            indices.push(row + 1, row + 2, nxt + 1, row + 2, nxt + 2, nxt + 1);
-          }
+          roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+          roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          roadGeo.setAttribute('aTunnelWet', new THREE.Float32BufferAttribute(tunnelWets, 1));
+          roadGeo.setAttribute('aJungleRoad', new THREE.Float32BufferAttribute(jungleRoads, 1));
+          roadGeo.setIndex(indices);
         }
-
-        const roadGeo = new THREE.BufferGeometry();
-        roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-        roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-        roadGeo.setAttribute('aTunnelWet', new THREE.Float32BufferAttribute(tunnelWets, 1));
-        roadGeo.setAttribute('aJungleRoad', new THREE.Float32BufferAttribute(jungleRoads, 1));
-        roadGeo.setIndex(indices);
         roadGeo.computeVertexNormals();
         roadGeo.computeBoundingSphere();
 
@@ -4952,94 +5860,87 @@
 
         // (Continuous weathered tunnel structures & stone portals are built once per span via syncTunnelsAroundS)
 
-        // River Valley meandering water ribbon (passes cleanly beneath river bridges)
-        const riverPos = [];
-        const riverIdx = [];
-        let hasRiver = false;
-        for (let i = 0; i < pts.length - 1; i++) {
-          const p0 = pts[i];
-          const p1 = pts[i + 1];
-          const r0 = getRiverInfoAtS(p0.s);
-          const r1 = getRiverInfoAtS(p1.s);
-          if (!r0.active && !r1.active) continue;
-          hasRiver = true;
-          const w0 = r0.halfWidth + 2.6;
-          const w1 = r1.halfWidth + 2.6;
-          const y0 = p0.y - 2.65;
-          const y1 = p1.y - 2.65;
-          const lx0 = p0.x + p0.nx * (r0.offset - w0), lz0 = p0.z + p0.nz * (r0.offset - w0);
-          const rx0 = p0.x + p0.nx * (r0.offset + w0), rz0 = p0.z + p0.nz * (r0.offset + w0);
-          const lx1 = p1.x + p1.nx * (r1.offset - w1), lz1 = p1.z + p1.nz * (r1.offset - w1);
-          const rx1 = p1.x + p1.nx * (r1.offset + w1), rz1 = p1.z + p1.nz * (r1.offset + w1);
-          pushQuad(riverPos, riverIdx, lx0, y0, lz0, rx0, y0, rz0, rx1, y1, rz1, lx1, y1, lz1);
-        }
-        if (hasRiver && riverPos.length > 0) {
+        // River / Lake / Coast water ribbons (consumed from worker transferable buffers when provided)
+        const mountWaterFromData = (posArr, idxArr) => {
+          if (!posArr || posArr.length === 0 || !idxArr || idxArr.length === 0) return;
           const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.Float32BufferAttribute(riverPos, 3));
-          g.setIndex(riverIdx);
+          const p = ChunkBufferPool.acquireFloat32(posArr.length);
+          const ix = ChunkBufferPool.acquireUint16(idxArr.length);
+          p.set(posArr); ix.set(idxArr);
+          g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+          g.setIndex(new THREE.BufferAttribute(ix, 1));
           g.computeVertexNormals();
           g.computeBoundingSphere();
           const m = new THREE.Mesh(g, this.waterMat);
           m.receiveShadow = true;
           chunkGroup.add(m);
           extraGeos.push(g);
-        }
+        };
 
-        // Lake Shore calm wide water sheet flanking right side of road
-        const lakePos = [];
-        const lakeIdx = [];
-        for (let i = 0; i < pts.length - 1; i++) {
-          const p0 = pts[i], p1 = pts[i + 1];
-          const l0 = getLakeInfoAtS(p0.s), l1 = getLakeInfoAtS(p1.s);
-          if (!l0.active && !l1.active) continue;
-          const w0 = l0.halfWidth + 8.0, w1 = l1.halfWidth + 8.0;
-          const y0 = p0.y - 2.35, y1 = p1.y - 2.35;
-          pushQuad(
-            lakePos, lakeIdx,
-            p0.x + p0.nx * (l0.offset - w0), y0, p0.z + p0.nz * (l0.offset - w0),
-            p0.x + p0.nx * (l0.offset + w0), y0, p0.z + p0.nz * (l0.offset + w0),
-            p1.x + p1.nx * (l1.offset + w1), y1, p1.z + p1.nz * (l1.offset + w1),
-            p1.x + p1.nx * (l1.offset - w1), y1, p1.z + p1.nz * (l1.offset - w1)
-          );
-        }
-        if (lakePos.length > 0) {
-          const lg = new THREE.BufferGeometry();
-          lg.setAttribute('position', new THREE.Float32BufferAttribute(lakePos, 3));
-          lg.setIndex(lakeIdx);
-          lg.computeVertexNormals();
-          lg.computeBoundingSphere();
-          const lm = new THREE.Mesh(lg, this.waterMat);
-          lm.receiveShadow = true;
-          chunkGroup.add(lm);
-          extraGeos.push(lg);
-        }
+        if (workerData) {
+          mountWaterFromData(workerData.riverPos, workerData.riverIdx);
+          mountWaterFromData(workerData.lakePos, workerData.lakeIdx);
+          mountWaterFromData(workerData.seaPos, workerData.seaIdx);
+        } else {
+          // River Valley meandering water ribbon (passes cleanly beneath river bridges)
+          const riverPos = [];
+          const riverIdx = [];
+          let hasRiver = false;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i];
+            const p1 = pts[i + 1];
+            const r0 = getRiverInfoAtS(p0.s);
+            const r1 = getRiverInfoAtS(p1.s);
+            if (!r0.active && !r1.active) continue;
+            hasRiver = true;
+            const w0 = r0.halfWidth + 2.6;
+            const w1 = r1.halfWidth + 2.6;
+            const y0 = p0.y - 2.65;
+            const y1 = p1.y - 2.65;
+            const lx0 = p0.x + p0.nx * (r0.offset - w0), lz0 = p0.z + p0.nz * (r0.offset - w0);
+            const rx0 = p0.x + p0.nx * (r0.offset + w0), rz0 = p0.z + p0.nz * (r0.offset + w0);
+            const lx1 = p1.x + p1.nx * (r1.offset - w1), lz1 = p1.z + p1.nz * (r1.offset - w1);
+            const rx1 = p1.x + p1.nx * (r1.offset + w1), rz1 = p1.z + p1.nz * (r1.offset + w1);
+            pushQuad(riverPos, riverIdx, lx0, y0, lz0, rx0, y0, rz0, rx1, y1, rz1, lx1, y1, lz1);
+          }
+          if (hasRiver && riverPos.length > 0) mountWaterFromData(riverPos, riverIdx);
 
-        // Coast open ocean water plane stretching across right horizon
-        const seaPos = [];
-        const seaIdx = [];
-        for (let i = 0; i < pts.length - 1; i++) {
-          const p0 = pts[i], p1 = pts[i + 1];
-          const c0 = getCoastInfoAtS(p0.s), c1 = getCoastInfoAtS(p1.s);
-          if (!c0.active && !c1.active) continue;
-          const y0 = p0.y - 3.05, y1 = p1.y - 3.05;
-          pushQuad(
-            seaPos, seaIdx,
-            p0.x + p0.nx * (c0.shoreOffset - 2.0), y0, p0.z + p0.nz * (c0.shoreOffset - 2.0),
-            p0.x + p0.nx * c0.waterOuter, y0, p0.z + p0.nz * c0.waterOuter,
-            p1.x + p1.nx * c1.waterOuter, y1, p1.z + p1.nz * c1.waterOuter,
-            p1.x + p1.nx * (c1.shoreOffset - 2.0), y1, p1.z + p1.nz * (c1.shoreOffset - 2.0)
-          );
-        }
-        if (seaPos.length > 0) {
-          const sg = new THREE.BufferGeometry();
-          sg.setAttribute('position', new THREE.Float32BufferAttribute(seaPos, 3));
-          sg.setIndex(seaIdx);
-          sg.computeVertexNormals();
-          sg.computeBoundingSphere();
-          const sm = new THREE.Mesh(sg, this.waterMat);
-          sm.receiveShadow = true;
-          chunkGroup.add(sm);
-          extraGeos.push(sg);
+          // Lake Shore calm wide water sheet flanking right side of road
+          const lakePos = [];
+          const lakeIdx = [];
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i], p1 = pts[i + 1];
+            const l0 = getLakeInfoAtS(p0.s), l1 = getLakeInfoAtS(p1.s);
+            if (!l0.active && !l1.active) continue;
+            const w0 = l0.halfWidth + 8.0, w1 = l1.halfWidth + 8.0;
+            const y0 = p0.y - 2.35, y1 = p1.y - 2.35;
+            pushQuad(
+              lakePos, lakeIdx,
+              p0.x + p0.nx * (l0.offset - w0), y0, p0.z + p0.nz * (l0.offset - w0),
+              p0.x + p0.nx * (l0.offset + w0), y0, p0.z + p0.nz * (l0.offset + w0),
+              p1.x + p1.nx * (l1.offset + w1), y1, p1.z + p1.nz * (l1.offset + w1),
+              p1.x + p1.nx * (l1.offset - w1), y1, p1.z + p1.nz * (l1.offset - w1)
+            );
+          }
+          if (lakePos.length > 0) mountWaterFromData(lakePos, lakeIdx);
+
+          // Coast open ocean water plane stretching across right horizon
+          const seaPos = [];
+          const seaIdx = [];
+          for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i], p1 = pts[i + 1];
+            const c0 = getCoastInfoAtS(p0.s), c1 = getCoastInfoAtS(p1.s);
+            if (!c0.active && !c1.active) continue;
+            const y0 = p0.y - 3.05, y1 = p1.y - 3.05;
+            pushQuad(
+              seaPos, seaIdx,
+              p0.x + p0.nx * (c0.shoreOffset - 2.0), y0, p0.z + p0.nz * (c0.shoreOffset - 2.0),
+              p0.x + p0.nx * c0.waterOuter, y0, p0.z + p0.nz * c0.waterOuter,
+              p1.x + p1.nx * c1.waterOuter, y1, p1.z + p1.nz * c1.waterOuter,
+              p1.x + p1.nx * (c1.shoreOffset - 2.0), y1, p1.z + p1.nz * (c1.shoreOffset - 2.0)
+            );
+          }
+          if (seaPos.length > 0) mountWaterFromData(seaPos, seaIdx);
         }
 
         // Roadside delineator reflector posts spaced along shoulders (skipped on bridges/tunnels)
@@ -5148,6 +6049,8 @@
 
       disposeRoadChunk(ch) {
         this.group.remove(ch.group);
+        ChunkBufferPool.releaseGeometry(ch.roadGeo);
+        ChunkBufferPool.releaseGeometry(ch.skirtGeo);
         ch.roadGeo.dispose();
         ch.skirtGeo.dispose();
         if (ch.postInst) ch.postInst.dispose();
@@ -5155,7 +6058,10 @@
         if (ch.studAmberInst) ch.studAmberInst.dispose();
         if (ch.studWhiteInst) ch.studWhiteInst.dispose();
         if (ch.extraGeos) {
-          for (let i = 0; i < ch.extraGeos.length; i++) ch.extraGeos[i].dispose();
+          for (let i = 0; i < ch.extraGeos.length; i++) {
+            ChunkBufferPool.releaseGeometry(ch.extraGeos[i]);
+            ch.extraGeos[i].dispose();
+          }
         }
         if (ch.extraInsts) {
           for (let i = 0; i < ch.extraInsts.length; i++) ch.extraInsts[i].dispose();
@@ -5184,9 +6090,38 @@
         this.lastCenterIdx = centerIdx;
         this.syncTunnelsAroundS(nearest.s);
 
-        // Build chunks well ahead so distant hills carry a curving ribbon toward the fog
+        // Build chunks well ahead so distant hills carry a curving ribbon toward the fog.
+        // While driving, worker computes road/river/lake/sea typed arrays off the main thread.
         for (let i = centerIdx - 2; i <= centerIdx + 4; i++) {
-          this.buildRoadChunk(i);
+          if (this.chunks.has(i)) continue;
+          if (!force && WorldGenWorkerPool.workers.length > 0 && Math.abs(i - centerIdx) >= 2) {
+            WorldGenWorkerPool.requestRoadChunk(i, (data) => {
+              PendingChunkMountQueue.enqueue({
+                roadIdx: i,
+                apply: () => {
+                  if (this.chunks.has(data.chunkIdx)) return false;
+                  this.buildRoadChunk(data.chunkIdx, data);
+                  return true;
+                },
+                discard: () => {
+                  ChunkBufferPool.releaseArray(data.rPos);
+                  ChunkBufferPool.releaseArray(data.rNrm);
+                  ChunkBufferPool.releaseArray(data.rUv);
+                  ChunkBufferPool.releaseArray(data.rWet);
+                  ChunkBufferPool.releaseArray(data.rJng);
+                  ChunkBufferPool.releaseArray(data.rIdx);
+                  ChunkBufferPool.releaseArray(data.riverPos);
+                  ChunkBufferPool.releaseArray(data.riverIdx);
+                  ChunkBufferPool.releaseArray(data.lakePos);
+                  ChunkBufferPool.releaseArray(data.lakeIdx);
+                  ChunkBufferPool.releaseArray(data.seaPos);
+                  ChunkBufferPool.releaseArray(data.seaIdx);
+                }
+              });
+            });
+          } else {
+            this.buildRoadChunk(i);
+          }
         }
         for (const ch of this.chunks.values()) {
           if (ch.idx < centerIdx - 3 || ch.idx > centerIdx + 5) {
@@ -10170,7 +11105,7 @@
        * river valley (riverside rocks, lush banks, canals),
        * mountain pass (dense conifers, cliffs, scenic overlook).
        */
-      populateChunk(cx, cz, container) {
+      populateChunk(cx, cz, container, workerGrassBuf = null) {
         const seed = (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663) ^ WORLD_SEED) >>> 0;
         const rng = createRng(seed);
         const climate = CLIMATES[this.currentClimateId];
@@ -11760,23 +12695,34 @@
         }
 
         // Ground-cover instanced grass tufts (compact 0.28-0.46m), wildflowers, bushes & roadside pebbles
-        const grassTarget = Math.round((chunkRegion === 'bamboo_grove' ? 40 : (chunkRegion === 'rice_farmland' ? 88 : 112)) * qMult);
-        for (let g = 0; g < grassTarget; g++) {
-          const lx = 1 + rng() * (CHUNK_SIZE - 2);
-          const lz = 1 + rng() * (CHUNK_SIZE - 2);
-          const wx = baseWX + lx;
-          const wz = baseWZ + lz;
-          const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 2.3, 1.2);
-          if (!chk) continue;
-          const y = getTerrainHeight(wx, wz);
-          getTerrainNormal(wx, wz, _v1);
-          if (_v1.y < 0.68) continue;
-          const sc = 0.72 + rng() * 0.56;
-          _dummy.position.set(lx, y - 0.04, lz);
-          _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-          _dummy.scale.set(sc, sc * (0.85 + rng() * 0.35), sc);
-          _dummy.updateMatrix();
-          grassTufts.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+        if (workerGrassBuf && workerGrassBuf.length >= 7) {
+          for (let gi = 0; gi < workerGrassBuf.length; gi += 7) {
+            const sc = workerGrassBuf[gi + 4];
+            _dummy.position.set(workerGrassBuf[gi], workerGrassBuf[gi + 1], workerGrassBuf[gi + 2]);
+            _dummy.rotation.set(0, workerGrassBuf[gi + 3], 0);
+            _dummy.scale.set(sc, sc * 1.02, sc);
+            _dummy.updateMatrix();
+            grassTufts.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(workerGrassBuf[gi + 5]), jitter: workerGrassBuf[gi + 6] });
+          }
+        } else {
+          const grassTarget = Math.round((chunkRegion === 'bamboo_grove' ? 40 : (chunkRegion === 'rice_farmland' ? 88 : 112)) * qMult);
+          for (let g = 0; g < grassTarget; g++) {
+            const lx = 1 + rng() * (CHUNK_SIZE - 2);
+            const lz = 1 + rng() * (CHUNK_SIZE - 2);
+            const wx = baseWX + lx;
+            const wz = baseWZ + lz;
+            const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 2.3, 1.2);
+            if (!chk) continue;
+            const y = getTerrainHeight(wx, wz);
+            getTerrainNormal(wx, wz, _v1);
+            if (_v1.y < 0.68) continue;
+            const sc = 0.72 + rng() * 0.56;
+            _dummy.position.set(lx, y - 0.04, lz);
+            _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+            _dummy.scale.set(sc, sc * (0.85 + rng() * 0.35), sc);
+            _dummy.updateMatrix();
+            grassTufts.push({ mat: _dummy.matrix.clone(), colorIdx: Math.floor(rng() * 4), jitter: (rng() - 0.5) * 0.14 });
+          }
         }
         const flowerTarget = Math.round(((chunkRegion === 'rice_farmland' || chunkRegion === 'village' || chunkRegion === 'river_valley' || chunkRegion === 'lake_shore') ? 26 : 10) * qMult);
         for (let f = 0; f < flowerTarget; f++) {
@@ -13035,8 +13981,10 @@
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = initialClimate.exposure;
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.info.autoReset = false;
+      // Laptop 4 GB GPU optimization: cap pixel ratio at 1
+      renderer.setPixelRatio(1);
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       container.appendChild(renderer.domElement);
@@ -13172,17 +14120,17 @@
       // Starfield & Moon for Dusk/Night skies (follow camera position so they stay at infinity)
       initNightSkyObjects();
 
-      // Key sun / moon directional light with soft PCF shadows + sky/ground HemisphereLight fill
+      // Key sun / moon directional light with tight car-focused shadows (1024px ±36m)
       sunLight = new THREE.DirectionalLight(initialClimate.sunColor, initialClimate.sunIntensity);
       sunLight.castShadow = !isSoftwareGl;
       sunLight.shadow.mapSize.set(1024, 1024);
-      const sd = 66;
+      const sd = 36;
       sunLight.shadow.camera.left = -sd;
       sunLight.shadow.camera.right = sd;
       sunLight.shadow.camera.top = sd;
       sunLight.shadow.camera.bottom = -sd;
-      sunLight.shadow.camera.near = 10;
-      sunLight.shadow.camera.far = 280;
+      sunLight.shadow.camera.near = 24;
+      sunLight.shadow.camera.far = 190;
       sunLight.shadow.bias = -0.0005;
       sunLight.shadow.normalBias = 0.03;
       scene.add(sunLight);
@@ -13205,17 +14153,23 @@
       planarReflUniforms.uPlanarMap.value = planarRT.texture;
       planarReflUniforms.uPlanarRes.value.set(window.innerWidth, window.innerHeight);
 
-      // EffectComposer post-processing stack: RenderPass -> UnrealBloomPass -> ColorGrade -> OutputPass -> AA (FXAA/SMAA)
+      // EffectComposer post-processing stack: RenderPass -> Half-Res Bloom -> ColorGrade -> OutputPass -> AA
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
 
+      const bloomW = Math.max(128, Math.floor(window.innerWidth * 0.5));
+      const bloomH = Math.max(72, Math.floor(window.innerHeight * 0.5));
       bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        new THREE.Vector2(bloomW, bloomH),
         initialClimate.bloomStrength,
         initialClimate.bloomRadius,
         initialClimate.bloomThreshold
       );
+      bloomPass.setSize(bloomW, bloomH);
       composer.addPass(bloomPass);
+
+      // Optional KTX2 compressed texture readiness (zero network fetch unless .ktx2 assets are loaded)
+      initKtx2Support(renderer);
 
       colorGradePass = new ShaderPass(ColorGradingShader);
       composer.addPass(colorGradePass);
@@ -13282,15 +14236,113 @@
       gen.dispose();
     }
 
+    let ktx2LoaderRef = null;
+    function initKtx2Support(glRenderer) {
+      if (ktx2LoaderRef || !glRenderer || typeof KTX2Loader !== 'function') return ktx2LoaderRef;
+      try {
+        const ktx = new KTX2Loader();
+        ktx.setTranscoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/basis/');
+        ktx.detectSupport(glRenderer);
+        ktx2LoaderRef = ktx;
+      } catch {
+        ktx2LoaderRef = null;
+      }
+      return ktx2LoaderRef;
+    }
+
+    const DynamicResController = {
+      scale: 1.0,
+      minScale: 0.65,
+      maxScale: 1.0,
+      step: 0.05,
+      lowTimer: 0,
+      highTimer: 0,
+      lastAdjustAt: 0,
+      cooldownMs: 1200,
+      setScale(nextScale) {
+        const clamped = Math.max(this.minScale, Math.min(this.maxScale, Math.round(nextScale / this.step) * this.step));
+        if (Math.abs(clamped - this.scale) < 0.001) return false;
+        this.scale = clamped;
+        this.lastAdjustAt = performance.now();
+        applyRenderTargetsForScale(this.scale);
+        return true;
+      },
+      update(rawDt) {
+        if (isSoftwareGl || !renderer || typeof gameState === 'undefined' || gameState.phase !== 'playing') {
+          this.lowTimer = 0;
+          this.highTimer = 0;
+          return;
+        }
+        if (typeof PerfMonitor === 'undefined') return;
+        const fps = 1000 / Math.max(0.5, PerfMonitor.emaFrameMs);
+        const now = performance.now();
+        if (now - this.lastAdjustAt < this.cooldownMs) return;
+        if (fps < 50 && this.scale > this.minScale) {
+          this.highTimer = 0;
+          this.lowTimer += Math.min(rawDt, 0.25);
+          if (this.lowTimer >= 1.2) {
+            this.lowTimer = 0;
+            this.setScale(this.scale - this.step);
+          }
+        } else if (fps > 56 && this.scale < this.maxScale) {
+          this.lowTimer = 0;
+          this.highTimer += Math.min(rawDt, 0.25);
+          if (this.highTimer >= 2.4) {
+            this.highTimer = 0;
+            this.setScale(this.scale + this.step);
+          }
+        } else {
+          this.lowTimer = Math.max(0, this.lowTimer - rawDt * 0.5);
+          this.highTimer = Math.max(0, this.highTimer - rawDt * 0.5);
+        }
+      }
+    };
+
+    function applyRenderTargetsForScale(scale = 1.0) {
+      if (!renderer) return;
+      const q = userSettings.quality || 'medium';
+      const w = Math.max(320, window.innerWidth);
+      const h = Math.max(180, window.innerHeight);
+      const sw = Math.max(256, Math.round(w * scale));
+      const sh = Math.max(144, Math.round(h * scale));
+      renderer.setPixelRatio(1);
+      renderer.setSize(sw, sh, false);
+      if (composer) {
+        composer.setPixelRatio(1);
+        composer.setSize(sw, sh);
+      }
+      if (bloomPass) {
+        // Three.js UnrealBloomPass.setSize(w, h) internally allocates mip 0 at half resolution (w/2 x h/2)
+        if (typeof bloomPass.setSize === 'function') {
+          bloomPass.setSize(sw, sh);
+        }
+        if (bloomPass.resolution) {
+          bloomPass.resolution.set(Math.max(128, Math.floor(sw * 0.5)), Math.max(72, Math.floor(sh * 0.5)));
+        }
+      }
+      if (fxaaPass) {
+        fxaaPass.uniforms.resolution.value.set(1 / sw, 1 / sh);
+      }
+      if (smaaPass) {
+        smaaPass.setSize(sw, sh);
+      }
+      if (planarRT) {
+        const reflFactor = q === 'high' ? 0.5 : 0.4;
+        const pw = Math.max(200, Math.floor(sw * reflFactor));
+        const ph = Math.max(112, Math.floor(sh * reflFactor));
+        if (planarRT.width !== pw || planarRT.height !== ph) {
+          planarRT.setSize(pw, ph);
+        }
+        planarReflUniforms.uPlanarRes.value.set(sw, sh);
+        planarReflUniforms.uPlanarEnabled.value = (!isSoftwareGl && q !== 'low') ? 1.0 : 0.0;
+      }
+    }
+
     function applyQualitySettings() {
       if (!renderer || !sunLight) return;
       const q = userSettings.quality || 'medium';
-      const maxDpr = isSoftwareGl ? 1 : (q === 'low' ? 1.0 : (q === 'medium' ? 1.5 : 2.0));
-      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-      renderer.setPixelRatio(dpr);
-      renderer.setSize(window.innerWidth, window.innerHeight);
-
-      const shadowSz = q === 'low' ? 1024 : 2048;
+      // Shadows strictly near the car (1024px across ±36m box => sharp 7cm/texel right around the SUV)
+      const shadowSz = 1024;
       if (sunLight.shadow.mapSize.x !== shadowSz) {
         sunLight.shadow.mapSize.set(shadowSz, shadowSz);
         if (sunLight.shadow.map) {
@@ -13299,22 +14351,9 @@
         }
       }
       if (bloomPass) bloomPass.enabled = q !== 'low';
-      if (fxaaPass) {
-        fxaaPass.enabled = q !== 'high';
-        fxaaPass.uniforms.resolution.value.set(1 / (window.innerWidth * dpr), 1 / (window.innerHeight * dpr));
-      }
+      if (fxaaPass) fxaaPass.enabled = q !== 'high';
       if (smaaPass) smaaPass.enabled = q === 'high';
-      if (composer) {
-        composer.setPixelRatio(dpr);
-        composer.setSize(window.innerWidth, window.innerHeight);
-      }
-      if (planarRT) {
-        const pw = Math.max(256, Math.floor(window.innerWidth * (q === 'high' ? 0.5 : 0.4)));
-        const ph = Math.max(144, Math.floor(window.innerHeight * (q === 'high' ? 0.5 : 0.4)));
-        planarRT.setSize(pw, ph);
-        planarReflUniforms.uPlanarRes.value.set(window.innerWidth * dpr, window.innerHeight * dpr);
-        planarReflUniforms.uPlanarEnabled.value = (!isSoftwareGl && q !== 'low') ? 1.0 : 0.0;
-      }
+      applyRenderTargetsForScale(DynamicResController.scale);
       // Rebuild chunk scatter density when quality preset changes (Low/Medium/High)
       if (typeof ScatterSystem !== 'undefined' && ScatterSystem.lastQualitySetting !== q) {
         const hadPrev = ScatterSystem.lastQualitySetting !== null;
@@ -13933,6 +14972,9 @@
     }
 
     function renderFrame() {
+      if (renderer && renderer.info) {
+        renderer.info.reset();
+      }
       if (isSoftwareGl) {
         renderer.render(scene, camera);
         return;
@@ -13987,20 +15029,7 @@
       const h = window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      const dpr = renderer.getPixelRatio();
-      if (composer) composer.setSize(w, h);
-      if (bloomPass) bloomPass.resolution.set(w, h);
-      if (fxaaPass) fxaaPass.uniforms.resolution.value.set(1 / (w * dpr), 1 / (h * dpr));
-      if (smaaPass) smaaPass.setSize(w * dpr, h * dpr);
-      if (planarRT) {
-        const q = userSettings.quality || 'medium';
-        planarRT.setSize(
-          Math.max(256, Math.floor(w * (q === 'high' ? 0.5 : 0.4))),
-          Math.max(144, Math.floor(h * (q === 'high' ? 0.5 : 0.4)))
-        );
-        planarReflUniforms.uPlanarRes.value.set(w * dpr, h * dpr);
-      }
+      applyRenderTargetsForScale(typeof DynamicResController !== 'undefined' ? DynamicResController.scale : 1.0);
     }
 
     // =========================================================================
@@ -15256,6 +16285,12 @@
           return;
         }
 
+        if (e.code === 'F3') {
+          e.preventDefault();
+          if (typeof PerfMonitor !== 'undefined') PerfMonitor.toggle();
+          return;
+        }
+
         if (e.code === 'KeyM') {
           e.preventDefault();
           togglePointerLock();
@@ -15530,7 +16565,16 @@
         AudioSystem.update(dt, st.speed, gameState.climateId);
       }
 
+      // Mount at most 2 completed worker chunks per frame to keep frame pacing smooth
+      PendingChunkMountQueue.flush(2);
+
       renderFrame();
+      if (typeof PerfMonitor !== 'undefined') {
+        PerfMonitor.recordFrame(rawDt);
+      }
+      if (typeof DynamicResController !== 'undefined') {
+        DynamicResController.update(rawDt);
+      }
 
       if (isSoftwareGl) {
         afterDraw(tick);
@@ -15538,6 +16582,243 @@
         frameId = requestAnimationFrame(tick);
       }
     }
+
+    // =========================================================================
+    // ===== PERF MONITOR (F3 OVERLAY & GPU MEMORY ESTIMATOR) =====
+    // =========================================================================
+    const PerfMonitor = {
+      visible: false,
+      el: null,
+      emaFrameMs: 16.6,
+      hasSample: false,
+      lastUiAt: 0,
+      lastMemAt: 0,
+      cachedMem: { texMB: 0, bufMB: 0, rtMB: 0, totalMB: 0, texCount: 0, geomCount: 0 },
+      _estimateTexBytes(tex) {
+        if (!tex) return 0;
+        const img = tex.image;
+        if (!img) return 0;
+        let w = 0, h = 0, layers = 1;
+        if (Array.isArray(img)) {
+          const first = img.find((it) => it && (it.width || it.videoWidth));
+          if (!first) return 0;
+          w = first.width || first.videoWidth || 0;
+          h = first.height || first.videoHeight || 0;
+          layers = img.length;
+        } else {
+          w = img.width || img.videoWidth || 0;
+          h = img.height || img.videoHeight || 0;
+        }
+        if (!w || !h) return 0;
+        if (tex.isCompressedTexture && Array.isArray(tex.mipmaps) && tex.mipmaps.length) {
+          let sum = 0;
+          for (let i = 0; i < tex.mipmaps.length; i++) {
+            const m = tex.mipmaps[i];
+            if (m && m.data && m.data.byteLength) sum += m.data.byteLength;
+          }
+          if (sum > 0) return sum * layers;
+        }
+        const bpp = tex.type === THREE.HalfFloatType ? 8
+          : (tex.type === THREE.FloatType ? 16 : (tex.format === THREE.RedFormat ? 1 : 4));
+        const mipMult = tex.generateMipmaps !== false ? 1.3333 : 1.0;
+        return w * h * bpp * mipMult * layers;
+      },
+      computeMemoryEstimate() {
+        if (!scene || !renderer) return this.cachedMem;
+        const seenTex = new Set();
+        const seenGeo = new Set();
+        let texBytes = 0;
+        let bufBytes = 0;
+        let rtBytes = 0;
+
+        const addTex = (t) => {
+          if (!t || !t.isTexture || seenTex.has(t.uuid)) return;
+          seenTex.add(t.uuid);
+          texBytes += this._estimateTexBytes(t);
+        };
+        const addMat = (m) => {
+          if (!m) return;
+          const keys = [
+            'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap',
+            'aoMap', 'bumpMap', 'displacementMap', 'alphaMap', 'envMap',
+            'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap',
+            'specularColorMap', 'specularIntensityMap', 'sheenColorMap'
+          ];
+          for (let i = 0; i < keys.length; i++) {
+            if (m[keys[i]]) addTex(m[keys[i]]);
+          }
+          if (m.uniforms) {
+            for (const k in m.uniforms) {
+              const v = m.uniforms[k] && m.uniforms[k].value;
+              if (v && v.isTexture) addTex(v);
+            }
+          }
+        };
+
+        if (scene.environment) addTex(scene.environment);
+        scene.traverse((obj) => {
+          if (obj.geometry && !seenGeo.has(obj.geometry.uuid)) {
+            seenGeo.add(obj.geometry.uuid);
+            const g = obj.geometry;
+            for (const name in g.attributes) {
+              const attr = g.attributes[name];
+              if (attr && attr.array && attr.array.byteLength) {
+                bufBytes += attr.array.byteLength;
+              }
+            }
+            if (g.index && g.index.array && g.index.array.byteLength) {
+              bufBytes += g.index.array.byteLength;
+            }
+          }
+          if (obj.isInstancedMesh) {
+            if (obj.instanceMatrix && obj.instanceMatrix.array) {
+              bufBytes += obj.instanceMatrix.array.byteLength;
+            }
+            if (obj.instanceColor && obj.instanceColor.array) {
+              bufBytes += obj.instanceColor.array.byteLength;
+            }
+          }
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach(addMat);
+            else addMat(obj.material);
+          }
+        });
+
+        const addRT = (rt) => {
+          if (!rt || !rt.width || !rt.height) return;
+          const bpp = (rt.texture && rt.texture.type === THREE.HalfFloatType) ? 8
+            : ((rt.texture && rt.texture.type === THREE.FloatType) ? 16 : 4);
+          rtBytes += rt.width * rt.height * (bpp + (rt.depthBuffer ? 4 : 0));
+        };
+        if (typeof planarRT !== 'undefined' && planarRT) addRT(planarRT);
+        if (typeof composer !== 'undefined' && composer) {
+          addRT(composer.renderTarget1);
+          addRT(composer.renderTarget2);
+        }
+        if (typeof bloomPass !== 'undefined' && bloomPass) {
+          if (bloomPass.renderTargetsHorizontal) bloomPass.renderTargetsHorizontal.forEach(addRT);
+          if (bloomPass.renderTargetsVertical) bloomPass.renderTargetsVertical.forEach(addRT);
+        }
+        if (typeof sunLight !== 'undefined' && sunLight && sunLight.shadow && sunLight.shadow.map) {
+          addRT(sunLight.shadow.map);
+        }
+
+        const mb = 1024 * 1024;
+        this.cachedMem = {
+          texMB: texBytes / mb,
+          bufMB: bufBytes / mb,
+          rtMB: rtBytes / mb,
+          totalMB: (texBytes + bufBytes + rtBytes) / mb,
+          texCount: seenTex.size,
+          geomCount: seenGeo.size
+        };
+        return this.cachedMem;
+      },
+      toggle(forceState) {
+        if (!this.el) this.el = document.getElementById('f3-overlay');
+        this.visible = typeof forceState === 'boolean' ? forceState : !this.visible;
+        if (this.el) this.el.classList.toggle('visible', this.visible);
+        if (this.visible) {
+          this.computeMemoryEstimate();
+          this.lastMemAt = performance.now();
+          this.renderText();
+        }
+      },
+      getSnapshot() {
+        const now = performance.now();
+        if (now - this.lastMemAt > 1200) {
+          this.computeMemoryEstimate();
+          this.lastMemAt = now;
+        }
+        const info = renderer && renderer.info ? renderer.info : { render: { calls: 0, triangles: 0 }, memory: { textures: 0, geometries: 0 } };
+        const scale = (typeof DynamicResController !== 'undefined') ? DynamicResController.scale : 1.0;
+        const workerQ = (typeof WorldGenWorkerPool !== 'undefined') ? WorldGenWorkerPool.pendingCount() : 0;
+        const mountQ = (typeof PendingChunkMountQueue !== 'undefined') ? PendingChunkMountQueue.queue.length : 0;
+        const poolBytes = (typeof ChunkBufferPool !== 'undefined') ? ChunkBufferPool.pooledBytes() : 0;
+        const cv = renderer && renderer.domElement ? renderer.domElement : { width: 0, height: 0 };
+        const bloomRes = (typeof bloomPass !== 'undefined' && bloomPass && bloomPass.renderTargetsHorizontal && bloomPass.renderTargetsHorizontal[0])
+          ? `${bloomPass.renderTargetsHorizontal[0].width}x${bloomPass.renderTargetsHorizontal[0].height}`
+          : ((typeof bloomPass !== 'undefined' && bloomPass && bloomPass.resolution)
+            ? `${Math.round(bloomPass.resolution.x)}x${Math.round(bloomPass.resolution.y)}`
+            : 'off');
+        const planarRes = (typeof planarRT !== 'undefined' && planarRT)
+          ? `${planarRT.width}x${planarRT.height}`
+          : 'off';
+        const shCam = (typeof sunLight !== 'undefined' && sunLight && sunLight.shadow)
+          ? sunLight.shadow.camera : null;
+        const shInfo = (typeof sunLight !== 'undefined' && sunLight && sunLight.shadow && sunLight.shadow.mapSize && shCam)
+          ? `${sunLight.shadow.mapSize.x}px ±${Math.round(shCam.right)}m`
+          : 'off';
+        return {
+          fps: Number((1000 / Math.max(0.1, this.emaFrameMs)).toFixed(1)),
+          frameMs: Number(this.emaFrameMs.toFixed(2)),
+          drawCalls: info.render.calls,
+          triangles: info.render.triangles,
+          textures: this.cachedMem.texCount || info.memory.textures,
+          geometries: this.cachedMem.geomCount || info.memory.geometries,
+          texMB: Number(this.cachedMem.texMB.toFixed(1)),
+          bufMB: Number(this.cachedMem.bufMB.toFixed(1)),
+          rtMB: Number(this.cachedMem.rtMB.toFixed(1)),
+          estGpuMB: Number(this.cachedMem.totalMB.toFixed(1)),
+          budgetMB: 1536,
+          pixelRatio: renderer ? renderer.getPixelRatio() : 1,
+          renderScale: Number(scale.toFixed(2)),
+          canvasW: cv.width,
+          canvasH: cv.height,
+          bloomRes,
+          planarRes,
+          shadowInfo: shInfo,
+          isSoftwareGl,
+          workerJobs: workerQ,
+          mountQueue: mountQ,
+          poolMB: Number((poolBytes / (1024 * 1024)).toFixed(2)),
+          gpuVendor: (() => {
+            if (!renderer) return 'unknown';
+            const gl = renderer.getContext();
+            const ext = gl.getExtension('WEBGL_debug_renderer_info');
+            return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 48) : 'webgl2';
+          })()
+        };
+      },
+      renderText() {
+        if (!this.el) this.el = document.getElementById('f3-overlay');
+        if (!this.el) return;
+        const s = this.getSnapshot();
+        const modeTag = s.isSoftwareGl ? 'SW-WebGL' : 'GPU';
+        this.el.innerHTML =
+          `<span class="f3-head">INAKA PERF [F3]</span>  <span class="f3-dim">${modeTag} · ${(typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'med'}</span>\n` +
+          `FPS          : ${s.fps.toFixed(1)} (${s.frameMs.toFixed(1)} ms)\n` +
+          `Draw calls   : ${s.drawCalls.toLocaleString()}\n` +
+          `Triangles    : ${s.triangles.toLocaleString()}\n` +
+          `Est GPU mem  : ${s.estGpuMB.toFixed(1)} / 1536 MB\n` +
+          `<span class="f3-dim">  Tex ${s.texMB.toFixed(1)} (${s.textures}) · Buf ${s.bufMB.toFixed(1)} (${s.geometries}) · RT ${s.rtMB.toFixed(1)}</span>\n` +
+          `Canvas / DPR : ${s.canvasW}x${s.canvasH} · DPR ${s.pixelRatio} · Scale ${Math.round(s.renderScale * 100)}%\n` +
+          `Bloom / Refl : ${s.bloomRes} / ${s.planarRes}\n` +
+          `Shadows      : ${s.shadowInfo}\n` +
+          `Workers / Q  : ${typeof WorldGenWorkerPool !== 'undefined' ? WorldGenWorkerPool.workers.length : 0}w · ${s.workerJobs} jobs · ${s.mountQueue} q · pool ${s.poolMB.toFixed(2)} MB`;
+      },
+      recordFrame(rawDt) {
+        if (!this.hasSample && rawDt <= 0.002) return;
+        const ms = Math.max(0.5, Math.min(2500, rawDt * 1000));
+        if (!this.hasSample) {
+          this.emaFrameMs = ms;
+          this.hasSample = true;
+        } else {
+          this.emaFrameMs = this.emaFrameMs * 0.85 + ms * 0.15;
+        }
+        if (!this.visible) return;
+        const now = performance.now();
+        if (now - this.lastMemAt > 1500) {
+          this.computeMemoryEstimate();
+          this.lastMemAt = now;
+        }
+        if (now - this.lastUiAt > 180) {
+          this.lastUiAt = now;
+          this.renderText();
+        }
+      }
+    };
+    window.__inakaPerf = () => PerfMonitor.getSnapshot();
 
     // =========================================================================
     // CINEMATIC INTRO & REAL LOADING PROGRESS CONTROLLER
