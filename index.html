@@ -313,18 +313,18 @@
       border-color: rgba(217, 76, 44, 0.55);
     }
 
-    /* Bottom-center Defender-style digital SVG instrument cluster (<= 24vh) */
+    /* Bottom-center compact translucent digital SVG instrument cluster (<= 18vh) */
     .cluster-wrap {
       position: fixed;
       left: 50%;
-      bottom: clamp(10px, 1.8vh, 18px);
+      bottom: clamp(8px, 1.4vh, 14px);
       transform: translateX(-50%);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
-      width: min(86vw, 660px);
-      max-height: 24vh;
+      gap: 3px;
+      width: min(82vw, 310px);
+      max-height: 18vh;
       z-index: 11;
       pointer-events: none;
       transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -332,46 +332,67 @@
 
     .cluster-wrap.is-hidden {
       opacity: 0;
-      transform: translateX(-50%) translateY(18px);
+      transform: translateX(-50%) translateY(16px);
     }
 
     .cluster-meta-strip {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 2px 10px;
+      gap: 6px;
+      padding: 2px 9px;
       border-radius: 999px;
-      background: rgba(9, 11, 15, 0.62);
-      border: 1px solid rgba(244, 240, 233, 0.10);
-      font-size: clamp(9.5px, 1.15vh, 11px);
-      font-weight: 500;
+      background: rgba(10, 14, 18, 0.40);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(244, 240, 233, 0.14);
+      font-size: clamp(8.5px, 1.05vh, 10px);
+      font-weight: 600;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: rgba(244, 240, 233, 0.78);
+      color: rgba(250, 252, 255, 0.96);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
       white-space: nowrap;
-      line-height: 1.25;
+      line-height: 1.2;
     }
 
     .cluster-meta-sep {
-      opacity: 0.45;
+      opacity: 0.55;
+    }
+
+    .cluster-panel {
+      width: 100%;
+      padding: 4px 6px 3px;
+      border-radius: 18px;
+      background: rgba(10, 14, 18, 0.40);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(232, 238, 246, 0.16);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
     }
 
     .cluster-svg {
       display: block;
       width: 100%;
       height: auto;
-      max-height: calc(24vh - 26px);
-      filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.58));
+      max-height: calc(18vh - 28px);
     }
 
     .cluster-num {
       font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
       font-variant-numeric: tabular-nums;
+      paint-order: stroke;
+      stroke: rgba(5, 7, 10, 0.78);
+      stroke-width: 2.2px;
+      stroke-linejoin: round;
     }
 
     .cluster-mono {
       font-family: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
       font-variant-numeric: tabular-nums;
+      paint-order: stroke;
+      stroke: rgba(5, 7, 10, 0.78);
+      stroke-width: 1.8px;
+      stroke-linejoin: round;
     }
 
     /* Bottom-right collapsible audio + climate console */
@@ -761,18 +782,24 @@
 
     @media (max-width: 640px) {
       .cluster-wrap {
-        width: calc(100vw - 20px);
+        width: min(86vw, 276px);
         bottom: 8px;
-        max-height: 22vh;
+        max-height: 18vh;
+      }
+
+      .cluster-panel {
+        padding: 3px 5px 2px;
+        border-radius: 15px;
       }
 
       .cluster-svg {
-        max-height: calc(22vh - 22px);
+        max-height: calc(18vh - 26px);
       }
 
       .cluster-meta-strip {
-        font-size: 9px;
-        gap: 6px;
+        font-size: 8.5px;
+        gap: 5px;
+        padding: 1.5px 8px;
       }
 
       .hud-dash-wrap {
@@ -1424,7 +1451,7 @@
       </button>
     </div>
 
-    <!-- Defender-style SVG Digital Instrument Cluster (press H to hide/show) -->
+    <!-- Compact translucent SVG Digital Instrument Cluster (press H to hide/show) -->
     <div id="cluster-wrap" class="cluster-wrap" aria-label="Digital instrument cluster">
       <div class="cluster-meta-strip">
         <span id="hud-region-label">Shrine Forest</span>
@@ -1434,235 +1461,121 @@
         <span id="hud-time-label">Day</span>
       </div>
 
-      <svg id="cluster-svg" class="cluster-svg" viewBox="0 0 820 248" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Speedometer, vehicle profile, and tachometer">
-        <defs>
-          <!-- Outer dark cluster screen housing -->
-          <linearGradient id="cl-bg" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#14171c" />
-            <stop offset="12%" stop-color="#090b0f" />
-            <stop offset="88%" stop-color="#050608" />
-            <stop offset="100%" stop-color="#0e1116" />
-          </linearGradient>
+      <div class="cluster-panel">
+        <svg id="cluster-svg" class="cluster-svg" viewBox="0 0 464 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Speedometer and tachometer">
+          <defs>
+            <!-- Brushed translucent dark dial face (~65% opacity so road shows softly through) -->
+            <pattern id="cl-brush" width="80" height="4" patternUnits="userSpaceOnUse">
+              <rect width="80" height="4" fill="none" />
+              <line x1="0" y1="0.8" x2="80" y2="0.8" stroke="#ffffff" stroke-opacity="0.04" stroke-width="0.6" />
+              <line x1="0" y1="2.2" x2="80" y2="2.2" stroke="#000000" stroke-opacity="0.18" stroke-width="0.8" />
+              <line x1="0" y1="3.4" x2="80" y2="3.4" stroke="#ffffff" stroke-opacity="0.025" stroke-width="0.5" />
+            </pattern>
 
-          <!-- Center atmospheric road backdrop matching reference -->
-          <linearGradient id="cl-sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#2c333c" />
-            <stop offset="48%" stop-color="#606972" />
-            <stop offset="76%" stop-color="#8b9297" />
-            <stop offset="77%" stop-color="#24272d" />
-            <stop offset="100%" stop-color="#0b0d10" />
-          </linearGradient>
+            <radialGradient id="cl-face-grad" cx="50%" cy="44%" r="58%">
+              <stop offset="0%" stop-color="#2c3036" stop-opacity="0.65" />
+              <stop offset="56%" stop-color="#17191e" stop-opacity="0.65" />
+              <stop offset="100%" stop-color="#0b0d11" stop-opacity="0.65" />
+            </radialGradient>
 
-          <radialGradient id="cl-center-glow" cx="50%" cy="62%" r="48%">
-            <stop offset="0%" stop-color="#b4bcc4" stop-opacity="0.22" />
-            <stop offset="100%" stop-color="#000000" stop-opacity="0" />
-          </radialGradient>
+            <!-- Thin metallic outer bezel rim -->
+            <linearGradient id="cl-rim-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d5dbe2" />
+              <stop offset="28%" stop-color="#697079" />
+              <stop offset="52%" stop-color="#c9cfd7" />
+              <stop offset="78%" stop-color="#4e545c" />
+              <stop offset="100%" stop-color="#b4bac2" />
+            </linearGradient>
 
-          <!-- Brushed dark metallic dial face -->
-          <pattern id="cl-brush" width="80" height="4" patternUnits="userSpaceOnUse">
-            <rect width="80" height="4" fill="none" />
-            <line x1="0" y1="0.8" x2="80" y2="0.8" stroke="#ffffff" stroke-opacity="0.045" stroke-width="0.6" />
-            <line x1="0" y1="2.2" x2="80" y2="2.2" stroke="#000000" stroke-opacity="0.28" stroke-width="0.8" />
-            <line x1="0" y1="3.4" x2="80" y2="3.4" stroke="#ffffff" stroke-opacity="0.028" stroke-width="0.5" />
-          </pattern>
+            <linearGradient id="cl-needle-grad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#e3e8ee" />
+              <stop offset="65%" stop-color="#ffffff" />
+              <stop offset="100%" stop-color="#f2f6fa" />
+            </linearGradient>
 
-          <radialGradient id="cl-face-grad" cx="50%" cy="44%" r="58%">
-            <stop offset="0%" stop-color="#313338" />
-            <stop offset="56%" stop-color="#191b1f" />
-            <stop offset="100%" stop-color="#0d0e11" />
-          </radialGradient>
+            <clipPath id="cl-clip-left">
+              <circle cx="120" cy="106" r="95" />
+            </clipPath>
+            <clipPath id="cl-clip-right">
+              <circle cx="344" cy="106" r="95" />
+            </clipPath>
+          </defs>
 
-          <!-- Thin brushed metallic outer bezel rim -->
-          <linearGradient id="cl-rim-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#cfd5dc" />
-            <stop offset="28%" stop-color="#626870" />
-            <stop offset="52%" stop-color="#c3c9d1" />
-            <stop offset="78%" stop-color="#484d54" />
-            <stop offset="100%" stop-color="#aeb4bc" />
-          </linearGradient>
+          <!-- ================= LEFT DIAL: SPEEDOMETER (0-240 km/h) ================= -->
+          <g id="cluster-dial-left">
+            <circle cx="120" cy="106" r="98.5" fill="rgba(9,11,15,0.45)" stroke="url(#cl-rim-grad)" stroke-width="3.2" />
+            <circle cx="120" cy="106" r="95" fill="url(#cl-face-grad)" />
+            <circle cx="120" cy="106" r="95" fill="url(#cl-brush)" clip-path="url(#cl-clip-left)" />
+            <circle cx="120" cy="106" r="93.5" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="0.9" />
+            <circle cx="120" cy="106" r="43" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="0.9" />
+            <g id="cluster-speed-ticks"></g>
 
-          <linearGradient id="cl-needle-grad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#d7dde4" />
-            <stop offset="65%" stop-color="#ffffff" />
-            <stop offset="100%" stop-color="#e8edf2" />
-          </linearGradient>
+            <!-- Center digital speed (100% solid & crisp) -->
+            <text id="hud-speed-value" class="cluster-num" data-testid="speed-readout" x="120" y="115" fill="#ffffff" font-size="44" font-weight="600" text-anchor="middle">0</text>
+            <text class="cluster-num" x="120" y="134" fill="#e8edf4" font-size="11.5" font-weight="600" letter-spacing="0.06em" text-anchor="middle">km/h</text>
 
-          <clipPath id="cl-clip-center">
-            <rect x="184" y="18" width="452" height="196" rx="4" />
-          </clipPath>
-          <clipPath id="cl-clip-left">
-            <circle cx="184" cy="116" r="99" />
-          </clipPath>
-          <clipPath id="cl-clip-right">
-            <circle cx="636" cy="116" r="99" />
-          </clipPath>
-        </defs>
-
-        <!-- Main dark rounded cluster housing -->
-        <rect x="4" y="4" width="812" height="240" rx="28" fill="url(#cl-bg)" stroke="rgba(220,226,235,0.16)" stroke-width="1.5" />
-        <rect x="10" y="10" width="800" height="228" rx="23" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1" />
-
-        <!-- Subtle center road horizon & side-view matte-black in-game SUV (no logos) -->
-        <g clip-path="url(#cl-clip-center)">
-          <rect x="184" y="18" width="452" height="196" fill="url(#cl-sky)" />
-          <rect x="184" y="18" width="452" height="196" fill="url(#cl-center-glow)" />
-          <!-- Faint horizontal asphalt texture line -->
-          <line x1="184" y1="168" x2="636" y2="168" stroke="rgba(255,255,255,0.12)" stroke-width="0.9" />
-          <!-- Soft ground shadow beneath SUV -->
-          <ellipse cx="410" cy="166" rx="116" ry="7.5" fill="rgba(0,0,0,0.68)" />
-
-          <!-- Side-view matte-black SUV matching the in-game vehicle (facing left, zero brand marks) -->
-          <g transform="translate(410, 146) scale(0.96)">
-            <!-- Rear tailgate spare wheel -->
-            <rect x="102" y="-36" width="13" height="34" rx="4" fill="#17191d" stroke="#363b42" stroke-width="1" />
-            <!-- Rear bumper & lower cladding -->
-            <path d="M-104,-6 L-108,-6 L-108,-20 L-98,-23 L-95,-44 L-52,-48 L-28,-74 L94,-74 L103,-50 L103,-8 L95,-6 Z" fill="#16181c" stroke="#424852" stroke-width="1" />
-            <!-- Matte roof highlight & low roof rails -->
-            <path d="M-26,-74 L91,-74 L93,-70 L-29,-70 Z" fill="#2b3038" />
-            <line x1="-16" y1="-77" x2="88" y2="-77" stroke="#464d57" stroke-width="2" stroke-linecap="round" />
-            <line x1="-10" y1="-74" x2="-10" y2="-77" stroke="#363c44" stroke-width="2" />
-            <line x1="36" y1="-74" x2="36" y2="-77" stroke="#363c44" stroke-width="2" />
-            <line x1="82" y1="-74" x2="82" y2="-77" stroke="#363c44" stroke-width="2" />
-            <!-- Subtle beltline specular contour -->
-            <line x1="-96" y1="-42" x2="98" y2="-44" stroke="#626974" stroke-width="1.3" opacity="0.65" />
-            <!-- Lower body rocker panel -->
-            <path d="M-47,-11 L47,-11 L47,-6 L-47,-6 Z" fill="#252930" />
-            <!-- Tinted glasshouse windows -->
-            <path d="M-42,-48 L-24,-69 L-4,-69 L-4,-48 Z" fill="#0d1117" stroke="#2c323b" stroke-width="0.9" />
-            <rect x="2" y="-69" width="32" height="21" rx="1.5" fill="#0d1117" stroke="#2c323b" stroke-width="0.9" />
-            <rect x="40" y="-69" width="24" height="21" rx="1.5" fill="#0d1117" stroke="#2c323b" stroke-width="0.9" />
-            <path d="M69,-69 L92,-69 L97,-48 L69,-48 Z" fill="#0d1117" stroke="#2c323b" stroke-width="0.9" />
-            <!-- Faint glass reflection sheen -->
-            <path d="M-26,-67 L-8,-67 L-15,-50 L-36,-50 Z" fill="rgba(220,232,244,0.09)" />
-            <path d="M6,-67 L22,-67 L14,-50 L4,-50 Z" fill="rgba(220,232,244,0.07)" />
-            <!-- Side fender vent, door seams & handles -->
-            <rect x="-46" y="-43" width="5" height="16" rx="1" fill="#0c0e11" stroke="#363c44" stroke-width="0.6" />
-            <line x1="-2" y1="-48" x2="-2" y2="-11" stroke="#0c0e12" stroke-width="1" />
-            <line x1="38" y1="-48" x2="38" y2="-11" stroke="#0c0e12" stroke-width="1" />
-            <rect x="-13" y="-40" width="8" height="2.4" rx="1" fill="#3a404a" />
-            <rect x="27" y="-40" width="8" height="2.4" rx="1" fill="#3a404a" />
-            <!-- Front LED DRL accent & rear pure-red tail light sliver -->
-            <path d="M-101,-39 L-95,-39 L-95,-31 L-102,-31 Z" fill="#eef4ff" opacity="0.88" />
-            <rect x="98" y="-42" width="4" height="14" rx="1" fill="#d41414" opacity="0.88" />
-            <!-- Side mirror -->
-            <rect x="-40" y="-51" width="9" height="6" rx="2" fill="#1e2228" stroke="#454c57" stroke-width="0.8" />
-            <!-- Dark wheel arches -->
-            <circle cx="-67" cy="-4" r="24" fill="#08090c" />
-            <circle cx="67" cy="-4" r="24" fill="#08090c" />
-            <!-- Front alloy wheel (5-spoke style) -->
-            <g transform="translate(-67, -4)">
-              <circle r="21" fill="#14161a" stroke="#2c3138" stroke-width="1.2" />
-              <circle r="13.5" fill="#20242a" stroke="#9ea6b2" stroke-width="1.8" />
-              <circle r="3.4" fill="#cfd5dd" />
-              <g stroke="#b8c0ca" stroke-width="2.4" stroke-linecap="round">
-                <line x1="0" y1="-3" x2="0" y2="-12.5" />
-                <line x1="2.9" y1="-1" x2="11.8" y2="-3.9" />
-                <line x1="1.8" y1="2.4" x2="7.3" y2="10.2" />
-                <line x1="-1.8" y1="2.4" x2="-7.3" y2="10.2" />
-                <line x1="-2.9" y1="-1" x2="-11.8" y2="-3.9" />
-              </g>
+            <!-- Bottom fuel gauge icon + curved bar -->
+            <g transform="translate(114, 161)" fill="#ffffff">
+              <rect x="0" y="0" width="8" height="10" rx="1" />
+              <rect x="1.5" y="1.5" width="5" height="3.2" fill="#12151a" />
+              <path d="M8,3 L10.5,3 L11,8.5 C11,9.5 10,10 9.4,9.2 L9,4.5" fill="none" stroke="#ffffff" stroke-width="1.2" />
+              <line x1="-1" y1="10.2" x2="9" y2="10.2" stroke="#ffffff" stroke-width="1.2" />
             </g>
-            <!-- Rear alloy wheel (5-spoke style) -->
-            <g transform="translate(67, -4)">
-              <circle r="21" fill="#14161a" stroke="#2c3138" stroke-width="1.2" />
-              <circle r="13.5" fill="#20242a" stroke="#9ea6b2" stroke-width="1.8" />
-              <circle r="3.4" fill="#cfd5dd" />
-              <g stroke="#b8c0ca" stroke-width="2.4" stroke-linecap="round">
-                <line x1="0" y1="-3" x2="0" y2="-12.5" />
-                <line x1="2.9" y1="-1" x2="11.8" y2="-3.9" />
-                <line x1="1.8" y1="2.4" x2="7.3" y2="10.2" />
-                <line x1="-1.8" y1="2.4" x2="-7.3" y2="10.2" />
-                <line x1="-2.9" y1="-1" x2="-11.8" y2="-3.9" />
-              </g>
+            <text class="cluster-num" x="67" y="173" fill="#eef2f7" font-size="9" font-weight="700" text-anchor="middle">E</text>
+            <text class="cluster-num" x="173" y="173" fill="#eef2f7" font-size="9" font-weight="700" text-anchor="middle">F</text>
+            <path id="cluster-fuel-track" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="4.5" stroke-linecap="butt" />
+            <path id="cluster-fuel-reserve" fill="none" stroke="#ff6838" stroke-width="4.5" stroke-linecap="butt" />
+            <path id="cluster-fuel-fill" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="butt" />
+
+            <!-- Solid perimeter speedometer needle -->
+            <g id="cluster-speed-needle" transform="rotate(138 120 106)">
+              <rect x="195" y="103.5" width="19.5" height="5.0" rx="1.5" fill="#05070a" />
+              <rect x="195.5" y="104.4" width="18.5" height="3.2" rx="1" fill="url(#cl-needle-grad)" />
             </g>
           </g>
-        </g>
 
-        <!-- Soft edge vignette separating center panel from dials -->
-        <rect x="184" y="18" width="452" height="196" fill="none" stroke="rgba(0,0,0,0.45)" stroke-width="6" clip-path="url(#cl-clip-center)" />
+          <!-- ================= RIGHT DIAL: TACHOMETER (0-5 x1000 RPM) ================= -->
+          <g id="cluster-dial-right">
+            <circle cx="344" cy="106" r="98.5" fill="rgba(9,11,15,0.45)" stroke="url(#cl-rim-grad)" stroke-width="3.2" />
+            <circle cx="344" cy="106" r="95" fill="url(#cl-face-grad)" />
+            <circle cx="344" cy="106" r="95" fill="url(#cl-brush)" clip-path="url(#cl-clip-right)" />
+            <circle cx="344" cy="106" r="93.5" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="0.9" />
+            <circle cx="344" cy="106" r="43" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="0.9" />
+            <text class="cluster-num" x="344" y="42" fill="#e5ebf2" font-size="8.5" font-weight="600" letter-spacing="0.08em" text-anchor="middle">RPM ×1000</text>
+            <g id="cluster-rpm-redzone"></g>
+            <g id="cluster-rpm-ticks"></g>
 
-        <!-- Subtle left lane-keep indicator matching layout (minimalist, unbranded) -->
-        <g transform="translate(46, 134)" opacity="0.58" stroke="#dfe5ec" stroke-width="1.4" fill="none">
-          <line x1="2" y1="-12" x2="-3" y2="8" />
-          <line x1="15" y1="-12" x2="20" y2="8" />
-          <text x="8.5" y="4" fill="#dfe5ec" stroke="none" font-size="6.5" text-anchor="middle" font-family="sans-serif">AUTO</text>
-        </g>
+            <!-- Center gear indicator (P / N / D / R) -->
+            <text id="cluster-gear-letter" class="cluster-num" x="344" y="121" fill="#ffffff" font-size="44" font-weight="600" text-anchor="middle">P</text>
 
-        <!-- ================= LEFT DIAL: SPEEDOMETER (0-240 km/h) ================= -->
-        <g id="cluster-dial-left">
-          <circle cx="184" cy="116" r="103" fill="#0b0c0f" stroke="url(#cl-rim-grad)" stroke-width="3.6" />
-          <circle cx="184" cy="116" r="99" fill="url(#cl-face-grad)" />
-          <circle cx="184" cy="116" r="99" fill="url(#cl-brush)" clip-path="url(#cl-clip-left)" />
-          <circle cx="184" cy="116" r="97.5" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="0.9" />
-          <circle cx="184" cy="116" r="46" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="0.9" />
-          <g id="cluster-speed-ticks"></g>
+            <!-- Bottom coolant temperature icon + curved bar -->
+            <g transform="translate(344, 166)" stroke="#ffffff" stroke-width="1.35" fill="none">
+              <line x1="0" y1="-6.5" x2="0" y2="2" />
+              <circle cx="0" cy="3.8" r="2.2" fill="#ffffff" stroke="none" />
+              <line x1="2.2" y1="-4.5" x2="5" y2="-4.5" stroke-width="1" />
+              <line x1="2.2" y1="-2" x2="5" y2="-2" stroke-width="1" />
+              <path d="M-7,7.2 Q-4.5,5.8 -2,7.2 T3,7.2 T7,7.2" stroke-width="1.15" />
+            </g>
+            <path id="cluster-temp-track" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="4.5" stroke-linecap="butt" />
+            <path id="cluster-temp-cold" fill="none" stroke="#47c4f5" stroke-width="4.5" stroke-linecap="butt" />
+            <path id="cluster-temp-hot" fill="none" stroke="#ff5738" stroke-width="4.5" stroke-linecap="butt" />
+            <path id="cluster-temp-fill" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="butt" />
 
-          <!-- Center digital speed -->
-          <text id="hud-speed-value" class="cluster-num" data-testid="speed-readout" x="184" y="124" fill="#f6f8fb" font-size="44" font-weight="600" text-anchor="middle">0</text>
-          <text x="184" y="143" fill="rgba(244,246,249,0.68)" font-size="11.5" font-weight="500" letter-spacing="0.06em" text-anchor="middle">km/h</text>
-
-          <!-- Bottom fuel gauge icon + curved bar -->
-          <g transform="translate(178, 173)" fill="#eef2f6" opacity="0.92">
-            <rect x="0" y="0" width="8" height="10" rx="1" />
-            <rect x="1.5" y="1.5" width="5" height="3.2" fill="#181a1f" />
-            <path d="M8,3 L10.5,3 L11,8.5 C11,9.5 10,10 9.4,9.2 L9,4.5" fill="none" stroke="#eef2f6" stroke-width="1.2" />
-            <line x1="-1" y1="10.2" x2="9" y2="10.2" stroke="#eef2f6" stroke-width="1.2" />
+            <!-- Solid perimeter tachometer needle -->
+            <g id="cluster-rpm-needle" transform="rotate(138 344 106)">
+              <rect x="419" y="103.5" width="19.5" height="5.0" rx="1.5" fill="#05070a" />
+              <rect x="419.5" y="104.4" width="18.5" height="3.2" rx="1" fill="url(#cl-needle-grad)" />
+            </g>
           </g>
-          <text x="129" y="185" fill="rgba(244,246,249,0.68)" font-size="8.5" font-weight="600" text-anchor="middle">E</text>
-          <text x="239" y="185" fill="rgba(244,246,249,0.68)" font-size="8.5" font-weight="600" text-anchor="middle">F</text>
-          <!-- Track + E reserve + live fuel fill -->
-          <path id="cluster-fuel-track" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="4.5" stroke-linecap="butt" />
-          <path id="cluster-fuel-reserve" fill="none" stroke="#e45c2c" stroke-width="4.5" stroke-linecap="butt" />
-          <path id="cluster-fuel-fill" fill="none" stroke="#f2f5f9" stroke-width="4.5" stroke-linecap="butt" />
 
-          <!-- Smooth perimeter speedometer needle -->
-          <g id="cluster-speed-needle" transform="rotate(138 184 116)">
-            <rect x="263" y="113.8" width="19" height="4.4" rx="1.4" fill="rgba(0,0,0,0.65)" />
-            <rect x="263" y="114.6" width="18.5" height="2.8" rx="1" fill="url(#cl-needle-grad)" />
-          </g>
-        </g>
-
-        <!-- ================= RIGHT DIAL: TACHOMETER (0-5 x1000 RPM) ================= -->
-        <g id="cluster-dial-right">
-          <circle cx="636" cy="116" r="103" fill="#0b0c0f" stroke="url(#cl-rim-grad)" stroke-width="3.6" />
-          <circle cx="636" cy="116" r="99" fill="url(#cl-face-grad)" />
-          <circle cx="636" cy="116" r="99" fill="url(#cl-brush)" clip-path="url(#cl-clip-right)" />
-          <circle cx="636" cy="116" r="97.5" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="0.9" />
-          <circle cx="636" cy="116" r="46" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="0.9" />
-          <text x="636" y="48" fill="rgba(244,246,249,0.52)" font-size="8.2" font-weight="500" letter-spacing="0.08em" text-anchor="middle">RPM ×1000</text>
-          <g id="cluster-rpm-redzone"></g>
-          <g id="cluster-rpm-ticks"></g>
-
-          <!-- Center gear indicator (P / N / D / R) -->
-          <text id="cluster-gear-letter" class="cluster-num" x="636" y="131" fill="#f6f8fb" font-size="44" font-weight="600" text-anchor="middle">P</text>
-
-          <!-- Bottom coolant temperature icon + curved bar -->
-          <g transform="translate(636, 179)" stroke="#eef2f6" stroke-width="1.3" fill="none" opacity="0.92">
-            <line x1="0" y1="-6.5" x2="0" y2="2" />
-            <circle cx="0" cy="3.8" r="2.2" fill="#eef2f6" stroke="none" />
-            <line x1="2.2" y1="-4.5" x2="5" y2="-4.5" stroke-width="1" />
-            <line x1="2.2" y1="-2" x2="5" y2="-2" stroke-width="1" />
-            <path d="M-7,7.2 Q-4.5,5.8 -2,7.2 T3,7.2 T7,7.2" stroke-width="1.1" />
-          </g>
-          <path id="cluster-temp-track" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="4.5" stroke-linecap="butt" />
-          <path id="cluster-temp-cold" fill="none" stroke="#3eb7e8" stroke-width="4.5" stroke-linecap="butt" />
-          <path id="cluster-temp-hot" fill="none" stroke="#e2502c" stroke-width="4.5" stroke-linecap="butt" />
-          <path id="cluster-temp-fill" fill="none" stroke="#f2f5f9" stroke-width="4.5" stroke-linecap="butt" />
-
-          <!-- Smooth perimeter tachometer needle -->
-          <g id="cluster-rpm-needle" transform="rotate(138 636 116)">
-            <rect x="715" y="113.8" width="19" height="4.4" rx="1.4" fill="rgba(0,0,0,0.65)" />
-            <rect x="715" y="114.6" width="18.5" height="2.8" rx="1" fill="url(#cl-needle-grad)" />
-          </g>
-        </g>
-
-        <!-- ================= BOTTOM INFO ROW ================= -->
-        <line x1="42" y1="218" x2="778" y2="218" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
-        <text id="cluster-ext-temp" class="cluster-mono" x="62" y="236" fill="rgba(244,246,249,0.88)" font-size="13.5" text-anchor="start">18°C</text>
-        <text id="cluster-odo" class="cluster-mono" x="288" y="236" fill="rgba(244,246,249,0.88)" font-size="13.5" text-anchor="start">000434 km</text>
-        <text id="hud-distance" class="cluster-mono" x="534" y="236" fill="rgba(244,246,249,0.88)" font-size="13.5" text-anchor="middle">A: 0.0 km</text>
-        <text id="cluster-clock" class="cluster-mono" x="758" y="236" fill="rgba(244,246,249,0.88)" font-size="13.5" text-anchor="end">12:00</text>
-      </svg>
+          <!-- ================= BOTTOM INFO ROW ================= -->
+          <line x1="22" y1="205" x2="442" y2="205" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+          <text id="cluster-ext-temp" class="cluster-mono" x="28" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="start">18°C</text>
+          <text id="cluster-odo" class="cluster-mono" x="150" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="middle">000434 km</text>
+          <text id="hud-distance" class="cluster-mono" x="310" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="middle">A: 0.0 km</text>
+          <text id="cluster-clock" class="cluster-mono" x="436" y="222" fill="#ffffff" font-size="13.5" font-weight="600" text-anchor="end">12:00</text>
+        </svg>
+      </div>
     </div>
 
     <div id="hud-dash-wrap" class="hud-dash-wrap interactive">
@@ -2283,15 +2196,15 @@
       for (let i = 0; i < spans.length; i++) {
         const sp = spans[i];
         if (sp.type !== 'tunnel') continue;
-        if (s >= sp.s0 - 20 && s <= sp.s1 + 20) {
-          const inF = smoothstep(sp.s0 - 20, sp.s0 + 1, s);
-          const outF = 1.0 - smoothstep(sp.s1 - 1, sp.s1 + 20, s);
-          // Core strictly behind the thick concrete portal headwalls (3.0m deep)
-          const coreIn = smoothstep(sp.s0 + 2.2, sp.s0 + 6.5, s);
-          const coreOut = 1.0 - smoothstep(sp.s1 - 6.5, sp.s1 - 2.2, s);
-          // Bore weight keeps camera inside roof & suppresses mountain roof push-up
-          const boreIn = smoothstep(sp.s0 - 11.0, sp.s0 + 1.0, s);
-          const boreOut = 1.0 - smoothstep(sp.s1 - 1.0, sp.s1 + 11.0, s);
+        if (s >= sp.s0 - 34 && s <= sp.s1 + 34) {
+          const inF = smoothstep(sp.s0 - 28, sp.s0 + 34, s);
+          const outF = 1.0 - smoothstep(sp.s1 - 34, sp.s1 + 28, s);
+          // Roof core climbs gently over 32m behind each portal starting behind the stone parapet cap
+          const coreIn = smoothstep(sp.s0 + 5.5, sp.s0 + 37.0, s);
+          const coreOut = 1.0 - smoothstep(sp.s1 - 37.0, sp.s1 - 5.5, s);
+          // Bore weight tracks camera/lighting containment smoothly through portals
+          const boreIn = smoothstep(sp.s0 - 10.0, sp.s0 + 1.0, s);
+          const boreOut = 1.0 - smoothstep(sp.s1 - 1.0, sp.s1 + 10.0, s);
           return { outer: inF * outF, core: coreIn * coreOut, bore: boreIn * boreOut, span: sp };
         }
       }
@@ -2568,19 +2481,32 @@
         }
       }
 
-      // Mountain pass long curving tunnel massif towering high above the stone arch shell
-      // Keep the approach apron flat at roadShelfY strictly outside core portals so zero terrain pokes in.
+      // Mountain pass curving tunnel massif rising gently behind the stone portal parapet & wing walls.
+      // Approaches stay flat & gently sloped; roof begins right at 12.15m (under the 12.35m parapet cap)
+      // and climbs over 32m so zero sky gap, hanging cliff triangles, or floating trees can appear.
       const tun = getTunnelSpanFactor(nearest.s);
-      if (tun.outer > 0.001) {
-        const sideWall = smoothstep(7.8, 17.5, dist);
+      if (tun.span) {
+        const sp = tun.span;
+        const sideWall = smoothstep(11.5, 38.0, dist);
         const ridgeN = ridgedFbm2D(wx * 0.018, wz * 0.018, 3, WORLD_SEED + 77);
-        const massifShape = 26.0 + Math.sin(nearest.s * 0.035) * 6.5 + ridgeN * 24.0;
+        const massifShape = 20.0 + Math.sin(nearest.s * 0.032) * 5.0 + ridgeN * 18.0;
         const sideLift = sideWall * massifShape * tun.outer;
-        const roofLift = tun.core * (22.0 + Math.max(0, 1.0 - dist / 46.0) * 24.0 + ridgeN * 14.0);
-        h = Math.max(h + sideLift, roadShelfY + roofLift);
-        // Guarantee completely clear mouth outside the stone portal headwall (4.4m deep)
-        if (tun.core < 0.02 && dist < 7.4) {
-          h = roadShelfY;
+        const insideRoof = nearest.s >= sp.s0 + 2.8 && nearest.s <= sp.s1 - 2.8;
+
+        if (insideRoof) {
+          const ridgeRise = 12.12 + tun.core * (16.0 + Math.max(0, 1.0 - dist / 46.0) * 16.0 + ridgeN * 12.0);
+          h = Math.max(h + sideLift, roadShelfY + ridgeRise);
+        } else {
+          const wingRamp = smoothstep(10.8, 17.5, dist) * smoothstep(sp.s0 - 24.0, sp.s0 + 2.0, nearest.s)
+            * (1.0 - smoothstep(sp.s1 - 2.0, sp.s1 + 24.0, nearest.s));
+          h = Math.max(h + sideLift, roadShelfY + wingRamp * 11.4);
+          if (dist < 15.2) {
+            const apronCap = roadShelfY + smoothstep(10.8, 15.6, dist) * 11.2;
+            h = Math.min(h, apronCap);
+          }
+          if (dist < 10.8) {
+            h = roadShelfY;
+          }
         }
       }
 
@@ -2829,15 +2755,13 @@
         pos.needsUpdate = true;
         nrm.needsUpdate = true;
 
-        // Carve hollow tunnel openings out of the heightfield terrain mesh while keeping the mountain roof intact above y = roadY + 8.8m
+        // Carve tunnel bore & portal openings cleanly out of the heightfield terrain mesh:
+        // Zero transitional terrain triangles are allowed across portal mouths or side walls.
         const oldIdx = geom.getIndex();
         if (oldIdx) {
           const keptIdx = [];
           const src = oldIdx.array;
           const vInfo = new Array(pos.count);
-          const hasTunnelNear = (
-            RoadSystem.queryNearest(baseWX + CHUNK_SIZE * 0.5, baseWZ + CHUNK_SIZE * 0.5)
-          );
           let chunkMayHaveTunnel = false;
           for (let tz = 0; tz <= 2 && !chunkMayHaveTunnel; tz++) {
             for (let tx = 0; tx <= 2 && !chunkMayHaveTunnel; tx++) {
@@ -2853,8 +2777,13 @@
               const wz = baseWZ + pos.getZ(i);
               const nr = RoadSystem.queryNearest(wx, wz);
               const tun = getTunnelSpanFactor(nr.s);
-              if (tun.span && nr.s >= tun.span.s0 - 2.0 && nr.s <= tun.span.s1 + 2.0 && nr.dist < 7.25) {
-                vInfo[i] = { inBore: true, isRoof: pos.getY(i) > nr.y + 9.4 };
+              if (tun.span && nr.s >= tun.span.s0 - 4.5 && nr.s <= tun.span.s1 + 4.5 && nr.dist < 8.4) {
+                const vy = pos.getY(i);
+                const insideSpan = nr.s >= tun.span.s0 + 2.8 && nr.s <= tun.span.s1 - 2.8;
+                vInfo[i] = {
+                  isRoof: insideSpan && vy >= nr.y + 11.4,
+                  isApproachFloor: !insideSpan && vy <= nr.y + 1.8
+                };
               } else {
                 vInfo[i] = null;
               }
@@ -2863,15 +2792,14 @@
               const a = src[t], b = src[t + 1], c = src[t + 2];
               const ia = vInfo[a], ib = vInfo[b], ic = vInfo[c];
               if (ia || ib || ic) {
-                // Keep only pure overhead mountain-roof triangles where all touched bore vertices lie high above the arch
                 const allRoof = (!ia || ia.isRoof) && (!ib || ib.isRoof) && (!ic || ic.isRoof);
-                if (!allRoof) continue;
+                const allFloor = (!ia || ia.isApproachFloor) && (!ib || ib.isApproachFloor) && (!ic || ic.isApproachFloor);
+                if (!allRoof && !allFloor) continue;
               }
               keptIdx.push(a, b, c);
             }
             geom.setIndex(keptIdx);
           }
-          void hasTunnelNear;
         }
         geom.computeBoundingSphere();
 
@@ -3096,13 +3024,30 @@
       studWhiteMat: null,
       concreteMat: null,
       railMat: null,
-      tunnelWallMat: null,
+      tunnelLiningMat: null,
+      tunnelRibMat: null,
+      tunnelCurbMat: null,
       tunnelPortalMat: null,
+      tunnelVoussoirMat: null,
+      tunnelLampHousingMat: null,
       tunnelLampMat: null,
+      tunnelLampHazeMat: null,
+      tunnelRayMat: null,
+      tunnelExitGlowMat: null,
+      tunnelPortalVineMat: null,
+      tunnelPortalFernMat: null,
+      tunnelPlaqueMats: null,
+      tunnelDustSystem: null,
+      tunnelDripSystem: null,
+      tunnelBounceLight: null,
+      tunnelLampGlowGeo: null,
+      tunnelLampHousingGeo: null,
+      tunnelHazeConeGeo: null,
+      activeTunnels: null,
+      activeExitGlows: null,
       waterMat: null,
       pierGeo: null,
       railPostGeo: null,
-      tunnelLampGeo: null,
       reflUniforms: {
         uHeadlightPos: { value: new THREE.Vector3(0, 1.0, 0) },
         uHeadlightDir: { value: new THREE.Vector3(0, -0.05, -1).normalize() },
@@ -3173,6 +3118,205 @@
         return mat;
       },
 
+      createTunnelTextures(maxAniso = 4) {
+        const size = 512;
+        const makeSobelMaps = (hBuf, rBuf, strength) => {
+          const cNorm = document.createElement('canvas');
+          cNorm.width = size; cNorm.height = size;
+          const nctx = cNorm.getContext('2d');
+          const nImg = nctx.createImageData(size, size);
+          const nd = nImg.data;
+          const hAt = (x, y) => hBuf[(((y % size) + size) % size) * size + (((x % size) + size) % size)];
+          for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+              const tl = hAt(x - 1, y - 1), tc = hAt(x, y - 1), tr = hAt(x + 1, y - 1);
+              const ml = hAt(x - 1, y), mr = hAt(x + 1, y);
+              const bl = hAt(x - 1, y + 1), bc = hAt(x, y + 1), br = hAt(x + 1, y + 1);
+              const gx = (tr + 2 * mr + br - tl - 2 * ml - bl) * strength;
+              const gy = (bl + 2 * bc + br - tl - 2 * tc - tr) * strength;
+              const nx = -gx, ny = -gy, nz = 1.0;
+              const inv = 1.0 / Math.hypot(nx, ny, nz);
+              const idx = (y * size + x) * 4;
+              nd[idx] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+              nd[idx + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+              nd[idx + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+              nd[idx + 3] = 255;
+            }
+          }
+          nctx.putImageData(nImg, 0, 0);
+
+          const cRough = document.createElement('canvas');
+          cRough.width = size; cRough.height = size;
+          const rctx = cRough.getContext('2d');
+          const rImg = rctx.createImageData(size, size);
+          const rd = rImg.data;
+          for (let i = 0; i < size * size; i++) {
+            const v = Math.round(Math.max(0.06, Math.min(1.0, rBuf[i])) * 255);
+            const idx = i * 4;
+            rd[idx] = rd[idx + 1] = rd[idx + 2] = v;
+            rd[idx + 3] = 255;
+          }
+          rctx.putImageData(rImg, 0, 0);
+          const normalMap = new THREE.CanvasTexture(cNorm);
+          normalMap.wrapS = THREE.RepeatWrapping; normalMap.wrapT = THREE.RepeatWrapping;
+          normalMap.anisotropy = maxAniso;
+          const roughnessMap = new THREE.CanvasTexture(cRough);
+          roughnessMap.wrapS = THREE.RepeatWrapping; roughnessMap.wrapT = THREE.RepeatWrapping;
+          roughnessMap.anisotropy = maxAniso;
+          return { normalMap, roughnessMap };
+        };
+
+        // 1. Aged concrete tunnel lining PBR (formwork joints, grime bands, damp glossy streaks)
+        const cConc = document.createElement('canvas');
+        cConc.width = size; cConc.height = size;
+        const ctxC = cConc.getContext('2d');
+        const imgC = ctxC.createImageData(size, size);
+        const dc = imgC.data;
+        const hConc = new Float32Array(size * size);
+        const rConc = new Float32Array(size * size);
+        for (let y = 0; y < size; y++) {
+          const v = y / size;
+          for (let x = 0; x < size; x++) {
+            const u = x / size;
+            const i = y * size + x;
+            const n1 = fbm2D(u * 5.0, v * 5.0, 3, WORLD_SEED + 811);
+            const n2 = fbm2D(u * 14.0 + 3.1, v * 14.0 - 1.7, 2, WORLD_SEED + 823);
+            const streak = fbm2D(u * 11.0, v * 2.4, 3, WORLD_SEED + 839);
+            const seamX = Math.min(u * 4 % 1, 1 - (u * 4 % 1)) < 0.025 ? 0.25 : 0.0;
+            const seamY = Math.min(v * 6 % 1, 1 - (v * 6 % 1)) < 0.022 ? 0.20 : 0.0;
+            const damp = smoothstep(0.56, 0.78, streak * 0.72 + n1 * 0.28);
+            const base = (128 + (n1 - 0.5) * 34 + (n2 - 0.5) * 20 - seamX * 32 - seamY * 26) * (1.0 - damp * 0.24);
+            hConc[i] = Math.max(0, Math.min(1, 0.5 + (n2 - 0.5) * 0.45 - seamX * 0.45 - seamY * 0.35));
+            rConc[i] = Math.max(0.24, 0.90 - damp * 0.48 + (n2 - 0.5) * 0.12);
+            const idx = i * 4;
+            dc[idx] = Math.max(0, Math.min(255, base * 0.99));
+            dc[idx + 1] = Math.max(0, Math.min(255, base * 0.98));
+            dc[idx + 2] = Math.max(0, Math.min(255, base * 0.95));
+            dc[idx + 3] = 255;
+          }
+        }
+        ctxC.putImageData(imgC, 0, 0);
+        const concMap = new THREE.CanvasTexture(cConc);
+        concMap.colorSpace = THREE.SRGBColorSpace;
+        concMap.wrapS = THREE.RepeatWrapping; concMap.wrapT = THREE.RepeatWrapping;
+        concMap.anisotropy = maxAniso;
+        const concMaps = makeSobelMaps(hConc, rConc, 3.2);
+
+        // 2. Weathered Japanese cut-stone masonry PBR (moss crevices + vertical rain streaks)
+        const cStone = document.createElement('canvas');
+        cStone.width = size; cStone.height = size;
+        const ctxS = cStone.getContext('2d');
+        const imgS = ctxS.createImageData(size, size);
+        const ds = imgS.data;
+        const hStone = new Float32Array(size * size);
+        const rStone = new Float32Array(size * size);
+        const rows = 8;
+        const cols = 4;
+        for (let y = 0; y < size; y++) {
+          const v = y / size;
+          const rowIdx = Math.floor(v * rows);
+          const rowFrac = (v * rows) - rowIdx;
+          const rowOff = (rowIdx % 2) * 0.5;
+          for (let x = 0; x < size; x++) {
+            const u = x / size;
+            const cu = (u * cols + rowOff) % cols;
+            const colIdx = Math.floor(cu);
+            const colFrac = cu - colIdx;
+            const i = y * size + x;
+            const blockRand = hash2D(colIdx + rowIdx * 7, rowIdx * 13, WORLD_SEED + 853);
+            const mortar = (rowFrac < 0.055 || rowFrac > 0.945 || colFrac < 0.04 || colFrac > 0.96);
+            const nRock = fbm2D(u * 12.0, v * 12.0, 3, WORLD_SEED + 863);
+            const stain = fbm2D(u * 14.0, v * 2.1, 3, WORLD_SEED + 877);
+            const waterStain = smoothstep(0.55, 0.80, stain);
+            const mossMask = mortar ? smoothstep(0.45, 0.72, nRock) * 0.75 : smoothstep(0.68, 0.88, nRock) * 0.25;
+            const shade = (mortar ? 56 : (104 + blockRand * 42 + (nRock - 0.5) * 28)) * (1.0 - waterStain * 0.34);
+            hStone[i] = mortar ? 0.14 : (0.55 + nRock * 0.38);
+            rStone[i] = mortar ? 0.96 : Math.max(0.42, 0.86 - waterStain * 0.28);
+            const idx = i * 4;
+            ds[idx] = Math.max(0, Math.min(255, lerp(shade * 0.96, 62, mossMask)));
+            ds[idx + 1] = Math.max(0, Math.min(255, lerp(shade * 0.95, 86, mossMask)));
+            ds[idx + 2] = Math.max(0, Math.min(255, lerp(shade * 0.90, 44, mossMask)));
+            ds[idx + 3] = 255;
+          }
+        }
+        ctxS.putImageData(imgS, 0, 0);
+        const stoneMap = new THREE.CanvasTexture(cStone);
+        stoneMap.colorSpace = THREE.SRGBColorSpace;
+        stoneMap.wrapS = THREE.RepeatWrapping; stoneMap.wrapT = THREE.RepeatWrapping;
+        stoneMap.anisotropy = maxAniso;
+        stoneMap.repeat.set(2.4, 2.2);
+        const stoneMaps = makeSobelMaps(hStone, rStone, 4.4);
+        stoneMaps.normalMap.repeat.set(2.4, 2.2);
+        stoneMaps.roughnessMap.repeat.set(2.4, 2.2);
+
+        // 3. Radial glow/haze & volumetric god-ray textures
+        const cg = document.createElement('canvas');
+        cg.width = 128; cg.height = 128;
+        const gctx = cg.getContext('2d');
+        const gg = gctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+        gg.addColorStop(0.0, 'rgba(255, 224, 155, 0.92)');
+        gg.addColorStop(0.35, 'rgba(255, 185, 85, 0.42)');
+        gg.addColorStop(1.0, 'rgba(255, 160, 50, 0.0)');
+        gctx.fillStyle = gg;
+        gctx.fillRect(0, 0, 128, 128);
+        const hazeTex = new THREE.CanvasTexture(cg);
+        hazeTex.colorSpace = THREE.SRGBColorSpace;
+
+        const cr = document.createElement('canvas');
+        cr.width = 64; cr.height = 128;
+        const rctx = cr.getContext('2d');
+        const rg = rctx.createLinearGradient(0, 0, 0, 128);
+        rg.addColorStop(0.0, 'rgba(255, 248, 224, 0.85)');
+        rg.addColorStop(0.45, 'rgba(255, 242, 208, 0.35)');
+        rg.addColorStop(1.0, 'rgba(255, 236, 196, 0.0)');
+        rctx.fillStyle = rg;
+        rctx.fillRect(0, 0, 64, 128);
+        rctx.globalCompositeOperation = 'destination-in';
+        const rMask = rctx.createLinearGradient(0, 0, 64, 0);
+        rMask.addColorStop(0.0, 'rgba(255,255,255,0)');
+        rMask.addColorStop(0.5, 'rgba(255,255,255,1)');
+        rMask.addColorStop(1.0, 'rgba(255,255,255,0)');
+        rctx.fillStyle = rMask;
+        rctx.fillRect(0, 0, 64, 128);
+        const rayTex = new THREE.CanvasTexture(cr);
+        rayTex.colorSpace = THREE.SRGBColorSpace;
+
+        return {
+          conc: { map: concMap, normalMap: concMaps.normalMap, roughnessMap: concMaps.roughnessMap },
+          stone: { map: stoneMap, normalMap: stoneMaps.normalMap, roughnessMap: stoneMaps.roughnessMap },
+          hazeTex,
+          rayTex
+        };
+      },
+
+      createTunnelPlaqueMaterial(nameJa, nameRomaji, lenMeters) {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#2d312e';
+        ctx.fillRect(0, 0, 512, 128);
+        ctx.strokeStyle = '#75684d';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(8, 8, 496, 112);
+        ctx.strokeStyle = '#474c47';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(18, 18, 476, 92);
+        ctx.fillStyle = '#ded9c9';
+        ctx.textAlign = 'center';
+        ctx.font = '700 42px "Noto Sans JP", "Hiragino Sans", sans-serif';
+        ctx.fillText(nameJa, 256, 66);
+        ctx.fillStyle = '#b4ad98';
+        ctx.font = '600 18px "Inter", system-ui, sans-serif';
+        ctx.fillText(`${nameRomaji}  •  L = ${lenMeters}m`, 256, 98);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.72,
+          metalness: 0.28
+        });
+      },
+
       init(roadMat, shoulderMat) {
         this.roadMaterial = roadMat;
         this.shoulderMaterial = shoulderMat;
@@ -3197,7 +3341,7 @@
         this.studAmberMat = this.createRetroReflectorMaterial(0xf5b025, 0xff9c18, 0.14, 8.2);
         this.studWhiteMat = this.createRetroReflectorMaterial(0xeef2f7, 0xfff5dc, 0.12, 7.6);
 
-        // Shared infrastructure materials & geometries for bridges, guardrails, tunnels, rivers
+        // Shared infrastructure materials & geometries for bridges, guardrails, rivers
         this.concreteMat = new THREE.MeshStandardMaterial({
           color: 0xa2a5a6,
           roughness: 0.88,
@@ -3209,72 +3353,129 @@
           metalness: 0.56,
           side: THREE.DoubleSide
         });
-        // Procedural ashlar stone masonry texture for long mountain tunnel entrance arches
-        const stoneC = document.createElement('canvas');
-        stoneC.width = 256;
-        stoneC.height = 256;
-        const sctx = stoneC.getContext('2d');
-        sctx.fillStyle = '#5c5a54';
-        sctx.fillRect(0, 0, 256, 256);
-        const rows = 8;
-        const rowH = 256 / rows;
-        for (let r = 0; r < rows; r++) {
-          const cols = 4;
-          const colW = 256 / cols;
-          const off = (r % 2) * (colW * 0.5);
-          for (let c = -1; c <= cols; c++) {
-            const x = c * colW + off;
-            const y = r * rowH;
-            const shade = 112 + ((r * 37 + c * 53) & 31);
-            sctx.fillStyle = `rgb(${shade}, ${shade - 3}, ${shade - 9})`;
-            sctx.fillRect(x + 2, y + 2, colW - 4, rowH - 4);
-            sctx.fillStyle = `rgba(255, 250, 240, 0.08)`;
-            sctx.fillRect(x + 2, y + 2, colW - 4, 4);
-          }
-        }
-        const stoneArchTex = new THREE.CanvasTexture(stoneC);
-        stoneArchTex.colorSpace = THREE.SRGBColorSpace;
-        stoneArchTex.wrapS = THREE.RepeatWrapping;
-        stoneArchTex.wrapT = THREE.RepeatWrapping;
-        stoneArchTex.repeat.set(2.2, 2.2);
 
-        this.tunnelWallMat = new THREE.MeshStandardMaterial({
-          color: 0x4b4e50,
+        // Weathered horseshoe-arch Japanese mountain tunnel PBR materials
+        const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 4;
+        const tTex = this.createTunnelTextures(maxAniso);
+        this.tunnelLiningMat = new THREE.MeshStandardMaterial({
+          color: 0xc6c3bc,
+          map: tTex.conc.map,
+          normalMap: tTex.conc.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: tTex.conc.roughnessMap,
+          roughness: 1.0,
+          metalness: 0.04,
+          vertexColors: true,
+          side: THREE.FrontSide
+        });
+        this.tunnelRibMat = new THREE.MeshStandardMaterial({
+          color: 0xb2afa7,
+          map: tTex.conc.map,
+          normalMap: tTex.conc.normalMap,
+          normalScale: new THREE.Vector2(0.65, 0.65),
+          roughnessMap: tTex.conc.roughnessMap,
           roughness: 0.94,
           metalness: 0.04,
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: 1,
-          polygonOffsetUnits: 1
+          vertexColors: true,
+          side: THREE.FrontSide
+        });
+        this.tunnelCurbMat = new THREE.MeshStandardMaterial({
+          color: 0x909290,
+          map: tTex.conc.map,
+          roughness: 0.88,
+          metalness: 0.04,
+          vertexColors: true
         });
         this.tunnelPortalMat = new THREE.MeshStandardMaterial({
-          color: 0xaba79d,
-          map: stoneArchTex,
-          roughness: 0.90,
-          metalness: 0.03
+          color: 0xbdb9ae,
+          map: tTex.stone.map,
+          normalMap: tTex.stone.normalMap,
+          normalScale: new THREE.Vector2(1.05, 1.05),
+          roughnessMap: tTex.stone.roughnessMap,
+          roughness: 1.0,
+          metalness: 0.03,
+          vertexColors: true,
+          side: THREE.DoubleSide
         });
         this.tunnelVoussoirMat = new THREE.MeshStandardMaterial({
-          color: 0x7e7a70,
-          map: stoneArchTex,
-          roughness: 0.86,
-          metalness: 0.04
+          color: 0xd0cbc0,
+          map: tTex.stone.map,
+          normalMap: tTex.stone.normalMap,
+          normalScale: new THREE.Vector2(0.95, 0.95),
+          roughnessMap: tTex.stone.roughnessMap,
+          roughness: 0.90,
+          metalness: 0.04,
+          vertexColors: true
+        });
+        this.tunnelLampHousingMat = new THREE.MeshStandardMaterial({
+          color: 0x26292c,
+          roughness: 0.55,
+          metalness: 0.45
         });
         this.tunnelLampMat = new THREE.MeshStandardMaterial({
-          color: 0xffe4ad,
-          emissive: 0xffaa38,
-          emissiveIntensity: 2.35,
+          color: 0xffdf9e,
+          emissive: 0xffa634,
+          emissiveIntensity: 2.05,
           roughness: 0.25,
           metalness: 0.0
         });
-        this.tunnelExitGlowMat = new THREE.MeshBasicMaterial({
-          color: 0xfff6e0,
+        this.tunnelLampHazeMat = new THREE.MeshBasicMaterial({
+          map: tTex.hazeTex,
+          color: 0xffb858,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide
+        });
+        this.tunnelRayMat = new THREE.MeshBasicMaterial({
+          map: tTex.rayTex,
+          color: 0xfff0cc,
           transparent: true,
           opacity: 0.0,
           depthWrite: false,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           fog: false
         });
+        this.tunnelExitGlowMat = new THREE.MeshBasicMaterial({
+          map: tTex.hazeTex,
+          color: 0xfff4dc,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          fog: false
+        });
+
+        this.tunnelPortalVineMat = new THREE.MeshStandardMaterial({
+          color: 0x3b6928,
+          map: createFoliageCardTexture('vine'),
+          alphaTest: 0.32,
+          roughness: 0.86,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
+        this.tunnelPortalFernMat = new THREE.MeshStandardMaterial({
+          color: 0x45742c,
+          map: createFoliageCardTexture('grass'),
+          alphaTest: 0.34,
+          roughness: 0.84,
+          metalness: 0.0,
+          side: THREE.DoubleSide
+        });
+
+        this.tunnelLampHousingGeo = new THREE.BoxGeometry(0.64, 0.16, 2.55);
+        this.tunnelLampGlowGeo = new THREE.BoxGeometry(0.42, 0.10, 2.15);
+        this.tunnelLampGlowGeo.translate(0, -0.06, 0);
+        this.tunnelHazeConeGeo = new THREE.ConeGeometry(4.2, 6.2, 12, 1, true);
+        this.tunnelHazeConeGeo.translate(0, -3.15, 0);
+
+        this.tunnelPlaqueMats = new Map();
+        this.activeTunnels = new Map();
         this.activeExitGlows = new Map();
+
         this.waterMat = new THREE.MeshStandardMaterial({
           color: 0x205260,
           roughness: 0.14,
@@ -3288,75 +3489,70 @@
         this.pierGeo.translate(0, -11.55, 0);
         this.railPostGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
         this.railPostGeo.translate(0, 0.46, 0);
-        this.tunnelLampGeo = new THREE.BoxGeometry(0.46, 0.14, 2.2);
 
-        // Extruded stone masonry tunnel portal headwall (wider buttresses, deep 4.4m throat, exact arch cutout)
-        const pShape = new THREE.Shape();
-        pShape.moveTo(-14.2, -1.6);
-        pShape.lineTo(14.2, -1.6);
-        pShape.lineTo(14.2, 13.0);
-        pShape.lineTo(-14.2, 13.0);
-        pShape.closePath();
-        const pHole = new THREE.Path();
-        const tR = 6.05;
-        const tSpring = 2.45;
-        pHole.moveTo(-tR, -1.6);
-        pHole.lineTo(-tR, tSpring);
-        for (let k = 0; k <= 28; k++) {
-          const ang = Math.PI - (k / 28) * Math.PI;
-          pHole.lineTo(Math.cos(ang) * tR, tSpring + Math.sin(ang) * 5.15);
-        }
-        pHole.lineTo(tR, -1.6);
-        pHole.closePath();
-        pShape.holes.push(pHole);
-        this.tunnelPortalGeo = new THREE.ExtrudeGeometry(pShape, {
-          depth: 4.4,
-          bevelEnabled: true,
-          bevelThickness: 0.22,
-          bevelSize: 0.18,
-          bevelSegments: 2
-        });
-        this.tunnelPortalGeo.translate(0, 0, -2.2);
-
-        // Raised stone arch voussoir ring framing the tunnel entrance & exit
-        const vShape = new THREE.Shape();
-        vShape.moveTo(-tR - 1.35, -1.2);
-        vShape.lineTo(-tR - 1.35, tSpring);
-        for (let k = 0; k <= 28; k++) {
-          const ang = Math.PI - (k / 28) * Math.PI;
-          vShape.lineTo(Math.cos(ang) * (tR + 1.35), tSpring + Math.sin(ang) * 6.50);
-        }
-        vShape.lineTo(tR + 1.35, -1.2);
-        vShape.closePath();
-        vShape.holes.push(pHole);
-        this.tunnelVoussoirGeo = new THREE.ExtrudeGeometry(vShape, {
-          depth: 4.9,
-          bevelEnabled: true,
-          bevelThickness: 0.14,
-          bevelSize: 0.12,
-          bevelSegments: 2
-        });
-        this.tunnelVoussoirGeo.translate(0, 0, -2.45);
-
-        // Bright semicircular exit-light plane matching the bore opening
-        const eShape = new THREE.Shape();
-        eShape.moveTo(-tR + 0.08, -0.2);
-        eShape.lineTo(-tR + 0.08, tSpring);
-        for (let k = 0; k <= 20; k++) {
-          const ang = Math.PI - (k / 20) * Math.PI;
-          eShape.lineTo(Math.cos(ang) * (tR - 0.08), tSpring + Math.sin(ang) * 5.05);
-        }
-        eShape.lineTo(tR - 0.08, -0.2);
-        eShape.closePath();
-        this.tunnelExitGlowGeo = new THREE.ShapeGeometry(eShape);
-
-        // Three shared pooled warm sodium PointLights tracking the SUV through the curving tunnel
+        // 4 pooled warm sodium PointLights gliding smoothly from lamp to lamp + 1 wide warm interior bounce fill
         this.tunnelLights = [];
-        for (let i = 0; i < 3; i++) {
-          const pt = new THREE.PointLight(0xffb454, 0.0, 46, 1.4);
+        for (let i = 0; i < 4; i++) {
+          const pt = new THREE.PointLight(0xffaa48, 0.0, 48, 1.42);
           scene.add(pt);
           this.tunnelLights.push(pt);
         }
+        this.tunnelBounceLight = new THREE.PointLight(0xffb566, 0.0, 68, 1.0);
+        scene.add(this.tunnelBounceLight);
+
+        // Atmospheric tunnel dust motes & subtle water drips (active only inside tunnel bore)
+        const dustCount = 160;
+        const dustPos = new Float32Array(dustCount * 3);
+        const dustSeed = [];
+        const drng = createRng(WORLD_SEED + 9103);
+        for (let i = 0; i < dustCount; i++) {
+          dustSeed.push({
+            sOff: (drng() - 0.3) * 55,
+            lat: (drng() - 0.5) * 9.8,
+            ht: 0.8 + drng() * 6.8,
+            phase: drng() * Math.PI * 2,
+            speed: 0.35 + drng() * 0.55
+          });
+        }
+        const dustGeo = new THREE.BufferGeometry();
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+        const dustMat = new THREE.PointsMaterial({
+          color: 0xffd79c,
+          map: tTex.hazeTex,
+          size: 0.16,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const dustPoints = new THREE.Points(dustGeo, dustMat);
+        dustPoints.frustumCulled = false;
+        dustPoints.visible = false;
+        scene.add(dustPoints);
+        this.tunnelDustSystem = { points: dustPoints, geo: dustGeo, pos: dustPos, seeds: dustSeed, count: dustCount };
+
+        const dripCount = 20;
+        const dripGeo = new THREE.BoxGeometry(0.014, 0.32, 0.014);
+        const dripMat = new THREE.MeshBasicMaterial({
+          color: 0xdbeaf2,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false
+        });
+        const dripInst = new THREE.InstancedMesh(dripGeo, dripMat, dripCount);
+        dripInst.frustumCulled = false;
+        dripInst.visible = false;
+        scene.add(dripInst);
+        const dripSeeds = [];
+        for (let i = 0; i < dripCount; i++) {
+          dripSeeds.push({
+            sOff: (drng() - 0.3) * 50,
+            lat: (drng() > 0.5 ? 1 : -1) * (4.95 + drng() * 0.65),
+            phase: drng(),
+            speed: 1.15 + drng() * 0.75
+          });
+        }
+        this.tunnelDripSystem = { mesh: dripInst, seeds: dripSeeds, count: dripCount };
 
         this.reset();
         scene.add(this.group);
@@ -3373,7 +3569,7 @@
         const regionId = getRegionAtS(s).id;
 
         if (isTunnel) {
-          const lim = 5.90 - carHalfW; // Solid concrete tunnel side benches/walls
+          const lim = 4.82 - carHalfW; // Cleanly inside raised concrete tunnel inspection curbs
           return { minOffset: -lim, maxOffset: lim, leftSolid: true, rightSolid: true, isTunnel: true, isBridge: false };
         }
         if (isBridge) {
@@ -3398,35 +3594,656 @@
       },
 
       /**
-       * Keeps three pooled warm sodium PointLights tracking the SUV inside long curving tunnels
-       * and brightens each exit portal glow smoothly as the driver approaches the mouth.
+       * Returns normalized horseshoe-arch profile points from left base -> crown -> right base.
        */
-      updateTunnelLights(carLocalX, carLocalZ) {
+      getHorseshoeProfile(inset = 0) {
+        const pts = [];
+        const baseHW = 5.90 - inset;
+        const haunchHW = 6.28 - inset;
+        const springY = 2.95;
+        const crownRise = 5.70 - inset; // 8.65m crown height
+        pts.push({ lat: -baseHW, ht: -0.45 });
+        pts.push({ lat: -(baseHW + haunchHW) * 0.5, ht: 1.25 });
+        pts.push({ lat: -haunchHW, ht: springY });
+        const archSegs = 16;
+        for (let k = 1; k < archSegs; k++) {
+          const ang = Math.PI - (k / archSegs) * Math.PI;
+          pts.push({
+            lat: Math.cos(ang) * haunchHW,
+            ht: springY + Math.sin(ang) * crownRise
+          });
+        }
+        pts.push({ lat: haunchHW, ht: springY });
+        pts.push({ lat: (baseHW + haunchHW) * 0.5, ht: 1.25 });
+        pts.push({ lat: baseHW, ht: -0.45 });
+        return pts;
+      },
+
+      /**
+       * Builds ONE continuous weathered tunnel structure (concrete horseshoe shell, offset ribbed
+       * rings, inspection curbs, sodium lamps, haze cones, and open cut-stone portals with voussoirs,
+       * keystone, plaque, ivy, ferns, and exit god rays) spanning sp.s0..sp.s1 across chunks.
+       */
+      buildTunnelGroup(sp) {
+        const group = new THREE.Group();
+        const extraGeos = [];
+        const extraInsts = [];
+        const step = 3.0;
+        const shellStart = sp.s0 + 5.15;
+        const shellEnd = sp.s1 - 5.15;
+        const samples = [];
+        for (let s = sp.s0; s < sp.s1 - 0.01; s += step) {
+          samples.push(this.sampleAtS(s));
+        }
+        samples.push(this.sampleAtS(sp.s1));
+
+        const shellSamples = [];
+        for (let s = shellStart; s < shellEnd - 0.01; s += step) {
+          shellSamples.push(this.sampleAtS(s));
+        }
+        shellSamples.push(this.sampleAtS(shellEnd));
+
+        const profile = this.getHorseshoeProfile(0);
+        const pLen = profile.length;
+        // Precompute arc-length parameter around profile for clean concrete PBR UV mapping
+        const pArc = [0];
+        for (let k = 1; k < pLen; k++) {
+          pArc.push(pArc[k - 1] + Math.hypot(profile[k].lat - profile[k - 1].lat, profile[k].ht - profile[k - 1].ht));
+        }
+        const totalArc = pArc[pLen - 1];
+
+        // 1. Continuous hollow horseshoe-arch concrete lining (FrontSide inward normals, zero overlap with stone throats)
+        const shPos = [];
+        const shUvs = [];
+        const shCol = [];
+        const shIdx = [];
+        const trng = createRng(Math.round(sp.s0) * 31 + WORLD_SEED);
+        for (let i = 0; i < shellSamples.length; i++) {
+          const p = shellSamples[i];
+          const vT = (p.s - sp.s0) * 0.14;
+          const dampPatch = 0.84 + fbm2D(p.s * 0.055, 4.2, 2, WORLD_SEED + 901) * 0.22;
+          for (let k = 0; k < pLen; k++) {
+            const pr = profile[k];
+            shPos.push(p.x + p.nx * pr.lat, p.y + pr.ht, p.z + p.nz * pr.lat);
+            shUvs.push((pArc[k] / totalArc) * 4.0, vT);
+            // Vertex AO & grime: deeper dark soot near road base & curb corners, damp streaks higher up
+            const baseGrime = smoothstep(-0.3, 2.1, pr.ht);
+            const cornerAO = 0.56 + 0.44 * baseGrime;
+            const c = cornerAO * dampPatch;
+            shCol.push(c * 0.96, c * 0.95, c * 0.92);
+          }
+          if (i < shellSamples.length - 1) {
+            const r0 = i * pLen;
+            const r1 = (i + 1) * pLen;
+            for (let k = 0; k < pLen - 1; k++) {
+              // Forward x Profile = INWARD FrontSide normal!
+              shIdx.push(r0 + k, r1 + k, r0 + k + 1, r0 + k + 1, r1 + k, r1 + k + 1);
+            }
+          }
+        }
+        const shellGeo = new THREE.BufferGeometry();
+        shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shPos, 3));
+        shellGeo.setAttribute('uv', new THREE.Float32BufferAttribute(shUvs, 2));
+        shellGeo.setAttribute('color', new THREE.Float32BufferAttribute(shCol, 3));
+        shellGeo.setIndex(shIdx);
+        shellGeo.computeVertexNormals();
+        shellGeo.computeBoundingSphere();
+        const shellMesh = new THREE.Mesh(shellGeo, this.tunnelLiningMat);
+        shellMesh.receiveShadow = true;
+        group.add(shellMesh);
+        extraGeos.push(shellGeo);
+
+        // 2. Physically offset ribbed arch segments every 20m (strictly inward 0.16m, closed bevel faces)
+        const ribOuter = this.getHorseshoeProfile(0.0);
+        const ribInner = this.getHorseshoeProfile(0.18);
+        const ribPos = [];
+        const ribUvs = [];
+        const ribCol = [];
+        const ribIdx = [];
+        for (let s = sp.s0 + 10; s <= sp.s1 - 10; s += 20) {
+          const pA = this.sampleAtS(s - 0.34);
+          const pB = this.sampleAtS(s - 0.22);
+          const pC = this.sampleAtS(s + 0.22);
+          const pD = this.sampleAtS(s + 0.34);
+          const rings = [
+            { p: pA, prof: ribOuter, uV: 0.0, shade: 0.72 },
+            { p: pB, prof: ribInner, uV: 0.08, shade: 0.90 },
+            { p: pC, prof: ribInner, uV: 0.24, shade: 0.90 },
+            { p: pD, prof: ribOuter, uV: 0.32, shade: 0.72 }
+          ];
+          const baseV = ribPos.length / 3;
+          for (let r = 0; r < rings.length; r++) {
+            const rg = rings[r];
+            for (let k = 0; k < pLen; k++) {
+              const pr = rg.prof[k];
+              ribPos.push(rg.p.x + rg.p.nx * pr.lat, rg.p.y + pr.ht, rg.p.z + rg.p.nz * pr.lat);
+              ribUvs.push((pArc[k] / totalArc) * 4.0, rg.uV);
+              const g = (0.58 + 0.42 * smoothstep(0.0, 2.2, pr.ht)) * rg.shade;
+              ribCol.push(g, g * 0.99, g * 0.96);
+            }
+          }
+          for (let r = 0; r < rings.length - 1; r++) {
+            const row0 = baseV + r * pLen;
+            const row1 = baseV + (r + 1) * pLen;
+            for (let k = 0; k < pLen - 1; k++) {
+              ribIdx.push(row0 + k, row1 + k, row0 + k + 1, row0 + k + 1, row1 + k, row1 + k + 1);
+            }
+          }
+        }
+        if (ribPos.length > 0) {
+          const ribGeo = new THREE.BufferGeometry();
+          ribGeo.setAttribute('position', new THREE.Float32BufferAttribute(ribPos, 3));
+          ribGeo.setAttribute('uv', new THREE.Float32BufferAttribute(ribUvs, 2));
+          ribGeo.setAttribute('color', new THREE.Float32BufferAttribute(ribCol, 3));
+          ribGeo.setIndex(ribIdx);
+          ribGeo.computeVertexNormals();
+          ribGeo.computeBoundingSphere();
+          const ribMesh = new THREE.Mesh(ribGeo, this.tunnelRibMat);
+          ribMesh.receiveShadow = true;
+          group.add(ribMesh);
+          extraGeos.push(ribGeo);
+        }
+
+        // 3. Continuous side inspection curbs meeting wet asphalt cleanly (lat ±4.60..±6.10, top y +0.44m)
+        const curbPos = [];
+        const curbUvs = [];
+        const curbCol = [];
+        const curbIdx = [];
+        const curbProfiles = {
+          left: [
+            { lat: -4.58, ht: -0.20, c: 0.72 },
+            { lat: -4.64, ht: 0.42, c: 0.88 },
+            { lat: -4.82, ht: 0.44, c: 0.92 },
+            { lat: -6.02, ht: 0.44, c: 0.70 }
+          ],
+          right: [
+            { lat: 6.02, ht: 0.44, c: 0.70 },
+            { lat: 4.82, ht: 0.44, c: 0.92 },
+            { lat: 4.64, ht: 0.42, c: 0.88 },
+            { lat: 4.58, ht: -0.20, c: 0.72 }
+          ]
+        };
+        for (const sideProf of [curbProfiles.left, curbProfiles.right]) {
+          const cLen = sideProf.length;
+          const baseV = curbPos.length / 3;
+          for (let i = 0; i < samples.length; i++) {
+            const p = samples[i];
+            const vT = (p.s - sp.s0) * 0.16;
+            for (let k = 0; k < cLen; k++) {
+              const cp = sideProf[k];
+              curbPos.push(p.x + p.nx * cp.lat, p.y + cp.ht, p.z + p.nz * cp.lat);
+              curbUvs.push(k / (cLen - 1), vT);
+              curbCol.push(cp.c, cp.c * 0.99, cp.c * 0.96);
+            }
+            if (i < samples.length - 1) {
+              const r0 = baseV + i * cLen;
+              const r1 = baseV + (i + 1) * cLen;
+              for (let k = 0; k < cLen - 1; k++) {
+                curbIdx.push(r0 + k, r0 + k + 1, r1 + k, r0 + k + 1, r1 + k + 1, r1 + k);
+              }
+            }
+          }
+        }
+        const curbGeo = new THREE.BufferGeometry();
+        curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbPos, 3));
+        curbGeo.setAttribute('uv', new THREE.Float32BufferAttribute(curbUvs, 2));
+        curbGeo.setAttribute('color', new THREE.Float32BufferAttribute(curbCol, 3));
+        curbGeo.setIndex(curbIdx);
+        curbGeo.computeVertexNormals();
+        curbGeo.computeBoundingSphere();
+        const curbMesh = new THREE.Mesh(curbGeo, this.tunnelCurbMat);
+        curbMesh.receiveShadow = true;
+        group.add(curbMesh);
+        extraGeos.push(curbGeo);
+
+        // 4. Rhythmic warm amber sodium lamps every 20m along crown + haze cones
+        const lampMats = [];
+        const hazeMats = [];
+        for (let s = sp.s0 + 10; s <= sp.s1 - 10; s += 20) {
+          const p = this.sampleAtS(s);
+          _dummy.position.set(p.x, p.y + 8.38, p.z);
+          _dummy.rotation.set(0, -p.heading, 0);
+          _dummy.scale.set(1, 1, 1);
+          _dummy.updateMatrix();
+          lampMats.push(_dummy.matrix.clone());
+
+          _dummy.position.set(p.x, p.y + 8.28, p.z);
+          _dummy.rotation.set(0, -p.heading, 0);
+          _dummy.scale.set(1, 1, 1);
+          _dummy.updateMatrix();
+          hazeMats.push(_dummy.matrix.clone());
+        }
+        if (lampMats.length > 0) {
+          const housingInst = new THREE.InstancedMesh(this.tunnelLampHousingGeo, this.tunnelLampHousingMat, lampMats.length);
+          const glowInst = new THREE.InstancedMesh(this.tunnelLampGlowGeo, this.tunnelLampMat, lampMats.length);
+          const hazeInst = new THREE.InstancedMesh(this.tunnelHazeConeGeo, this.tunnelLampHazeMat, hazeMats.length);
+          for (let i = 0; i < lampMats.length; i++) {
+            housingInst.setMatrixAt(i, lampMats[i]);
+            glowInst.setMatrixAt(i, lampMats[i]);
+            hazeInst.setMatrixAt(i, hazeMats[i]);
+          }
+          housingInst.instanceMatrix.needsUpdate = true;
+          glowInst.instanceMatrix.needsUpdate = true;
+          hazeInst.instanceMatrix.needsUpdate = true;
+          housingInst.computeBoundingSphere();
+          glowInst.computeBoundingSphere();
+          hazeInst.computeBoundingSphere();
+          group.add(housingInst, glowInst, hazeInst);
+          extraInsts.push(housingInst, glowInst, hazeInst);
+        }
+
+        // 5. Open Hand-Cut Stone Portals at s0 and s1 (explicit radial spandrels — zero Shape.holes!)
+        const portalNames = [
+          ['霧嶺トンネル', 'KIRI-MINE TUNNEL'],
+          ['白雲トンネル', 'SHIRAKUMO TUNNEL'],
+          ['青葉山隧道', 'AOBAYAMA TUNNEL'],
+          ['翠渓トンネル', 'SUIKEI TUNNEL']
+        ];
+        const nameIdx = Math.abs(Math.floor(sp.s0 / 400)) % portalNames.length;
+        const [nameJa, nameRomaji] = portalNames[nameIdx];
+        const lenM = Math.round(sp.s1 - sp.s0);
+        const plaqueKey = `${nameJa}-${lenM}`;
+        let plaqueMat = this.tunnelPlaqueMats.get(plaqueKey);
+        if (!plaqueMat) {
+          plaqueMat = this.createTunnelPlaqueMaterial(nameJa, nameRomaji, lenM);
+          this.tunnelPlaqueMats.set(plaqueKey, plaqueMat);
+        }
+
+        const exitKeys = [];
+        for (const endS of [sp.s0, sp.s1]) {
+          const isStart = endS === sp.s0;
+          const pp = this.sampleAtS(endS);
+          const sign = isStart ? 1 : -1;
+
+          // Local portal frame: +Z strictly outward into open air, +X right, +Y up
+          const pGroup = new THREE.Group();
+          pGroup.position.set(pp.x, pp.y, pp.z);
+          pGroup.rotation.y = isStart ? -pp.heading : (-pp.heading + Math.PI);
+
+          // Inner ring = horseshoe opening (+0.08m behind lining lip so zero seams)
+          // Outer border = rectangular masonry headwall spanning ±14.8m, y = -2.2..12.2m
+          const archSteps = 18;
+          const inPts = [];
+          const outPts = [];
+          for (let k = 0; k <= archSteps; k++) {
+            let ix, iy;
+            if (k < 2) {
+              const t = k / 2;
+              ix = lerp(-5.90, -6.28, t);
+              iy = lerp(-0.45, 2.95, t);
+            } else if (k <= 16) {
+              const ang = Math.PI - ((k - 2) / 14) * Math.PI;
+              ix = Math.cos(ang) * 6.28;
+              iy = 2.95 + Math.sin(ang) * 5.70;
+            } else {
+              const t = (k - 16) / 2;
+              ix = lerp(6.28, 5.90, t);
+              iy = lerp(2.95, -0.45, t);
+            }
+            inPts.push({ x: ix, y: iy });
+
+            // Map k cleanly onto rectangular outer frame perimeter (-14.8,-2.2) -> (-14.8,12.2) -> (14.8,12.2) -> (14.8,-2.2)
+            let ox, oy;
+            if (k <= 2) {
+              ox = -14.8;
+              oy = lerp(-2.2, 5.2, k / 2);
+            } else if (k <= 4) {
+              ox = -14.8;
+              oy = lerp(5.2, 12.2, (k - 2) / 2);
+            } else if (k <= 14) {
+              ox = lerp(-14.8, 14.8, (k - 4) / 10);
+              oy = 12.2;
+            } else if (k <= 16) {
+              ox = 14.8;
+              oy = lerp(12.2, 5.2, (k - 14) / 2);
+            } else {
+              ox = 14.8;
+              oy = lerp(5.2, -2.2, (k - 16) / 2);
+            }
+            outPts.push({ x: ox, y: oy });
+          }
+
+          const spPos = [];
+          const spUvs = [];
+          const spCol = [];
+          const spIdx = [];
+          const addSpQuad = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, colA, colB, colC, colD) => {
+            const b = spPos.length / 3;
+            spPos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+            spUvs.push(ax * 0.08, ay * 0.08, bx * 0.08, by * 0.08, cx * 0.08, cy * 0.08, dx * 0.08, dy * 0.08);
+            const pushC = (c) => spCol.push(c[0], c[1], c[2]);
+            pushC(colA); pushC(colB); pushC(colC); pushC(colD);
+            spIdx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+          };
+          const mossAt = (x, y) => {
+            const topW = smoothstep(8.8, 12.2, y);
+            const botW = 1.0 - smoothstep(-1.8, 1.8, y);
+            const edgeW = smoothstep(10.0, 15.0, Math.abs(x));
+            const stain = Math.max(0, Math.sin(x * 0.9) * 0.14);
+            const m = Math.min(0.62, topW * 0.38 + botW * 0.25 + edgeW * 0.22);
+            const base = 1.0 - stain - botW * 0.20;
+            return [base * (1 - m * 0.32), base * (1 - m * 0.05), base * (1 - m * 0.45)];
+          };
+
+          const zFront = 0.0;
+          const zBack = -5.45;
+          for (let k = 0; k < archSteps; k++) {
+            const i0 = inPts[k], i1 = inPts[k + 1];
+            const o0 = outPts[k], o1 = outPts[k + 1];
+            // Front stone headwall face (+Z outward normal)
+            addSpQuad(
+              i0.x, i0.y, zFront,
+              i1.x, i1.y, zFront,
+              o1.x, o1.y, zFront,
+              o0.x, o0.y, zFront,
+              mossAt(i0.x, i0.y), mossAt(i1.x, i1.y), mossAt(o1.x, o1.y), mossAt(o0.x, o0.y)
+            );
+            // Deep stone collar throat wall around arch opening (inward normal, flares +4cm at back to avoid any z-overlap)
+            addSpQuad(
+              i0.x * 1.006, i0.y * 1.004, zBack,
+              i1.x * 1.006, i1.y * 1.004, zBack,
+              i1.x, i1.y, zFront,
+              i0.x, i0.y, zFront,
+              [0.64, 0.63, 0.60], [0.64, 0.63, 0.60], mossAt(i1.x, i1.y), mossAt(i0.x, i0.y)
+            );
+            // Outer earth-retaining cap (top & sides burying into mountain massif)
+            addSpQuad(
+              o0.x, o0.y, zFront,
+              o1.x, o1.y, zFront,
+              o1.x, o1.y, zBack,
+              o0.x, o0.y, zBack,
+              mossAt(o0.x, o0.y), mossAt(o1.x, o1.y), [0.52, 0.60, 0.42], [0.52, 0.60, 0.42]
+            );
+          }
+
+          // Projecting top stone parapet cornice + flared mossy retaining wing walls
+          const cornicePts = [
+            [-15.2, 11.45, 0.46], [15.2, 11.45, 0.46], [15.2, 12.35, 0.46], [-15.2, 12.35, 0.46]
+          ];
+          addSpQuad(
+            cornicePts[0][0], cornicePts[0][1], cornicePts[0][2],
+            cornicePts[1][0], cornicePts[1][1], cornicePts[1][2],
+            cornicePts[2][0], cornicePts[2][1], cornicePts[2][2],
+            cornicePts[3][0], cornicePts[3][1], cornicePts[3][2],
+            [0.82, 0.85, 0.74], [0.82, 0.85, 0.74], [0.66, 0.78, 0.56], [0.66, 0.78, 0.56]
+          );
+          addSpQuad(
+            -15.2, 12.35, 0.46, 15.2, 12.35, 0.46, 15.2, 12.35, -5.2, -15.2, 12.35, -5.2,
+            [0.64, 0.78, 0.52], [0.64, 0.78, 0.52], [0.56, 0.70, 0.45], [0.56, 0.70, 0.45]
+          );
+          addSpQuad(
+            -15.2, 11.45, 0.0, 15.2, 11.45, 0.0, 15.2, 11.45, 0.46, -15.2, 11.45, 0.46,
+            [0.52, 0.52, 0.50], [0.52, 0.52, 0.50], [0.76, 0.78, 0.70], [0.76, 0.78, 0.70]
+          );
+
+          // Flared left/right mossy retaining wing walls angling out into hillside
+          for (const side of [-1, 1]) {
+            const xIn = side * 14.5;
+            const xOut = side * 20.5;
+            const zWing = 4.8;
+            const hTopIn = 11.4;
+            const hTopOut = 3.6;
+            const hBot = -2.6;
+            if (side > 0) {
+              addSpQuad(xIn, hBot, 0.0, xOut, hBot, zWing, xOut, hTopOut, zWing, xIn, hTopIn, 0.0,
+                [0.62, 0.70, 0.54], [0.58, 0.68, 0.50], [0.66, 0.78, 0.54], [0.78, 0.84, 0.68]);
+              addSpQuad(xIn, hTopIn, 0.0, xOut, hTopOut, zWing, xOut, hTopOut, zWing - 2.4, xIn, hTopIn, -2.4,
+                [0.66, 0.78, 0.54], [0.60, 0.72, 0.48], [0.54, 0.66, 0.42], [0.58, 0.70, 0.48]);
+            } else {
+              addSpQuad(xOut, hBot, zWing, xIn, hBot, 0.0, xIn, hTopIn, 0.0, xOut, hTopOut, zWing,
+                [0.58, 0.68, 0.50], [0.62, 0.70, 0.54], [0.78, 0.84, 0.68], [0.66, 0.78, 0.54]);
+              addSpQuad(xOut, hTopOut, zWing, xIn, hTopIn, 0.0, xIn, hTopIn, -2.4, xOut, hTopOut, zWing - 2.4,
+                [0.60, 0.72, 0.48], [0.66, 0.78, 0.54], [0.58, 0.70, 0.48], [0.54, 0.66, 0.42]);
+            }
+          }
+
+          const spGeo = new THREE.BufferGeometry();
+          spGeo.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+          spGeo.setAttribute('uv', new THREE.Float32BufferAttribute(spUvs, 2));
+          spGeo.setAttribute('color', new THREE.Float32BufferAttribute(spCol, 3));
+          spGeo.setIndex(spIdx);
+          spGeo.computeVertexNormals();
+          spGeo.computeBoundingSphere();
+          const spMesh = new THREE.Mesh(spGeo, this.tunnelPortalMat);
+          spMesh.castShadow = true;
+          spMesh.receiveShadow = true;
+          pGroup.add(spMesh);
+          extraGeos.push(spGeo);
+
+          // Hand-cut stone voussoir wedge blocks + prominent crown keystone
+          const vCount = 19;
+          const vGeos = [];
+          for (let k = 0; k < vCount; k++) {
+            const isKeystone = k === Math.floor(vCount / 2);
+            const tA = k / vCount;
+            const tB = (k + 1) / vCount;
+            const pA = inPts[Math.min(archSteps, Math.round(tA * archSteps))];
+            const pB = inPts[Math.min(archSteps, Math.round(tB * archSteps))];
+            const mx = (pA.x + pB.x) * 0.5;
+            const my = (pA.y + pB.y) * 0.5;
+            const dx = pB.x - pA.x;
+            const dy = pB.y - pA.y;
+            const segL = Math.max(0.55, Math.hypot(dx, dy));
+            // Outward radial normal away from arch center (0, 2.95)
+            const rLen = Math.max(0.1, Math.hypot(mx, my - 2.95));
+            const rnx = mx / rLen;
+            const rny = (my - 2.95) / rLen;
+            const thick = isKeystone ? 1.32 : (0.94 + ((k % 2) * 0.14));
+            const depth = isKeystone ? 0.56 : (0.34 + ((k % 3) * 0.05));
+            const blk = new THREE.BoxGeometry(segL * 0.96, thick, depth);
+            // Vertex color per voussoir block for alternating hand-cut stone tonal variation
+            const tone = isKeystone ? 1.12 : (0.82 + ((k * 37) % 5) * 0.06);
+            const bPos = blk.attributes.position;
+            const bCol = new Float32Array(bPos.count * 3);
+            for (let vi = 0; vi < bPos.count; vi++) {
+              bCol[vi * 3] = tone * 0.98;
+              bCol[vi * 3 + 1] = tone * 0.96;
+              bCol[vi * 3 + 2] = tone * 0.92;
+            }
+            blk.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
+            const angle = Math.atan2(dy, dx);
+            blk.rotateZ(angle);
+            blk.translate(mx + rnx * (thick * 0.45), my + rny * (thick * 0.45), depth * 0.35);
+            vGeos.push(blk);
+          }
+          const vMerged = mergeGeometries(vGeos, false);
+          for (const g of vGeos) g.dispose();
+          if (vMerged) {
+            vMerged.computeBoundingSphere();
+            const vMesh = new THREE.Mesh(vMerged, this.tunnelVoussoirMat);
+            vMesh.castShadow = true;
+            vMesh.receiveShadow = true;
+            pGroup.add(vMesh);
+            extraGeos.push(vMerged);
+          }
+
+          // Engraved tunnel name plaque centered above keystone
+          const plaqueGeo = new THREE.BoxGeometry(3.8, 0.92, 0.16);
+          const plaqueMesh = new THREE.Mesh(plaqueGeo, plaqueMat);
+          plaqueMesh.position.set(0, 10.45, 0.18);
+          pGroup.add(plaqueMesh);
+          extraGeos.push(plaqueGeo);
+
+          // Hanging ivy strands draping from upper parapet & brow corners (strictly clear of headroom)
+          const vineGeos = [];
+          for (let vi = 0; vi < 10; vi++) {
+            const vx = lerp(-12.2, 12.2, vi / 9) + (trng() - 0.5) * 0.8;
+            // Above center arch keep ivy above crown (+9.3m..11.8m), deeper drapes on outer wings
+            const nearCenter = Math.abs(vx) < 7.2;
+            const vLen = nearCenter ? (1.2 + trng() * 1.1) : (2.2 + trng() * 2.4);
+            const vy = nearCenter ? 11.4 : (10.6 + trng() * 0.8);
+            const card = new THREE.PlaneGeometry(0.85, vLen, 1, 3);
+            card.translate(0, -vLen * 0.5, 0);
+            card.rotateY((vi % 2) * 0.4 - 0.2);
+            card.translate(vx, vy, 0.44 + trng() * 0.12);
+            vineGeos.push(card);
+          }
+          const vineMerged = mergeGeometries(vineGeos, false);
+          for (const g of vineGeos) g.dispose();
+          if (vineMerged) {
+            const vineMesh = new THREE.Mesh(vineMerged, this.tunnelPortalVineMat);
+            pGroup.add(vineMesh);
+            extraGeos.push(vineMerged);
+          }
+
+          // Ferns nestled on portal cornice & wing-wall shoulders
+          const fernGeos = [];
+          const fernSpots = [
+            [-13.5, 12.25, -0.3], [-10.5, 12.25, -0.2], [10.5, 12.25, -0.2], [13.5, 12.25, -0.3],
+            [-15.8, 8.8, 1.4], [-17.4, 6.2, 2.8], [15.8, 8.8, 1.4], [17.4, 6.2, 2.8],
+            [-7.6, 0.0, 0.9], [7.6, 0.0, 0.9]
+          ];
+          for (let fi = 0; fi < fernSpots.length; fi++) {
+            const [fx, fy, fz] = fernSpots[fi];
+            for (const ang of [0, Math.PI * 0.48]) {
+              const fg = new THREE.PlaneGeometry(1.55, 1.25);
+              fg.translate(0, 0.55, 0);
+              fg.rotateY(ang + fi * 0.6);
+              fg.translate(fx, fy, fz);
+              fernGeos.push(fg);
+            }
+          }
+          const fernMerged = mergeGeometries(fernGeos, false);
+          for (const g of fernGeos) g.dispose();
+          if (fernMerged) {
+            const fernMesh = new THREE.Mesh(fernMerged, this.tunnelPortalFernMat);
+            pGroup.add(fernMesh);
+            extraGeos.push(fernMerged);
+          }
+
+          // Subtle luminous exit air-glow + volumetric god rays streaming into tunnel from open mouth
+          const exitMat = this.tunnelExitGlowMat.clone();
+          const exitDiscGeo = new THREE.PlaneGeometry(13.6, 9.6);
+          const exitDisc = new THREE.Mesh(exitDiscGeo, exitMat);
+          exitDisc.position.set(0, 4.1, -0.3);
+          exitDisc.visible = false;
+          pGroup.add(exitDisc);
+          extraGeos.push(exitDiscGeo);
+
+          const rayMat = this.tunnelRayMat.clone();
+          const rayGroup = new THREE.Group();
+          const rayGeos = [];
+          for (let ri = 0; ri < 4; ri++) {
+            const rx = lerp(-3.1, 3.1, ri / 3);
+            const rPlane = new THREE.PlaneGeometry(3.4, 24.0);
+            rPlane.translate(0, -12.0, 0);
+            rPlane.rotateX(1.12); // Angle downward & strictly INTO the tunnel (-Z local)
+            rPlane.rotateZ((ri - 1.5) * 0.09);
+            rPlane.translate(rx, 7.6, -1.0);
+            rayGeos.push(rPlane);
+          }
+          const rayMerged = mergeGeometries(rayGeos, false);
+          for (const g of rayGeos) g.dispose();
+          if (rayMerged) {
+            const rayMesh = new THREE.Mesh(rayMerged, rayMat);
+            rayGroup.add(rayMesh);
+            extraGeos.push(rayMerged);
+          }
+          rayGroup.visible = false;
+          pGroup.add(rayGroup);
+
+          this.activeExitGlows.set(endS, { disc: exitDisc, discMat: exitMat, rays: rayGroup, rayMat });
+          exitKeys.push(endS);
+
+          group.add(pGroup);
+          void sign;
+        }
+
+        group.position.set(-worldOrigin.x, 0, -worldOrigin.z);
+        this.group.add(group);
+        const rec = { s0: sp.s0, s1: sp.s1, group, extraGeos, extraInsts, exitKeys };
+        this.activeTunnels.set(sp.s0, rec);
+        return rec;
+      },
+
+      disposeTunnelGroup(rec) {
+        if (!rec) return;
+        this.group.remove(rec.group);
+        if (rec.extraGeos) {
+          for (let i = 0; i < rec.extraGeos.length; i++) rec.extraGeos[i].dispose();
+        }
+        if (rec.extraInsts) {
+          for (let i = 0; i < rec.extraInsts.length; i++) rec.extraInsts[i].dispose();
+        }
+        if (rec.exitKeys && this.activeExitGlows) {
+          for (let i = 0; i < rec.exitKeys.length; i++) {
+            const eg = this.activeExitGlows.get(rec.exitKeys[i]);
+            if (eg) {
+              if (eg.discMat) eg.discMat.dispose();
+              if (eg.rayMat) eg.rayMat.dispose();
+              this.activeExitGlows.delete(rec.exitKeys[i]);
+            }
+          }
+        }
+        this.activeTunnels.delete(rec.s0);
+      },
+
+      syncTunnelsAroundS(carS) {
+        if (!this.activeTunnels) return;
+        const slot = getRegionSlotAtS(carS);
+        const needed = new Map();
+        for (let idx = Math.max(0, slot.idx - 2); idx <= slot.idx + 3; idx++) {
+          const spans = getSpecialSpansForSlot(idx);
+          for (let i = 0; i < spans.length; i++) {
+            const sp = spans[i];
+            if (sp.type !== 'tunnel') continue;
+            if (sp.s1 >= carS - 550 && sp.s0 <= carS + 750) {
+              needed.set(sp.s0, sp);
+            }
+          }
+        }
+        for (const [s0, rec] of Array.from(this.activeTunnels.entries())) {
+          if (!needed.has(s0)) this.disposeTunnelGroup(rec);
+        }
+        for (const [s0, sp] of needed.entries()) {
+          if (!this.activeTunnels.has(s0)) {
+            this.extendBackward(sp.s0 - 60);
+            this.extendForward(sp.s1 + 60);
+            this.buildTunnelGroup(sp);
+          }
+        }
+      },
+
+      /**
+       * Keeps 4 pooled warm sodium PointLights smoothly fading between nearest lamps (zero popping),
+       * updates exit volumetric god rays / portal glow, and animates drifting dust motes & water drips.
+       */
+      updateTunnelLights(carLocalX, carLocalZ, dt = 0.016, elapsed = 0) {
         if (!this.tunnelLights || this.tunnelLights.length === 0) return;
         const carWX = worldOrigin.x + carLocalX;
         const carWZ = worldOrigin.z + carLocalZ;
         const nearest = this.queryNearest(carWX, carWZ);
         const tun = getTunnelSpanFactor(nearest.s);
 
-        // Update exit-light glow discs for any loaded tunnel portals
+        const isNight = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.25);
+        const rayTint = isNight
+          ? 0x6f98da
+          : (typeof todCurrent !== 'undefined' && todCurrent.elevation < 10 ? 0xffd5a2 : 0xfff5dc);
+
+        // Update exit-light glow + god-rays for loaded portals
         if (this.activeExitGlows && this.activeExitGlows.size > 0) {
-          const dayTint = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.25)
-            ? 0x7ea0d8
-            : (typeof todCurrent !== 'undefined' && todCurrent.elevation < 10 ? 0xffdfc0 : 0xfff8e6);
-          for (const [endS, mesh] of this.activeExitGlows) {
+          for (const [endS, eg] of this.activeExitGlows) {
             if (!tun.span || tun.bore < 0.02 || endS < tun.span.s0 - 1 || endS > tun.span.s1 + 1) {
-              mesh.visible = false;
+              eg.disc.visible = false;
+              eg.rays.visible = false;
               continue;
             }
             const distToExit = Math.abs(endS - nearest.s);
-            // Smoothly brighten from faint pinhole far inside bore up to dazzling daylight at mouth
-            const approach = 1.0 - smoothstep(10, 260, distToExit);
-            const fadeOutMouth = smoothstep(1.5, 14.0, distToExit);
-            const isNight = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.25);
-            const maxOp = isNight ? 0.22 : 0.88;
-            mesh.visible = approach * fadeOutMouth > 0.02;
-            mesh.material.color.setHex(dayTint);
-            mesh.material.opacity = approach * fadeOutMouth * maxOp * tun.bore;
+            const approach = 1.0 - smoothstep(12, 260, distToExit);
+            const nearMouthFade = smoothstep(2.0, 16.0, distToExit);
+            const rayFade = smoothstep(5.0, 22.0, distToExit) * (1.0 - smoothstep(38, 220, distToExit));
+            const maxDiscOp = isNight ? 0.14 : 0.34;
+            const maxRayOp = isNight ? 0.12 : 0.26;
+            const dOp = approach * nearMouthFade * maxDiscOp * tun.bore;
+            const rOp = rayFade * maxRayOp * tun.bore;
+
+            eg.disc.visible = dOp > 0.01;
+            eg.discMat.color.setHex(rayTint);
+            eg.discMat.opacity = dOp;
+
+            eg.rays.visible = rOp > 0.01;
+            eg.rayMat.color.setHex(rayTint);
+            eg.rayMat.opacity = rOp;
           }
         }
 
@@ -3434,16 +4251,91 @@
           for (let i = 0; i < this.tunnelLights.length; i++) {
             this.tunnelLights[i].intensity = 0;
           }
+          if (this.tunnelBounceLight) this.tunnelBounceLight.intensity = 0;
+          if (this.tunnelDustSystem) this.tunnelDustSystem.points.visible = false;
+          if (this.tunnelDripSystem) this.tunnelDripSystem.mesh.visible = false;
           return;
         }
+
         const sp = tun.span;
-        const offsets = [-14, 14, 42];
-        const glowBase = (typeof todCurrent !== 'undefined' && todCurrent.skyOpacity < 0.35 ? 30.0 : 22.0) * tun.bore;
+        // Pick the 4 nearest 20m lamp positions and smoothly fade by distance so lamps never pop!
+        const firstLampS = sp.s0 + 10;
+        const lastLampS = sp.s1 - 10;
+        const baseLampIdx = Math.floor((nearest.s - firstLampS) / 20);
+        const candidates = [];
+        for (let k = baseLampIdx - 2; k <= baseLampIdx + 3; k++) {
+          const ls = firstLampS + k * 20;
+          if (ls >= firstLampS - 1 && ls <= lastLampS + 1) {
+            candidates.push({ ls, d: Math.abs(ls - nearest.s) });
+          }
+        }
+        candidates.sort((a, b) => a.d - b.d);
+
+        const glowBase = (isNight ? 36.0 : 28.0) * Math.max(0.25, tun.bore);
         for (let i = 0; i < this.tunnelLights.length; i++) {
-          const ls = THREE.MathUtils.clamp(nearest.s + offsets[i], sp.s0 + 6, sp.s1 - 6);
-          const p = this.sampleAtS(ls);
-          this.tunnelLights[i].position.set(p.x - worldOrigin.x, p.y + 6.5, p.z - worldOrigin.z);
-          this.tunnelLights[i].intensity = glowBase * (i === 1 ? 1.05 : 0.85);
+          const pt = this.tunnelLights[i];
+          if (i < candidates.length) {
+            const c = candidates[i];
+            const fade = 1.0 - smoothstep(22, 52, c.d);
+            const p = this.sampleAtS(c.ls);
+            pt.position.set(p.x - worldOrigin.x, p.y + 7.45, p.z - worldOrigin.z);
+            pt.intensity = glowBase * fade;
+          } else {
+            pt.intensity = 0;
+          }
+        }
+
+        if (this.tunnelBounceLight) {
+          const bp = this.sampleAtS(THREE.MathUtils.clamp(nearest.s + 10, sp.s0 + 4, sp.s1 - 4));
+          this.tunnelBounceLight.position.set(bp.x - worldOrigin.x, bp.y + 4.4, bp.z - worldOrigin.z);
+          this.tunnelBounceLight.intensity = (isNight ? 6.2 : 4.5) * tun.bore;
+        }
+
+        // Update floating illuminated dust motes inside active tunnel bore
+        if (this.tunnelDustSystem && tun.bore > 0.08) {
+          const ds = this.tunnelDustSystem;
+          ds.points.visible = true;
+          ds.points.material.opacity = 0.42 * tun.bore;
+          for (let i = 0; i < ds.count; i++) {
+            const sd = ds.seeds[i];
+            const wS = THREE.MathUtils.clamp(
+              nearest.s - 10 + (((sd.sOff + elapsed * sd.speed * 1.4) % 68 + 68) % 68),
+              sp.s0 + 1.5, sp.s1 - 1.5
+            );
+            const p = this.sampleAtS(wS);
+            const lx = sd.lat + Math.sin(elapsed * 0.5 + sd.phase) * 0.55;
+            const ly = sd.ht + Math.cos(elapsed * 0.7 + sd.phase) * 0.35;
+            ds.pos[i * 3] = (p.x - worldOrigin.x) + p.nx * lx;
+            ds.pos[i * 3 + 1] = p.y + ly;
+            ds.pos[i * 3 + 2] = (p.z - worldOrigin.z) + p.nz * lx;
+          }
+          ds.geo.attributes.position.needsUpdate = true;
+        } else if (this.tunnelDustSystem) {
+          this.tunnelDustSystem.points.visible = false;
+        }
+
+        // Occasional glistening water drips along tunnel edges
+        if (this.tunnelDripSystem && tun.bore > 0.12) {
+          const dr = this.tunnelDripSystem;
+          dr.mesh.visible = true;
+          for (let i = 0; i < dr.count; i++) {
+            const sd = dr.seeds[i];
+            const cycle = (elapsed * sd.speed + sd.phase) % 1.0;
+            const wS = THREE.MathUtils.clamp(
+              nearest.s - 8 + (((sd.sOff % 56) + 56) % 56),
+              sp.s0 + 3, sp.s1 - 3
+            );
+            const p = this.sampleAtS(wS);
+            const yDrop = lerp(7.6, 0.45, cycle * cycle);
+            _dummy.position.set((p.x - worldOrigin.x) + p.nx * sd.lat, p.y + yDrop, (p.z - worldOrigin.z) + p.nz * sd.lat);
+            _dummy.rotation.set(0, 0, 0);
+            _dummy.scale.set(1, 0.7 + cycle * 0.8, 1);
+            _dummy.updateMatrix();
+            dr.mesh.setMatrixAt(i, _dummy.matrix);
+          }
+          dr.mesh.instanceMatrix.needsUpdate = true;
+        } else if (this.tunnelDripSystem) {
+          this.tunnelDripSystem.mesh.visible = false;
         }
       },
 
@@ -3451,6 +4343,17 @@
         for (const ch of Array.from(this.chunks.values())) {
           this.disposeRoadChunk(ch);
         }
+        if (this.activeTunnels) {
+          for (const rec of Array.from(this.activeTunnels.values())) {
+            this.disposeTunnelGroup(rec);
+          }
+        }
+        if (this.activeExitGlows) this.activeExitGlows.clear();
+        if (this.tunnelLights) {
+          for (let i = 0; i < this.tunnelLights.length; i++) this.tunnelLights[i].intensity = 0;
+        }
+        if (this.tunnelBounceLight) this.tunnelBounceLight.intensity = 0;
+
         this.samples = [];
         this.lastCenterIdx = null;
 
@@ -3680,10 +4583,11 @@
         const extraInsts = [];
         const chunkGroup = new THREE.Group();
 
-        // Cross-section profile: 3 asphalt vertices (left, crown center, right)
+        // Cross-section profile: 3 asphalt vertices (left, crown center, right) + wetness factor inside/near tunnels
         const positions = [];
         const normals = [];
         const uvs = [];
+        const tunnelWets = [];
         const indices = [];
 
         const crown = 0.05;
@@ -3692,6 +4596,11 @@
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
           const vCoord = (p.s * 0.08);
+          let wet = 0.0;
+          if (p.tunnelSpan) {
+            const sp = p.tunnelSpan;
+            wet = smoothstep(sp.s0 - 16, sp.s0 + 3, p.s) * (1.0 - smoothstep(sp.s1 - 3, sp.s1 + 16, p.s));
+          }
           positions.push(
             p.x - p.nx * ROAD_HALF_WIDTH, p.y + baseLift, p.z - p.nz * ROAD_HALF_WIDTH,
             p.x, p.y + baseLift + crown, p.z,
@@ -3699,6 +4608,7 @@
           );
           normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
           uvs.push(0, vCoord, 0.5, vCoord, 1, vCoord);
+          tunnelWets.push(wet, wet, wet);
 
           if (i < pts.length - 1) {
             const row = i * 3;
@@ -3712,6 +4622,7 @@
         roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
         roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        roadGeo.setAttribute('aTunnelWet', new THREE.Float32BufferAttribute(tunnelWets, 1));
         roadGeo.setIndex(indices);
         roadGeo.computeVertexNormals();
         roadGeo.computeBoundingSphere();
@@ -3721,7 +4632,7 @@
         chunkGroup.add(roadMesh);
 
         // Raised shoulder aprons + subterranean skirt extending down -0.95m into terrain
-        // Skipped only on bridge segments (replaced by concrete deck & curbs)
+        // Skipped on bridge segments and inside tunnels (where concrete inspection curbs meet the asphalt cleanly)
         const skPos = [];
         const skIdx = [];
         const outerW = ROAD_HALF_WIDTH + 1.05;
@@ -3731,7 +4642,7 @@
           for (let i = 0; i < pts.length - 1; i++) {
             const p0 = pts[i];
             const p1 = pts[i + 1];
-            if (p0.isBridge && p1.isBridge) continue;
+            if ((p0.isBridge && p1.isBridge) || (p0.isTunnel && p1.isTunnel)) continue;
             const vBase = skPos.length / 3;
             const pairs = [p0, p1];
             for (let k = 0; k < 2; k++) {
@@ -3943,148 +4854,7 @@
           extraInsts.push(inst);
         }
 
-        // Mountain Pass short concrete arch tunnel (vertical side walls buried below road + arch + extruded portals + ceiling lamps)
-        const tunPos = [];
-        const tunIdx = [];
-        const tunCurbPos = [];
-        const tunCurbIdx = [];
-        const lampMats = [];
-        const archSegs = 16;
-        const archR = 6.05;
-        const wallSpringY = 2.45;
-        const archRise = 5.15;
-
-        // Cross-section profile buried deep (-1.15m) so curving tunnel walls never show gaps or flicker
-        const tunProfile = [
-          { lat: -archR, ht: -1.15 },
-          { lat: -archR, ht: wallSpringY * 0.5 },
-          { lat: -archR, ht: wallSpringY }
-        ];
-        for (let k = 1; k < archSegs; k++) {
-          const ang = Math.PI - (k / archSegs) * Math.PI;
-          tunProfile.push({
-            lat: Math.cos(ang) * archR,
-            ht: wallSpringY + Math.sin(ang) * archRise
-          });
-        }
-        tunProfile.push(
-          { lat: archR, ht: wallSpringY },
-          { lat: archR, ht: wallSpringY * 0.5 },
-          { lat: archR, ht: -1.15 }
-        );
-
-        for (let i = 0; i < pts.length - 1; i++) {
-          const p0 = pts[i];
-          const p1 = pts[i + 1];
-          if (!p0.isTunnel && !p1.isTunnel) continue;
-          const b = tunPos.length / 3;
-          for (let k = 0; k < tunProfile.length; k++) {
-            const pr = tunProfile[k];
-            tunPos.push(
-              p0.x + p0.nx * pr.lat, p0.y + pr.ht, p0.z + p0.nz * pr.lat,
-              p1.x + p1.nx * pr.lat, p1.y + pr.ht, p1.z + p1.nz * pr.lat
-            );
-            if (k < tunProfile.length - 1) {
-              const r0 = b + k * 2;
-              const r1 = r0 + 2;
-              tunIdx.push(r0, r1, r0 + 1, r0 + 1, r1, r1 + 1);
-            }
-          }
-          // Concrete side curb benches inside tunnel base
-          for (let side = -1; side <= 1; side += 2) {
-            const innerLat = side * (ROAD_HALF_WIDTH + 0.15);
-            const outerLat = side * archR;
-            const cTop = baseLift + 0.42;
-            pushQuad(
-              tunCurbPos, tunCurbIdx,
-              p0.x + p0.nx * innerLat, p0.y + cTop, p0.z + p0.nz * innerLat,
-              p0.x + p0.nx * outerLat, p0.y + cTop, p0.z + p0.nz * outerLat,
-              p1.x + p1.nx * outerLat, p1.y + cTop, p1.z + p1.nz * outerLat,
-              p1.x + p1.nx * innerLat, p1.y + cTop, p1.z + p1.nz * innerLat
-            );
-            pushQuad(
-              tunCurbPos, tunCurbIdx,
-              p0.x + p0.nx * innerLat, p0.y - 0.1, p0.z + p0.nz * innerLat,
-              p0.x + p0.nx * innerLat, p0.y + cTop, p0.z + p0.nz * innerLat,
-              p1.x + p1.nx * innerLat, p1.y + cTop, p1.z + p1.nz * innerLat,
-              p1.x + p1.nx * innerLat, p1.y - 0.1, p1.z + p1.nz * innerLat
-            );
-          }
-          // Overhead warm sodium lamps at regular 20m intervals along the curving tunnel
-          if (i % 4 === 0 && p0.isTunnel) {
-            _dummy.position.set(p0.x, p0.y + wallSpringY + archRise - 0.16, p0.z);
-            _dummy.rotation.set(0, -p0.heading, 0);
-            _dummy.scale.set(1, 1, 1);
-            _dummy.updateMatrix();
-            lampMats.push(_dummy.matrix.clone());
-          }
-        }
-        if (tunPos.length > 0) {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.Float32BufferAttribute(tunPos, 3));
-          g.setIndex(tunIdx);
-          g.computeVertexNormals();
-          g.computeBoundingSphere();
-          const m = new THREE.Mesh(g, this.tunnelWallMat);
-          m.castShadow = false;
-          m.receiveShadow = true;
-          chunkGroup.add(m);
-          extraGeos.push(g);
-        }
-        if (tunCurbPos.length > 0) {
-          const cg = new THREE.BufferGeometry();
-          cg.setAttribute('position', new THREE.Float32BufferAttribute(tunCurbPos, 3));
-          cg.setIndex(tunCurbIdx);
-          cg.computeVertexNormals();
-          cg.computeBoundingSphere();
-          const cm = new THREE.Mesh(cg, this.concreteMat);
-          cm.receiveShadow = true;
-          chunkGroup.add(cm);
-          extraGeos.push(cg);
-        }
-        if (lampMats.length > 0) {
-          const inst = new THREE.InstancedMesh(this.tunnelLampGeo, this.tunnelLampMat, lampMats.length);
-          for (let i = 0; i < lampMats.length; i++) inst.setMatrixAt(i, lampMats[i]);
-          inst.instanceMatrix.needsUpdate = true;
-          inst.computeBoundingSphere();
-          chunkGroup.add(inst);
-          extraInsts.push(inst);
-        }
-
-        // Stone masonry arch portals, raised voussoir rings & bright exit glow discs
-        const checkedPortals = new Set();
-        const chunkExitKeys = [];
-        for (const p of pts) {
-          if (!p.tunnelSpan) continue;
-          const sp = p.tunnelSpan;
-          for (const endS of [sp.s0, sp.s1]) {
-            if (endS < sStart || endS >= sEnd || checkedPortals.has(endS)) continue;
-            checkedPortals.add(endS);
-            const pp = this.sampleAtS(endS);
-            const portalMesh = new THREE.Mesh(this.tunnelPortalGeo, this.tunnelPortalMat);
-            portalMesh.position.set(pp.x, pp.y, pp.z);
-            portalMesh.rotation.y = -pp.heading;
-            portalMesh.castShadow = true;
-            portalMesh.receiveShadow = true;
-            chunkGroup.add(portalMesh);
-
-            const voussoirMesh = new THREE.Mesh(this.tunnelVoussoirGeo, this.tunnelVoussoirMat);
-            voussoirMesh.position.set(pp.x, pp.y, pp.z);
-            voussoirMesh.rotation.y = -pp.heading;
-            voussoirMesh.castShadow = true;
-            voussoirMesh.receiveShadow = true;
-            chunkGroup.add(voussoirMesh);
-
-            const exitMat = this.tunnelExitGlowMat.clone();
-            const exitGlow = new THREE.Mesh(this.tunnelExitGlowGeo, exitMat);
-            exitGlow.position.set(pp.x, pp.y, pp.z);
-            exitGlow.rotation.y = -pp.heading;
-            exitGlow.visible = false;
-            chunkGroup.add(exitGlow);
-            this.activeExitGlows.set(endS, exitGlow);
-            chunkExitKeys.push(endS);
-          }
-        }
+        // (Continuous weathered tunnel structures & stone portals are built once per span via syncTunnelsAroundS)
 
         // River Valley meandering water ribbon (passes cleanly beneath river bridges)
         const riverPos = [];
@@ -4273,8 +5043,7 @@
           studAmberInst,
           studWhiteInst,
           extraGeos,
-          extraInsts,
-          chunkExitKeys
+          extraInsts
         };
         this.chunks.set(chunkIdx, ch);
         return ch;
@@ -4288,16 +5057,6 @@
         if (ch.reflInst) ch.reflInst.dispose();
         if (ch.studAmberInst) ch.studAmberInst.dispose();
         if (ch.studWhiteInst) ch.studWhiteInst.dispose();
-        if (ch.chunkExitKeys && this.activeExitGlows) {
-          for (let i = 0; i < ch.chunkExitKeys.length; i++) {
-            const k = ch.chunkExitKeys[i];
-            const mesh = this.activeExitGlows.get(k);
-            if (mesh) {
-              mesh.material.dispose();
-              this.activeExitGlows.delete(k);
-            }
-          }
-        }
         if (ch.extraGeos) {
           for (let i = 0; i < ch.extraGeos.length; i++) ch.extraGeos[i].dispose();
         }
@@ -4311,6 +5070,11 @@
         for (const ch of this.chunks.values()) {
           ch.group.position.set(-worldOrigin.x, 0, -worldOrigin.z);
         }
+        if (this.activeTunnels) {
+          for (const rec of this.activeTunnels.values()) {
+            rec.group.position.set(-worldOrigin.x, 0, -worldOrigin.z);
+          }
+        }
       },
 
       update(carLocalX, carLocalZ, force = false) {
@@ -4321,6 +5085,7 @@
 
         if (!force && centerIdx === this.lastCenterIdx) return;
         this.lastCenterIdx = centerIdx;
+        this.syncTunnelsAroundS(nearest.s);
 
         // Build chunks well ahead so distant hills carry a curving ribbon toward the fog
         for (let i = centerIdx - 2; i <= centerIdx + 4; i++) {
@@ -6058,10 +6823,10 @@
         const insideTunnel = Math.max(carTun.bore, camTun.bore);
 
         if (insideTunnel > 0.01) {
-          // Pull camera cleanly beneath the 7.6m concrete arch & between the ±6.05m tunnel walls
-          const maxCamY = camNearest.y + 4.25;
+          // Pull camera cleanly beneath the 8.65m horseshoe arch & between the ±5.90m concrete lining
+          const maxCamY = camNearest.y + 4.95;
           const minCamY = camNearest.y + 1.35;
-          const safeOffset = THREE.MathUtils.clamp(camNearest.signedOffset, -3.75, 3.75);
+          const safeOffset = THREE.MathUtils.clamp(camNearest.signedOffset, -4.15, 4.15);
           const corrLat = safeOffset - camNearest.signedOffset;
           targetPos.x += camNearest.nx * corrLat * insideTunnel;
           targetPos.z += camNearest.nz * corrLat * insideTunnel;
@@ -6072,7 +6837,7 @@
             targetPos.y = minCamY;
           }
           if (this.mode === 1) {
-            const pull = 5.4 * insideTunnel;
+            const pull = 4.2 * insideTunnel;
             targetPos.x += forwardX * pull;
             targetPos.z += forwardZ * pull;
           }
@@ -8770,10 +9535,18 @@
 
         const isClearOfRoadAndWater = (wx, wz, minRoadDist, riverPad = 4.5, allowOnBridge = false) => {
           const road = RoadSystem.queryNearest(wx, wz);
-          if (road.dist < minRoadDist) return null;
           if (!allowOnBridge && getBridgeFactorAtS(road.s, 10).factor > 0.25) return null;
           const tun = getTunnelSpanFactor(road.s);
-          if (tun.outer > 0.15 && road.dist < ROAD_HALF_WIDTH + 18.0) return null;
+          const roofH = tun.span ? getTerrainHeight(wx, wz) : -9999;
+          const isHighTunnelRidge = Boolean(
+            tun.span &&
+            tun.core > 0.35 &&
+            road.s > tun.span.s0 + 22.0 &&
+            road.s < tun.span.s1 - 22.0 &&
+            roofH > road.y + 17.0
+          );
+          if (!isHighTunnelRidge && road.dist < minRoadDist) return null;
+          if (!isHighTunnelRidge && tun.outer > 0.05 && road.dist < ROAD_HALF_WIDTH + 19.5) return null;
           const river = getRiverInfoAtS(road.s);
           if (river.active) {
             const dRiver = Math.abs(road.signedOffset - river.offset);
@@ -8788,7 +9561,7 @@
           if (coast.active && road.signedOffset > coast.shoreOffset - 2.0) {
             return null;
           }
-          return { road, regionId: getRegionAtS(road.s).id, river };
+          return { road, regionId: getRegionAtS(road.s).id, river, isHighTunnelRidge };
         };
 
         const pineVariants = [[], [], [], []];
@@ -9968,7 +10741,8 @@
 
           const y = getTerrainHeight(wx, wz);
           getTerrainNormal(wx, wz, _v1);
-          const minNy = chunkRegion === 'jungle_forest' ? 0.36 : (chunkRegion === 'cedar_forest' ? 0.42 : 0.70);
+          const minNy = chk.isHighTunnelRidge ? 0.46
+            : (chunkRegion === 'jungle_forest' ? 0.36 : (chunkRegion === 'cedar_forest' ? 0.42 : 0.70));
           if (_v1.y < minNy) continue;
 
           const nearRoadBoost = (chk.regionId === 'jungle_forest' || chk.regionId === 'cedar_forest' || chk.regionId === 'bamboo_grove') ? 0.0
@@ -11961,14 +12735,19 @@
       applyTimeOfDayToScene(climate);
     }
 
+    let tunnelAdaptLift = 0.0;
+    let tunnelExitAdapt = 0.0;
+
     function applyTimeOfDayToScene(climate) {
       if (!sky || !sunLight || !hemiLight || !todCurrent) return;
 
       // Blend regional atmosphere (Dense Forest dimming/mist/light-shafts, Bamboo Grove green tint)
       const stAtmo = typeof VehicleSystem !== 'undefined' ? VehicleSystem.state : null;
-      const regAtmo = stAtmo
-        ? getBlendedRegionParams(RoadSystem.queryNearest(worldOrigin.x + stAtmo.localX, worldOrigin.z + stAtmo.localZ).s)
+      const carAtmoNearest = stAtmo
+        ? RoadSystem.queryNearest(worldOrigin.x + stAtmo.localX, worldOrigin.z + stAtmo.localZ)
         : null;
+      const regAtmo = carAtmoNearest ? getBlendedRegionParams(carAtmoNearest.s) : null;
+      const carTunAtmo = carAtmoNearest ? getTunnelSpanFactor(carAtmoNearest.s) : { bore: 0, core: 0, outer: 0, span: null };
       const lightMult = regAtmo ? regAtmo.lightMult : 1.0;
       const fogBoost = regAtmo ? regAtmo.fogDensityBoost : 0.0;
 
@@ -11978,8 +12757,14 @@
         _c1.setHex(regAtmo.mistTint).multiplyScalar(0.32 + todCurrent.envIntensity * 0.68);
         scene.fog.color.lerp(_c1, regAtmo.mistWeight * 0.38 * todCurrent.skyOpacity);
       }
-      // Keep exact time-of-day fogDensity preset (plus regional mist boost only inside Dense Forest/Bamboo)
-      scene.fog.density = todCurrent.fogDensity + fogBoost;
+      // Inside tunnels transition fog toward warm amber interior haze without affecting open mountain roads
+      if (carTunAtmo.bore > 0.005) {
+        const isNightMist = todCurrent.skyOpacity < 0.25;
+        _c1.setHex(isNightMist ? 0x2c1b0c : 0x452d16);
+        scene.fog.color.lerp(_c1, carTunAtmo.bore * 0.72);
+      }
+      // Keep exact time-of-day fogDensity preset (plus regional/tunnel haze only inside forest/tunnel)
+      scene.fog.density = todCurrent.fogDensity + fogBoost + carTunAtmo.bore * 0.0044;
       scene.background.copy(scene.fog.color);
 
       const phi = THREE.MathUtils.degToRad(90 - Math.max(-5, todCurrent.elevation));
@@ -12009,18 +12794,18 @@
       const effectiveEnvMult = lerp(lerp(1.0, lightMult, 0.45), 0.94, nightFillW);
 
       sunLight.color.copy(todCurrent.sunColor);
-      sunLight.intensity = todCurrent.sunIntensity * effectiveLightMult;
+      sunLight.intensity = todCurrent.sunIntensity * effectiveLightMult * (1.0 - carTunAtmo.bore * 0.85);
 
       hemiLight.color.copy(todCurrent.hemiSky);
       hemiLight.groundColor.copy(todCurrent.hemiGround);
-      hemiLight.intensity = todCurrent.hemiIntensity * effectiveHemiMult;
+      hemiLight.intensity = todCurrent.hemiIntensity * effectiveHemiMult * (1.0 - carTunAtmo.bore * 0.45);
 
       // Scale PMREM environment lighting per time of day so Day isn't washed out and Night keeps car/trees readable
       if ('environmentIntensity' in scene) {
-        scene.environmentIntensity = todCurrent.envIntensity * effectiveEnvMult;
+        scene.environmentIntensity = todCurrent.envIntensity * effectiveEnvMult * (1.0 - carTunAtmo.bore * 0.35);
       }
 
-      renderer.toneMappingExposure = todCurrent.exposure;
+      renderer.toneMappingExposure = todCurrent.exposure + tunnelAdaptLift + tunnelExitAdapt;
       if (bloomPass) {
         bloomPass.strength = todCurrent.bloomStrength;
         bloomPass.radius = todCurrent.bloomRadius;
@@ -12799,32 +13584,34 @@
 
         // 1. Speedometer ticks & labels (0-240 km/h)
         const sTicks = document.getElementById('cluster-speed-ticks');
+        const lcx = 120;
+        const rcx = 344;
+        const dcy = 106;
         if (sTicks) {
           sTicks.textContent = '';
-          const cx = 184, cy = 116;
           for (let v = 0; v <= 240; v += 10) {
             const angDeg = this.startAngleDeg + (v / 240) * this.sweepDeg;
             const ang = angDeg * Math.PI / 180;
             const major = v % 20 === 0;
-            const rOuter = 94.5;
-            const rInner = major ? 85.5 : 89.8;
+            const rOuter = 91.0;
+            const rInner = major ? 82.0 : 86.4;
             sTicks.appendChild(mk('line', {
-              x1: (cx + Math.cos(ang) * rInner).toFixed(2),
-              y1: (cy + Math.sin(ang) * rInner).toFixed(2),
-              x2: (cx + Math.cos(ang) * rOuter).toFixed(2),
-              y2: (cy + Math.sin(ang) * rOuter).toFixed(2),
-              stroke: major ? 'rgba(246,248,251,0.92)' : 'rgba(246,248,251,0.44)',
-              'stroke-width': major ? '1.8' : '1.0',
+              x1: (lcx + Math.cos(ang) * rInner).toFixed(2),
+              y1: (dcy + Math.sin(ang) * rInner).toFixed(2),
+              x2: (lcx + Math.cos(ang) * rOuter).toFixed(2),
+              y2: (dcy + Math.sin(ang) * rOuter).toFixed(2),
+              stroke: major ? '#ffffff' : 'rgba(246,248,251,0.58)',
+              'stroke-width': major ? '1.9' : '1.1',
               'stroke-linecap': 'round'
             }));
             if (major) {
-              const rTxt = 71.5;
+              const rTxt = 68.0;
               const txt = mk('text', {
-                x: (cx + Math.cos(ang) * rTxt).toFixed(2),
-                y: (cy + Math.sin(ang) * rTxt + 4.0).toFixed(2),
-                fill: 'rgba(246,248,251,0.92)',
-                'font-size': v % 40 === 0 ? '12.5' : '11',
-                'font-weight': '500',
+                x: (lcx + Math.cos(ang) * rTxt).toFixed(2),
+                y: (dcy + Math.sin(ang) * rTxt + 4.2).toFixed(2),
+                fill: '#ffffff',
+                'font-size': v % 40 === 0 ? '13' : '11.2',
+                'font-weight': '600',
                 'text-anchor': 'middle',
                 class: 'cluster-num'
               });
@@ -12837,32 +13624,31 @@
         // 2. Tachometer ticks, labels (0-5 x1000 rpm) & redline zone (4.3-5.0)
         const rTicks = document.getElementById('cluster-rpm-ticks');
         const rRed = document.getElementById('cluster-rpm-redzone');
-        const rcx = 636, rcy = 116;
         if (rRed) {
           rRed.textContent = '';
           const aStart = this.startAngleDeg + (4.3 / 5) * this.sweepDeg;
           const aEnd = this.startAngleDeg + this.sweepDeg;
           rRed.appendChild(mk('path', {
-            d: this.arcPath(rcx, rcy, 90.0, aStart, aEnd),
+            d: this.arcPath(rcx, dcy, 86.5, aStart, aEnd),
             fill: 'none',
-            stroke: '#e23b2b',
-            'stroke-width': '9',
-            'stroke-opacity': '0.52'
+            stroke: '#e83d2c',
+            'stroke-width': '8.5',
+            'stroke-opacity': '0.62'
           }));
           rRed.appendChild(mk('path', {
-            d: this.arcPath(rcx, rcy, 95.0, aStart, aEnd),
+            d: this.arcPath(rcx, dcy, 91.2, aStart, aEnd),
             fill: 'none',
-            stroke: '#ff4633',
-            'stroke-width': '2.2'
+            stroke: '#ff4e3b',
+            'stroke-width': '2.4'
           }));
           const a0r = aStart * Math.PI / 180;
           rRed.appendChild(mk('line', {
-            x1: (rcx + Math.cos(a0r) * 76).toFixed(2),
-            y1: (rcy + Math.sin(a0r) * 76).toFixed(2),
-            x2: (rcx + Math.cos(a0r) * 96).toFixed(2),
-            y2: (rcy + Math.sin(a0r) * 96).toFixed(2),
-            stroke: '#ff4e3b',
-            'stroke-width': '1.6'
+            x1: (rcx + Math.cos(a0r) * 73).toFixed(2),
+            y1: (dcy + Math.sin(a0r) * 73).toFixed(2),
+            x2: (rcx + Math.cos(a0r) * 92).toFixed(2),
+            y2: (dcy + Math.sin(a0r) * 92).toFixed(2),
+            stroke: '#ff523f',
+            'stroke-width': '1.8'
           }));
         }
         if (rTicks) {
@@ -12872,24 +13658,24 @@
             const angDeg = this.startAngleDeg + (v / 5) * this.sweepDeg;
             const ang = angDeg * Math.PI / 180;
             const major = step % 5 === 0;
-            const rOuter = 94.5;
-            const rInner = major ? 84.5 : 89.8;
+            const rOuter = 91.0;
+            const rInner = major ? 81.2 : 86.4;
             rTicks.appendChild(mk('line', {
               x1: (rcx + Math.cos(ang) * rInner).toFixed(2),
-              y1: (rcy + Math.sin(ang) * rInner).toFixed(2),
+              y1: (dcy + Math.sin(ang) * rInner).toFixed(2),
               x2: (rcx + Math.cos(ang) * rOuter).toFixed(2),
-              y2: (rcy + Math.sin(ang) * rOuter).toFixed(2),
-              stroke: v >= 4.3 ? '#ff5844' : (major ? 'rgba(246,248,251,0.92)' : 'rgba(246,248,251,0.42)'),
-              'stroke-width': major ? '2.0' : '1.0',
+              y2: (dcy + Math.sin(ang) * rOuter).toFixed(2),
+              stroke: v >= 4.3 ? '#ff5c48' : (major ? '#ffffff' : 'rgba(246,248,251,0.58)'),
+              'stroke-width': major ? '2.1' : '1.1',
               'stroke-linecap': 'round'
             }));
             if (major) {
-              const rTxt = 70.5;
+              const rTxt = 67.5;
               const txt = mk('text', {
                 x: (rcx + Math.cos(ang) * rTxt).toFixed(2),
-                y: (rcy + Math.sin(ang) * rTxt + 5.2).toFixed(2),
-                fill: v >= 5 ? '#ff5c48' : 'rgba(246,248,251,0.94)',
-                'font-size': '16',
+                y: (dcy + Math.sin(ang) * rTxt + 5.4).toFixed(2),
+                fill: v >= 5 ? '#ff5c48' : '#ffffff',
+                'font-size': '16.5',
                 'font-weight': '600',
                 'text-anchor': 'middle',
                 class: 'cluster-num'
@@ -12900,22 +13686,22 @@
           }
         }
 
-        // 3. Curved bottom fuel & coolant temperature bars (bottom cutout 132° -> 48°)
+        // 3. Curved bottom fuel & coolant temperature bars (bottom cutout 126° -> 54°)
         const fuelTrack = document.getElementById('cluster-fuel-track');
         const fuelRes = document.getElementById('cluster-fuel-reserve');
         this.fuelFillEl = document.getElementById('cluster-fuel-fill');
-        if (fuelTrack) fuelTrack.setAttribute('d', this.arcPath(184, 116, 86, 126, 54));
-        if (fuelRes) fuelRes.setAttribute('d', this.arcPath(184, 116, 86, 126, 114));
-        if (this.fuelFillEl) this.fuelFillEl.setAttribute('d', this.arcPath(184, 116, 86, 113, 64));
+        if (fuelTrack) fuelTrack.setAttribute('d', this.arcPath(lcx, dcy, 82, 126, 54));
+        if (fuelRes) fuelRes.setAttribute('d', this.arcPath(lcx, dcy, 82, 126, 114));
+        if (this.fuelFillEl) this.fuelFillEl.setAttribute('d', this.arcPath(lcx, dcy, 82, 113, 64));
 
         const tempTrack = document.getElementById('cluster-temp-track');
         const tempCold = document.getElementById('cluster-temp-cold');
         const tempHot = document.getElementById('cluster-temp-hot');
         this.tempFillEl = document.getElementById('cluster-temp-fill');
-        if (tempTrack) tempTrack.setAttribute('d', this.arcPath(636, 116, 86, 126, 54));
-        if (tempCold) tempCold.setAttribute('d', this.arcPath(636, 116, 86, 126, 115));
-        if (tempHot) tempHot.setAttribute('d', this.arcPath(636, 116, 86, 65, 54));
-        if (this.tempFillEl) this.tempFillEl.setAttribute('d', this.arcPath(636, 116, 86, 114, 92));
+        if (tempTrack) tempTrack.setAttribute('d', this.arcPath(rcx, dcy, 82, 126, 54));
+        if (tempCold) tempCold.setAttribute('d', this.arcPath(rcx, dcy, 82, 126, 115));
+        if (tempHot) tempHot.setAttribute('d', this.arcPath(rcx, dcy, 82, 65, 54));
+        if (this.tempFillEl) this.tempFillEl.setAttribute('d', this.arcPath(rcx, dcy, 82, 114, 92));
 
         this.speedNeedleEl = document.getElementById('cluster-speed-needle');
         this.rpmNeedleEl = document.getElementById('cluster-rpm-needle');
@@ -12987,11 +13773,11 @@
 
         if (this.speedNeedleEl) {
           const sDeg = this.startAngleDeg + (this.displayKmh / 240) * this.sweepDeg;
-          this.speedNeedleEl.setAttribute('transform', `rotate(${sDeg.toFixed(2)} 184 116)`);
+          this.speedNeedleEl.setAttribute('transform', `rotate(${sDeg.toFixed(2)} 120 106)`);
         }
         if (this.rpmNeedleEl) {
           const rDeg = this.startAngleDeg + (this.displayRpm / 5) * this.sweepDeg;
-          this.rpmNeedleEl.setAttribute('transform', `rotate(${rDeg.toFixed(2)} 636 116)`);
+          this.rpmNeedleEl.setAttribute('transform', `rotate(${rDeg.toFixed(2)} 344 106)`);
         }
 
         // Update discrete center readouts only when changed
@@ -13010,14 +13796,14 @@
         this.coolantTemp = THREE.MathUtils.damp(this.coolantTemp, targetTemp, 0.06, dt);
         if (this.tempFillEl) {
           const tEnd = 114 - (114 - 66) * THREE.MathUtils.clamp(this.coolantTemp, 0.06, 0.95);
-          this.tempFillEl.setAttribute('d', this.arcPath(636, 116, 86, 114, tEnd));
+          this.tempFillEl.setAttribute('d', this.arcPath(344, 106, 82, 114, tEnd));
         }
         if (gameState.phase === 'playing' && absKmh > 1) {
           this.fuelPct = Math.max(0.14, this.fuelPct - dt * (0.00012 + (absKmh / 240) * 0.00025));
         }
         if (this.fuelFillEl) {
           const fEnd = 113 - (113 - 54) * THREE.MathUtils.clamp(this.fuelPct, 0.04, 1.0);
-          this.fuelFillEl.setAttribute('d', this.arcPath(184, 116, 86, 113, fEnd));
+          this.fuelFillEl.setAttribute('d', this.arcPath(120, 106, 82, 113, fEnd));
         }
       },
 
@@ -13125,6 +13911,74 @@
       updateHudReadout(true);
 
       console.info(`[Region Jump] -> ${REGION_DEFS[nextSlot.id].label} (slot ${nextSlot.idx}, s=${Math.round(targetS)})`);
+    }
+
+    function jumpToBeforeTunnel(distBefore = 50) {
+      const curWX = worldOrigin.x + VehicleSystem.state.localX;
+      const curWZ = worldOrigin.z + VehicleSystem.state.localZ;
+      const curS = RoadSystem.queryNearest(curWX, curWZ).s;
+      const curSlot = getRegionSlotAtS(curS);
+
+      let chosenSpan = null;
+      for (let look = 0; look <= 14 && !chosenSpan; look++) {
+        const cand = getRegionSlot(curSlot.idx + look);
+        if (cand.id !== 'mountain_pass') continue;
+        const spans = getSpecialSpansForSlot(cand.idx);
+        for (let i = 0; i < spans.length; i++) {
+          const sp = spans[i];
+          if (sp.type === 'tunnel' && sp.s0 > curS + 5) {
+            chosenSpan = sp;
+            break;
+          }
+        }
+      }
+      if (!chosenSpan) return false;
+
+      const targetS = chosenSpan.s0 - distBefore;
+      RoadSystem.extendForward(targetS + 650);
+      const sp = RoadSystem.sampleAtS(targetS);
+      const wx = sp.x + sp.nx * -2.15;
+      const wz = sp.z + sp.nz * -2.15;
+
+      worldOrigin.x = Math.trunc(wx / CHUNK_SIZE) * CHUNK_SIZE;
+      worldOrigin.z = Math.trunc(wz / CHUNK_SIZE) * CHUNK_SIZE;
+
+      const st = VehicleSystem.state;
+      st.localX = wx - worldOrigin.x;
+      st.localZ = wz - worldOrigin.z;
+      st.heading = sp.heading;
+      st.speed = 0;
+      st.currentSteer = 0;
+      st.currentThrottle = 0;
+      st.currentBrake = 0;
+      st.currentHandbrake = 0;
+      st.steerAngle = 0;
+      st.bodyPitch = 0;
+      st.bodyRoll = 0;
+      st.bodyHeave = 0;
+      st.braking = false;
+      tunnelAdaptLift = 0.0;
+      tunnelExitAdapt = 0.0;
+
+      TerrainSystem.reset();
+      RoadSystem.lastCenterIdx = null;
+      RoadSystem.syncOriginOffset();
+      RoadSystem.update(st.localX, st.localZ, true);
+      TerrainSystem.update(st.localX, st.localZ, true);
+      ScatterSystem.syncHeroShrineOrigin();
+      ScatterSystem.updateLOD(st.localX, st.localZ, true);
+      if (ScatterSystem.particleSystem) ScatterSystem.particleSystem.clearAll();
+      if (ScatterSystem.bambooLeaves) ScatterSystem.bambooLeaves.clearAll();
+      if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(targetS);
+      st.y = getDrivableSurfaceHeight(wx, wz);
+      VehicleSystem.syncTransforms();
+      CameraController.snapToCar();
+      RoadSystem.updateTunnelLights(st.localX, st.localZ, 0.016, elapsedTime);
+      applyTimeOfDayToScene(CLIMATES[gameState.climateId]);
+      updateHudReadout(true);
+
+      console.info(`[Tunnel Teleport] -> s=${Math.round(targetS)} (${distBefore}m before tunnel ${chosenSpan.s0}..${chosenSpan.s1})`);
+      return true;
     }
 
     function syncPointerLockUI() {
@@ -13401,6 +14255,11 @@
           return;
         }
 
+        if (e.code === 'KeyG') {
+          jumpToBeforeTunnel(50);
+          return;
+        }
+
         // TEMPORARY biome-jump hotkey for inspecting all 10 procedural biomes (Shift+N cycles tunnel entrance / interior)
         if (e.code === 'KeyN') {
           if (e.shiftKey) {
@@ -13580,15 +14439,34 @@
         }
 
         const st = VehicleSystem.state;
+        const carNearestForAtmo = RoadSystem.queryNearest(worldOrigin.x + st.localX, worldOrigin.z + st.localZ);
+        const carTunNow = getTunnelSpanFactor(carNearestForAtmo.s);
+        const targetAdaptLift = 0.11 * carTunNow.bore;
+        tunnelAdaptLift = THREE.MathUtils.damp(tunnelAdaptLift, targetAdaptLift, 2.8, todDt);
+        if (Math.abs(tunnelAdaptLift) < 0.0004 && targetAdaptLift === 0) tunnelAdaptLift = 0.0;
+
+        let targetExitAdapt = 0.0;
+        if (carTunNow.span && carTunNow.bore > 0.15 && todCurrent && todCurrent.skyOpacity > 0.25) {
+          const distToExit = carNearestForAtmo.s > (carTunNow.span.s0 + 18)
+            ? Math.abs(carTunNow.span.s1 - carNearestForAtmo.s)
+            : 999;
+          if (distToExit < 26) {
+            targetExitAdapt = smoothstep(26, 2, distToExit) * 0.34 * carTunNow.bore * todCurrent.skyOpacity;
+          }
+        }
+        const exitDampRate = targetExitAdapt > tunnelExitAdapt ? 4.5 : 2.3;
+        tunnelExitAdapt = THREE.MathUtils.damp(tunnelExitAdapt, targetExitAdapt, exitDampRate, todDt);
+        if (Math.abs(tunnelExitAdapt) < 0.0004 && targetExitAdapt === 0) tunnelExitAdapt = 0.0;
+
         updateTimeOfDayBlend(todDt, CLIMATES[gameState.climateId]);
-        // Keep blended biome mist/dimming/green tint synchronized while driving between regions
+        // Keep blended biome mist/dimming/green tint & tunnel adaptation synchronized every frame
         if (todBlendProgress >= 1.0 && gameState.phase !== 'title') {
           applyTimeOfDayToScene(CLIMATES[gameState.climateId]);
         }
         if (sky && sky.material && sky.material.uniforms && sky.material.uniforms.uTime) {
           sky.material.uniforms.uTime.value = elapsedTime;
         }
-        RoadSystem.updateTunnelLights(st.localX, st.localZ);
+        RoadSystem.updateTunnelLights(st.localX, st.localZ, dt, elapsedTime);
         ScatterSystem.updateWarmLights(st.localX, st.localZ, todCurrent);
         if (RoadSystem.reflUniforms) {
           const fwdX = Math.sin(st.heading);
@@ -14037,7 +14915,7 @@
         worldProgressFrac = 0.34;
         syncCombinedProgress('Gathering forest light');
 
-        // Asphalt with subtle wet-patch roughness pockets & Sobel normal relief (no sky-blue planar smear)
+        // Asphalt with subtle wet-patch roughness pockets, Sobel normal relief, and glossy wet tunnel reflections
         roadMaterial = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: asphaltPBR.map,
@@ -14050,6 +14928,39 @@
           polygonOffsetFactor: -1,
           polygonOffsetUnits: -1
         });
+        roadMaterial.onBeforeCompile = (shader) => {
+          shader.uniforms.uPlanarMap = planarReflUniforms.uPlanarMap;
+          shader.uniforms.uPlanarRes = planarReflUniforms.uPlanarRes;
+          shader.uniforms.uPlanarEnabled = planarReflUniforms.uPlanarEnabled;
+          shader.vertexShader = 'attribute float aTunnelWet;\nvarying float vTunnelWet;\n' + shader.vertexShader;
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvTunnelWet = aTunnelWet;'
+          );
+          shader.fragmentShader =
+            'uniform sampler2D uPlanarMap;\nuniform vec2 uPlanarRes;\nuniform float uPlanarEnabled;\nvarying float vTunnelWet;\n' +
+            shader.fragmentShader;
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            diffuseColor.rgb *= mix(1.0, 0.56, vTunnelWet * 0.90);`
+          );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            roughnessFactor = mix(roughnessFactor, 0.14, vTunnelWet * 0.88);`
+          );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <dithering_fragment>',
+            `if (uPlanarEnabled > 0.5 && vTunnelWet > 0.05) {
+              vec2 wuv = vec2(gl_FragCoord.x / uPlanarRes.x, 1.0 - gl_FragCoord.y / uPlanarRes.y);
+              vec3 refl = min(texture2D(uPlanarMap, clamp(wuv, 0.002, 0.998)).rgb, vec3(1.15));
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, max(gl_FragColor.rgb, refl), 0.22 * vTunnelWet);
+            }
+            #include <dithering_fragment>`
+          );
+        };
+        roadMaterial.customProgramCacheKey = () => 'road-wet-tunnel-v1';
 
         // Textured gravel/crushed-stone shoulder (replaces plain flat grey slab)
         shoulderMaterial = new THREE.MeshStandardMaterial({
