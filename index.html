@@ -840,14 +840,14 @@
       pointer-events: none;
       opacity: 0;
       transform: translateY(24px) scale(0.84);
-      animation: introSunGlow 2.4s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards,
-                 introGlowPulse 3.8s ease-in-out 2.5s infinite;
+      animation: introSunGlow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards,
+                 introGlowPulse 3.8s ease-in-out 1.4s infinite;
     }
 
     #inaka-intro.intro-phase-title .intro-ambient-glow,
     #inaka-intro.intro-phase-loading .intro-ambient-glow {
       transform: translateY(calc(-1 * clamp(54px, 10vh, 96px))) scale(0.72);
-      transition: transform 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     /* Drifting CSS sakura petals (lightweight, removed from DOM when intro ends) */
@@ -894,7 +894,7 @@
       align-items: center;
       justify-content: center;
       transform: translateY(0) scale(1);
-      transition: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
       will-change: transform;
     }
 
@@ -915,12 +915,12 @@
       transform-origin: center center;
       opacity: 0;
       transform: translateY(28px) scale(0.9);
-      animation: introSunRise 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards;
+      animation: introSunRise 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
     }
 
     .intro-halo-circle {
       opacity: 0;
-      animation: introSimpleFade 1.4s ease-out 0.25s forwards;
+      animation: introSimpleFade 0.85s ease-out 0.12s forwards;
     }
 
     .intro-sun-disc {
@@ -936,17 +936,17 @@
       stroke-linejoin: round;
       stroke-dasharray: 100;
       stroke-dashoffset: 100;
-      animation: introStrokeDraw 0.72s cubic-bezier(0.35, 0, 0.2, 1) var(--s-delay, 0.55s) forwards;
+      animation: introStrokeDraw 0.45s cubic-bezier(0.35, 0, 0.2, 1) var(--s-delay, 0.30s) forwards;
     }
 
     .intro-torii-stroke {
       opacity: 1;
-      animation: introStrokeFadeOut 0.6s ease-out 2.1s forwards;
+      animation: introStrokeFadeOut 0.35s ease-out 1.25s forwards;
     }
 
     .intro-torii-fill {
       opacity: 0;
-      animation: introSimpleFade 0.68s cubic-bezier(0.22, 1, 0.36, 1) 1.88s forwards;
+      animation: introSimpleFade 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1.10s forwards;
     }
 
     /* Title typography reveal (INAKA -> 田舎 -> tagline) */
@@ -968,9 +968,9 @@
       padding-left: 0.34em;
       opacity: 0;
       transform: translateY(14px);
-      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1),
-                  transform 0.95s cubic-bezier(0.22, 1, 0.36, 1),
-                  letter-spacing 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+                  letter-spacing 0.65s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     #inaka-intro.intro-phase-title .intro-wordmark,
@@ -988,8 +988,8 @@
       color: rgba(244, 240, 233, 0.78);
       opacity: 0;
       transform: translateY(10px);
-      transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.42s,
-                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.42s;
+      transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.20s,
+                  transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.20s;
     }
 
     #inaka-intro.intro-phase-title .intro-kanji,
@@ -1005,8 +1005,8 @@
       color: rgba(244, 240, 233, 0.58);
       opacity: 0;
       transform: translateY(8px);
-      transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.86s,
-                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.86s;
+      transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.38s,
+                  transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.38s;
     }
 
     #inaka-intro.intro-phase-title .intro-tagline,
@@ -1024,8 +1024,8 @@
       gap: 10px;
       opacity: 0;
       transform: translateY(8px);
-      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
-                  transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
       pointer-events: none;
     }
 
@@ -1262,11 +1262,11 @@
           </g>
           <!-- Stroke-by-stroke torii draw outlines (crossfades smoothly into solid fill) -->
           <g class="intro-torii-stroke">
-            <path class="t-stroke" pathLength="100" style="--s-delay:0.55s" d="M27 56 Q128 75 229 56 L221 83 Q128 95 35 83 Z" />
-            <rect class="t-stroke" pathLength="100" style="--s-delay:0.95s" x="73" y="83" width="21" height="145" rx="2" />
-            <rect class="t-stroke" pathLength="100" style="--s-delay:1.10s" x="162" y="83" width="21" height="145" rx="2" />
-            <rect class="t-stroke" pathLength="100" style="--s-delay:1.30s" x="56" y="110" width="144" height="19" rx="5" />
-            <rect class="t-stroke" pathLength="100" style="--s-delay:1.50s" x="119" y="86" width="18" height="27" />
+            <path class="t-stroke" pathLength="100" style="--s-delay:0.28s" d="M27 56 Q128 75 229 56 L221 83 Q128 95 35 83 Z" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:0.48s" x="73" y="83" width="21" height="145" rx="2" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:0.60s" x="162" y="83" width="21" height="145" rx="2" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:0.72s" x="56" y="110" width="144" height="19" rx="5" />
+            <rect class="t-stroke" pathLength="100" style="--s-delay:0.84s" x="119" y="86" width="18" height="27" />
           </g>
           <!-- Crisp final solid warm off-white torii fill -->
           <g class="intro-torii-fill" fill="#f4f0e9">
@@ -2971,10 +2971,15 @@
         RoadSystem.ensureCoverageForZ(carWZ - (LOAD_RADIUS + 2) * CHUNK_SIZE, carWZ + (LOAD_RADIUS + 2) * CHUNK_SIZE);
 
         // Load chunks nearest first so horizon fills smoothly
+        const coords = [];
         for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
           for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
-            this.buildChunk(centerCX + dx, centerCZ + dz);
+            coords.push({ cx: centerCX + dx, cz: centerCZ + dz, d2: dx * dx + dz * dz });
           }
+        }
+        coords.sort((a, b) => a.d2 - b.d2);
+        for (let i = 0; i < coords.length; i++) {
+          this.buildChunk(coords[i].cx, coords[i].cz);
         }
 
         // Dispose chunks far outside active window
@@ -2983,6 +2988,40 @@
             this.disposeChunk(chunk);
           }
         }
+      },
+
+      /**
+       * Builds up to maxBuilds missing chunks inside LOAD_RADIUS nearest-first,
+       * allowing distant scenery/terrain to stream in cleanly during idle time.
+       * Returns the number of missing chunks still remaining.
+       */
+      stepStream(carLocalX, carLocalZ, maxBuilds = 1) {
+        const carWX = worldOrigin.x + carLocalX;
+        const carWZ = worldOrigin.z + carLocalZ;
+        const centerCX = Math.floor(carWX / CHUNK_SIZE);
+        const centerCZ = Math.floor(carWZ / CHUNK_SIZE);
+
+        RoadSystem.ensureCoverageForZ(carWZ - (LOAD_RADIUS + 2) * CHUNK_SIZE, carWZ + (LOAD_RADIUS + 2) * CHUNK_SIZE);
+
+        const missing = [];
+        for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
+          for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
+            const cx = centerCX + dx;
+            const cz = centerCZ + dz;
+            if (!this.chunks.has(this.chunkKey(cx, cz))) {
+              missing.push({ cx, cz, d2: dx * dx + dz * dz });
+            }
+          }
+        }
+        if (missing.length === 0) return 0;
+        missing.sort((a, b) => a.d2 - b.d2);
+        const count = Math.min(maxBuilds, missing.length);
+        for (let i = 0; i < count; i++) {
+          this.buildChunk(missing[i].cx, missing[i].cz);
+        }
+        this.lastCenterCX = centerCX;
+        this.lastCenterCZ = centerCZ;
+        return missing.length - count;
       },
 
       reset() {
@@ -3517,6 +3556,9 @@
       },
 
       ensureCoverageForZ(minZ, maxZ) {
+        if (!this.samples || this.samples.length === 0) {
+          this.reset();
+        }
         // Because dz/ds <= -cos(0.92) ≈ -0.60, extending s slightly beyond deltaZ guarantees coverage
         while (this.samples[this.samples.length - 1].z > minZ - 80) {
           this.extendForward(this.maxS + 200);
@@ -4752,16 +4794,27 @@
        */
       loadSuvGltf(url, opts = {}) {
         const cfg = { ...SUV_GLTF_CONFIG, ...opts };
-        const dracoLoader = new DRACOLoader();
-        dracoLoader.setDecoderPath(cfg.dracoDecoderPath);
+        const ownsDraco = !cfg.dracoLoader;
+        const dracoLoader = cfg.dracoLoader || new DRACOLoader();
+        if (ownsDraco) dracoLoader.setDecoderPath(cfg.dracoDecoderPath);
 
         const loader = new GLTFLoader();
         loader.setDRACOLoader(dracoLoader);
 
-        return new Promise((resolve, reject) => {
+        let objectUrlToRevoke = null;
+        const cleanupObjectUrl = () => {
+          if (objectUrlToRevoke) {
+            try { URL.revokeObjectURL(objectUrlToRevoke); } catch {}
+            objectUrlToRevoke = null;
+          }
+        };
+
+        const runParse = (loadUrl, resolve, reject, modelMeta) => {
           loader.load(
-            url,
+            loadUrl,
             (gltf) => {
+              cleanupObjectUrl();
+              if (ownsDraco) dracoLoader.dispose();
               const rawScene = gltf.scene;
               rawScene.updateMatrixWorld(true);
 
@@ -5358,7 +5411,6 @@
               }
 
               this.usingGltf = true;
-              dracoLoader.dispose();
               console.log(`[SUV GLTF] Ready (${wheelsMatched}/4 wheels detached). Attribution: Land Rover Range Rover Defender by ROH3D, via Sketchfab`);
 
               // Quick 2-second frame-rate check after loading
@@ -5376,21 +5428,44 @@
               };
               requestAnimationFrame(measureFps);
 
-              resolve({ meshes: allMeshes.length, tris: totalTris, materials: uniqueMats.size, wheelsMatched });
+              resolve({ meshes: allMeshes.length, tris: totalTris, materials: uniqueMats.size, wheelsMatched, fromCache: !!(modelMeta && modelMeta.fromCache) });
             },
             (xhr) => {
-              if (typeof cfg.onProgress === 'function') {
-                const knownTotal = xhr && xhr.lengthComputable && xhr.total > 0 ? xhr.total : 28279844;
+              if (!objectUrlToRevoke && typeof cfg.onProgress === 'function') {
+                const knownTotal = xhr && xhr.lengthComputable && xhr.total > 0 ? xhr.total : 4210200;
                 const loaded = xhr && typeof xhr.loaded === 'number' ? xhr.loaded : 0;
                 cfg.onProgress(Math.min(1, loaded / knownTotal), loaded, knownTotal);
               }
             },
             (err) => {
-              dracoLoader.dispose();
+              cleanupObjectUrl();
+              if (ownsDraco) dracoLoader.dispose();
               console.warn(`[SUV GLTF] Could not load ${url}; keeping placeholder SUV.`, err);
               reject(err);
             }
           );
+        };
+
+        return new Promise((resolve, reject) => {
+          const assetPromise = cfg.prefetchedAsset
+            ? Promise.resolve(cfg.prefetchedAsset)
+            : fetchCachedAssetWithProgress(url, 4210200, cfg.onProgress);
+
+          assetPromise
+            .then((asset) => {
+              if (asset && asset.blobUrl) {
+                objectUrlToRevoke = asset.blobUrl;
+                if (typeof cfg.onProgress === 'function') {
+                  cfg.onProgress(1, asset.size || 4210200, asset.size || 4210200);
+                }
+                runParse(asset.blobUrl, resolve, reject, asset);
+              } else {
+                runParse(url, resolve, reject, { fromCache: false });
+              }
+            })
+            .catch(() => {
+              runParse(url, resolve, reject, { fromCache: false });
+            });
         });
       },
 
@@ -6129,11 +6204,421 @@
       }
     };
 
-    // ---- PROCEDURAL PBR TEXTURE SETS & ALPHA-CUTOUT FOLIAGE CARDS ----
+    // ---- CACHED 512px PROCEDURAL PBR TEXTURES (WEB WORKER + CACHE API) ----
+    const INAKA_ASSET_CACHE = 'inaka-asset-cache-v2';
+
+    async function fetchCachedAssetWithProgress(url, fallbackTotal, onProgress) {
+      if (typeof fetch !== 'function') return null;
+      const report = (loaded, total) => {
+        if (typeof onProgress === 'function') {
+          const denom = total > 0 ? total : fallbackTotal;
+          onProgress(Math.min(1, loaded / Math.max(1, denom)), loaded, denom);
+        }
+      };
+
+      let cache = null;
+      try {
+        if (typeof caches !== 'undefined' && caches.open) {
+          cache = await caches.open(INAKA_ASSET_CACHE);
+          const cached = await cache.match(url);
+          if (cached && cached.ok) {
+            const blob = await cached.blob();
+            if (blob && blob.size > 0) {
+              report(blob.size, blob.size);
+              return { blobUrl: URL.createObjectURL(blob), size: blob.size, fromCache: true };
+            }
+          }
+        }
+      } catch {}
+
+      const resp = await fetch(url);
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status} loading ${url}`);
+      }
+      const cacheCopy = cache ? resp.clone() : null;
+      const headerLen = Number(resp.headers.get('content-length') || 0);
+      const total = headerLen > 0 ? headerLen : fallbackTotal;
+
+      let blob;
+      if (resp.body && typeof resp.body.getReader === 'function') {
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let loaded = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loaded += value.byteLength;
+          report(loaded, total);
+        }
+        blob = new Blob(chunks, { type: resp.headers.get('content-type') || 'model/gltf-binary' });
+      } else {
+        blob = await resp.blob();
+        report(blob.size, blob.size || total);
+      }
+
+      if (cache && cacheCopy) {
+        cache.put(url, cacheCopy).catch(() => {});
+      }
+      return { blobUrl: URL.createObjectURL(blob), size: blob.size, fromCache: false };
+    }
+
     const _pbrCache = new Map();
+    const _PBR_TEX_SIZE = 512;
+
+    function _buildPBRSetFromBuffers(kind, size, albedoBuf, normalBuf, roughBuf, maxAniso = 4) {
+      const wrapS = kind === 'asphalt' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      const makeTex = (buf, isColor) => {
+        const tex = new THREE.DataTexture(new Uint8Array(buf), size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+        tex.flipY = true;
+        tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        tex.wrapS = wrapS;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = true;
+        tex.anisotropy = maxAniso;
+        tex.needsUpdate = true;
+        return tex;
+      };
+      return {
+        map: makeTex(albedoBuf, true),
+        normalMap: makeTex(normalBuf, false),
+        roughnessMap: makeTex(roughBuf, false)
+      };
+    }
+
+    const _pbrWorkerSource = `
+      function hash2D(ix, iz, seed) {
+        let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
+        n = (n ^ (n >>> 13)) >>> 0;
+        n = Math.imul(n, 1274126177) >>> 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+      }
+      function smoothstep(e0, e1, x) {
+        const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+        return t * t * (3 - 2 * t);
+      }
+      function makePeriodicLayer(size, freq, seed) {
+        const w = Math.max(1, Math.round(freq));
+        const grid = new Float32Array(w * w);
+        for (let gy = 0; gy < w; gy++) {
+          for (let gx = 0; gx < w; gx++) {
+            grid[gy * w + gx] = hash2D(gx, gy, seed);
+          }
+        }
+        const x0 = new Uint16Array(size), x1 = new Uint16Array(size), sx = new Float32Array(size);
+        const y0 = new Uint16Array(size), y1 = new Uint16Array(size), sy = new Float32Array(size);
+        const scale = freq / size;
+        for (let i = 0; i < size; i++) {
+          const p = i * scale;
+          const ip = Math.floor(p);
+          const f = p - ip;
+          const s = f * f * (3 - 2 * f);
+          const i0 = ip % w;
+          const i1 = (i0 + 1) % w;
+          x0[i] = y0[i] = i0;
+          x1[i] = y1[i] = i1;
+          sx[i] = sy[i] = s;
+        }
+        return { w, grid, x0, x1, sx, y0, y1, sy };
+      }
+      self.onmessage = function(ev) {
+        const { kind, size, worldSeed } = ev.data;
+        const hBuf = new Float32Array(size * size);
+        const rBuf = new Float32Array(size * size);
+        const albedo = new Uint8Array(size * size * 4);
+        const normal = new Uint8Array(size * size * 4);
+        const roughOut = new Uint8Array(size * size * 4);
+        const seedBase = worldSeed + kind.length * 137 + kind.charCodeAt(0) * 19;
+        const L1 = makePeriodicLayer(size, 4, seedBase);
+        const L2 = makePeriodicLayer(size, 12, seedBase + 17);
+        const L3 = makePeriodicLayer(size, 28, seedBase + 43);
+        const fineSeed = seedBase + 97;
+        const invSize = 1.0 / size;
+        const mask = size - 1;
+        const isPow2 = (size & mask) === 0;
+
+        for (let y = 0; y < size; y++) {
+          const r1a = L1.y0[y] * L1.w, r1b = L1.y1[y] * L1.w, sy1 = L1.sy[y];
+          const r2a = L2.y0[y] * L2.w, r2b = L2.y1[y] * L2.w, sy2 = L2.sy[y];
+          const r3a = L3.y0[y] * L3.w, r3b = L3.y1[y] * L3.w, sy3 = L3.sy[y];
+          const vNorm = y * invSize;
+          const rowOff = y * size;
+          const plankCheck = kind === 'wood' ? (((y * 6) * invSize) % 1) : 0;
+          const woodSeam = (plankCheck < 0.06 || plankCheck > 0.94) ? 0.42 : 1.0;
+          const roofLip = kind === 'roofTiles' ? smoothstep(0.0, 0.16, (vNorm * 8) % 1) : 0;
+          const rockStrataBase = kind === 'rock' ? vNorm * Math.PI * 10 : 0;
+          const woodGrainBase = kind === 'wood' ? vNorm * Math.PI * 76 : 0;
+
+          for (let x = 0; x < size; x++) {
+            const i = rowOff + x;
+            const idx = i * 4;
+            const x1a = L1.x0[x], x1b = L1.x1[x], sx1 = L1.sx[x];
+            const n1a = L1.grid[r1a + x1a], n1b = L1.grid[r1a + x1b];
+            const n1c = L1.grid[r1b + x1a], n1d = L1.grid[r1b + x1b];
+            const n1 = (n1a + (n1b - n1a) * sx1) + ((n1c + (n1d - n1c) * sx1) - (n1a + (n1b - n1a) * sx1)) * sy1;
+
+            const x2a = L2.x0[x], x2b = L2.x1[x], sx2 = L2.sx[x];
+            const n2a = L2.grid[r2a + x2a], n2b = L2.grid[r2a + x2b];
+            const n2c = L2.grid[r2b + x2a], n2d = L2.grid[r2b + x2b];
+            const n2 = (n2a + (n2b - n2a) * sx2) + ((n2c + (n2d - n2c) * sx2) - (n2a + (n2b - n2a) * sx2)) * sy2;
+
+            const x3a = L3.x0[x], x3b = L3.x1[x], sx3 = L3.sx[x];
+            const n3a = L3.grid[r3a + x3a], n3b = L3.grid[r3a + x3b];
+            const n3c = L3.grid[r3b + x3a], n3d = L3.grid[r3b + x3b];
+            const n3 = (n3a + (n3b - n3a) * sx3) + ((n3c + (n3d - n3c) * sx3) - (n3a + (n3b - n3a) * sx3)) * sy3;
+
+            const nFine = hash2D(x, y, fineSeed);
+            let rr = 128, gg = 128, bb = 128, hh = 0.5, rough = 0.85;
+            if (kind === 'bark') {
+              const ridge = Math.sin((x * invSize) * Math.PI * 20 + n1 * 3.8 + n2 * 1.4) * 0.5 + 0.5;
+              const fissure = Math.pow(ridge, 0.72) * 0.7 + n2 * 0.2 + n3 * 0.1;
+              hh = fissure; rr = 116 + fissure * 68; gg = 108 + fissure * 62; bb = 98 + fissure * 54;
+              rough = 0.95 - fissure * 0.10;
+            } else if (kind === 'wood') {
+              const grain = Math.sin(woodGrainBase + n1 * 2.5 + x * 0.03) * 0.5 + 0.5;
+              const tone = (0.72 + grain * 0.22 + n2 * 0.10) * woodSeam;
+              hh = tone; rr = 148 * tone; gg = 114 * tone; bb = 84 * tone;
+              rough = 0.88 - grain * 0.08 + (1 - woodSeam) * 0.10;
+            } else if (kind === 'roofTiles') {
+              const arch = Math.sin((((x * invSize) * 8) % 1) * Math.PI);
+              const hVal = arch * (0.48 + 0.52 * roofLip);
+              const weather = 0.86 + n1 * 0.16 + n3 * 0.08;
+              hh = hVal; rr = (38 + hVal * 32) * weather; gg = (44 + hVal * 34) * weather; bb = (54 + hVal * 38) * weather;
+              rough = 0.54 + (1.0 - arch) * 0.22 + n2 * 0.12;
+            } else if (kind === 'plaster') {
+              const trowel = n1 * 0.48 + n2 * 0.32 + n3 * 0.12 + nFine * 0.08;
+              const b = 198 + (trowel - 0.5) * 44;
+              hh = trowel; rr = b + 5; gg = b + 2; bb = b - 6;
+              rough = 0.88 + (0.5 - trowel) * 0.12;
+            } else if (kind === 'rock') {
+              const strata = Math.sin(rockStrataBase + n1 * 3.0) * 0.5 + 0.5;
+              const crack = Math.min(1, Math.abs(n2 - 0.5) * 4.5);
+              const hVal = (n1 * 0.42 + strata * 0.28 + n3 * 0.20 + nFine * 0.10) * (0.68 + 0.32 * crack);
+              const v = 76 + hVal * 62;
+              hh = hVal; rr = v * 0.98; gg = v * 1.00; bb = v * 1.02;
+              rough = 0.94 - hVal * 0.14;
+            } else if (kind === 'soil') {
+              const loam = n1 * 0.40 + n2 * 0.32 + n3 * 0.18 + nFine * 0.10;
+              hh = loam; rr = 72 + loam * 44; gg = 56 + loam * 34; bb = 39 + loam * 22;
+              rough = 0.97 - loam * 0.06;
+            } else if (kind === 'grass') {
+              const blade = n2 * 0.45 + n3 * 0.35 + nFine * 0.20;
+              hh = blade; rr = 58 + n1 * 28 + blade * 24; gg = 92 + n1 * 36 + blade * 34; bb = 36 + n1 * 16 + blade * 16;
+              rough = 0.90 - blade * 0.08;
+            } else if (kind === 'shoulder') {
+              const gr = n2 * 0.42 + n3 * 0.34 + nFine * 0.24;
+              const v = 74 + gr * 46;
+              hh = gr; rr = v * 1.02; gg = v * 0.98; bb = v * 0.88;
+              rough = 0.94 - gr * 0.06;
+            } else if (kind === 'asphalt') {
+              const uNorm = x * invSize;
+              const agg = n2 * 0.38 + n3 * 0.32 + nFine * 0.30;
+              const dL = (uNorm - 0.26) / 0.085, dR = (uNorm - 0.74) / 0.085;
+              const wear = Math.exp(-dL * dL) + Math.exp(-dR * dR);
+              const wetPatch = smoothstep(0.60, 0.82, n1 * 0.72 + n2 * 0.28);
+              const dampDark = 1.0 - wetPatch * 0.22 - wear * 0.16;
+              const base = (48 + agg * 34) * dampDark;
+              hh = agg; rr = base; gg = base + 2; bb = base + 5;
+              rough = Math.max(0.20, 0.88 - wetPatch * 0.56 - wear * 0.14 + (agg - 0.5) * 0.12);
+              if ((uNorm >= 0.032 && uNorm <= 0.056) || (uNorm >= 0.944 && uNorm <= 0.968)) {
+                const pf = 0.86 + nFine * 0.12;
+                rr = 232 * pf; gg = 229 * pf; bb = 220 * pf; rough = 0.62;
+              } else if (Math.abs(uNorm - 0.5) <= 0.012 && vNorm >= 0.08 && vNorm <= 0.52) {
+                const pf = 0.86 + nFine * 0.12;
+                rr = 232 * pf; gg = 180 * pf; bb = 72 * pf; rough = 0.60;
+              }
+            }
+            hBuf[i] = hh;
+            const rClamped = rough < 0.05 ? 0.05 : (rough > 1.0 ? 1.0 : rough);
+            rBuf[i] = rClamped;
+            albedo[idx] = rr < 0 ? 0 : (rr > 255 ? 255 : rr);
+            albedo[idx + 1] = gg < 0 ? 0 : (gg > 255 ? 255 : gg);
+            albedo[idx + 2] = bb < 0 ? 0 : (bb > 255 ? 255 : bb);
+            albedo[idx + 3] = 255;
+            const rv = (rClamped * 255 + 0.5) | 0;
+            roughOut[idx] = roughOut[idx + 1] = roughOut[idx + 2] = rv;
+            roughOut[idx + 3] = 255;
+          }
+        }
+        const strength = kind === 'roofTiles' ? 4.8 : (kind === 'rock' || kind === 'bark' ? 4.2 : 2.6);
+        for (let y = 0; y < size; y++) {
+          const ym1 = (isPow2 ? ((y - 1) & mask) : ((y - 1 + size) % size)) * size;
+          const y0 = y * size;
+          const yp1 = (isPow2 ? ((y + 1) & mask) : ((y + 1) % size)) * size;
+          for (let x = 0; x < size; x++) {
+            const xm1 = isPow2 ? ((x - 1) & mask) : ((x - 1 + size) % size);
+            const xp1 = isPow2 ? ((x + 1) & mask) : ((x + 1) % size);
+            const tl = hBuf[ym1 + xm1], tc = hBuf[ym1 + x], tr = hBuf[ym1 + xp1];
+            const ml = hBuf[y0 + xm1], mr = hBuf[y0 + xp1];
+            const bl = hBuf[yp1 + xm1], bc = hBuf[yp1 + x], br = hBuf[yp1 + xp1];
+            const gx = (tr + 2 * mr + br - tl - 2 * ml - bl) * strength;
+            const gy = (bl + 2 * bc + br - tl - 2 * tc - tr) * strength;
+            const nx = -gx, ny = -gy;
+            const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + 1.0);
+            const idx = (y0 + x) * 4;
+            normal[idx] = ((nx * invLen * 0.5 + 0.5) * 255 + 0.5) | 0;
+            normal[idx + 1] = ((ny * invLen * 0.5 + 0.5) * 255 + 0.5) | 0;
+            normal[idx + 2] = ((invLen * 0.5 + 0.5) * 255 + 0.5) | 0;
+            normal[idx + 3] = 255;
+          }
+        }
+        self.postMessage(
+          { kind, size, albedo: albedo.buffer, normal: normal.buffer, rough: roughOut.buffer },
+          [albedo.buffer, normal.buffer, roughOut.buffer]
+        );
+      };
+    `;
+
+    const _IDB_PBR_DB = 'inaka-pbr-cache-v1';
+    const _IDB_PBR_STORE = 'textures';
+    function _openPBRCacheDB() {
+      return new Promise((resolve) => {
+        if (typeof indexedDB === 'undefined') { resolve(null); return; }
+        try {
+          const req = indexedDB.open(_IDB_PBR_DB, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(_IDB_PBR_STORE)) db.createObjectStore(_IDB_PBR_STORE);
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+    }
+
+    async function _readPBRFromIDB(db, kinds) {
+      if (!db || !kinds.length) return new Map();
+      const found = new Map();
+      await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(_IDB_PBR_STORE, 'readonly');
+          const store = tx.objectStore(_IDB_PBR_STORE);
+          for (const kind of kinds) {
+            const key = `${kind}:${_PBR_TEX_SIZE}:${WORLD_SEED}`;
+            const req = store.get(key);
+            req.onsuccess = () => {
+              const val = req.result;
+              if (val && val.albedo && val.normal && val.rough && val.size === _PBR_TEX_SIZE) {
+                found.set(kind, val);
+              }
+            };
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch { resolve(); }
+      });
+      return found;
+    }
+
+    function _writePBRBatchToIDB(db, entries) {
+      if (!db || !entries.length) return;
+      try {
+        const tx = db.transaction(_IDB_PBR_STORE, 'readwrite');
+        const store = tx.objectStore(_IDB_PBR_STORE);
+        for (const item of entries) {
+          const key = `${item.kind}:${item.size}:${WORLD_SEED}`;
+          store.put({ size: item.size, albedo: item.albedo, normal: item.normal, rough: item.rough }, key);
+        }
+      } catch {}
+    }
+
+    let _pendingPBRPersist = [];
+    function flushPendingPBRCache() {
+      if (!_pendingPBRPersist.length) return;
+      const batch = _pendingPBRPersist.splice(0, _pendingPBRPersist.length);
+      _openPBRCacheDB().then((db) => {
+        if (db) _writePBRBatchToIDB(db, batch);
+      });
+    }
+
+    async function preloadPBRTexturesAsync(kinds, maxAniso = 4) {
+      const missing = kinds.filter((k) => !_pbrCache.has(k));
+      if (!missing.length) return;
+
+      const db = await _openPBRCacheDB();
+      const cachedMap = await _readPBRFromIDB(db, missing);
+      const stillMissing = [];
+      for (const kind of missing) {
+        const hit = cachedMap.get(kind);
+        if (hit && !_pbrCache.has(kind)) {
+          _pbrCache.set(kind, _buildPBRSetFromBuffers(kind, hit.size, hit.albedo, hit.normal, hit.rough, maxAniso));
+        } else if (!_pbrCache.has(kind)) {
+          stillMissing.push(kind);
+        }
+      }
+      if (!stillMissing.length) return;
+
+      if (typeof Worker !== 'function' || typeof Blob !== 'function' || !URL.createObjectURL) {
+        for (const k of stillMissing) createProceduralPBRTextureSet(k, maxAniso);
+        return;
+      }
+
+      let workerUrl = null;
+      const workers = [];
+      try {
+        workerUrl = URL.createObjectURL(new Blob([_pbrWorkerSource], { type: 'application/javascript' }));
+        const poolSize = Math.min(stillMissing.length, 2);
+        for (let i = 0; i < poolSize; i++) workers.push(new Worker(workerUrl));
+
+        await new Promise((resolve, reject) => {
+          let nextIdx = 0;
+          let remaining = stillMissing.length;
+          let failed = false;
+
+          const dispatch = (w) => {
+            if (failed || nextIdx >= stillMissing.length) return;
+            const kind = stillMissing[nextIdx++];
+            w.postMessage({ kind, size: _PBR_TEX_SIZE, worldSeed: WORLD_SEED });
+          };
+
+          for (const w of workers) {
+            w.onmessage = (ev) => {
+              const { kind, size, albedo, normal, rough } = ev.data;
+              if (!_pbrCache.has(kind)) {
+                const set = _buildPBRSetFromBuffers(kind, size, albedo, normal, rough, maxAniso);
+                _pbrCache.set(kind, set);
+                _pendingPBRPersist.push({
+                  kind,
+                  size,
+                  albedo: set.map.image.data.buffer,
+                  normal: set.normalMap.image.data.buffer,
+                  rough: set.roughnessMap.image.data.buffer
+                });
+              }
+              remaining--;
+              if (remaining <= 0) resolve();
+              else dispatch(w);
+            };
+            w.onerror = (err) => {
+              if (!failed) {
+                failed = true;
+                reject(err);
+              }
+            };
+            dispatch(w);
+          }
+        });
+      } catch (err) {
+        console.warn('[PBR Worker] Falling back to main-thread 512px generation:', err);
+        for (const k of stillMissing) {
+          if (!_pbrCache.has(k)) createProceduralPBRTextureSet(k, maxAniso);
+        }
+      } finally {
+        for (const w of workers) {
+          try { w.terminate(); } catch {}
+        }
+        if (workerUrl) {
+          try { URL.revokeObjectURL(workerUrl); } catch {}
+        }
+      }
+    }
+
     function createProceduralPBRTextureSet(kind, maxAniso = 4) {
       if (_pbrCache.has(kind)) return _pbrCache.get(kind);
-      const size = kind === 'asphalt' ? 512 : 256;
+      const size = _PBR_TEX_SIZE;
       const hBuf = new Float32Array(size * size);
       const rBuf = new Float32Array(size * size);
       const cAlbedo = document.createElement('canvas');
@@ -11060,7 +11545,67 @@
       }
     }
 
+    let _bgChunkStreamHandle = null;
+    let _bgChunkStreamUsesIdle = false;
+    function cancelBackgroundChunkStream() {
+      if (_bgChunkStreamHandle !== null) {
+        if (_bgChunkStreamUsesIdle && typeof cancelIdleCallback === 'function') {
+          cancelIdleCallback(_bgChunkStreamHandle);
+        } else {
+          clearTimeout(_bgChunkStreamHandle);
+        }
+        _bgChunkStreamHandle = null;
+      }
+    }
+
+    function scheduleBackgroundChunkStream(targetRadius) {
+      cancelBackgroundChunkStream();
+      const clamped = Math.max(1, Math.min(4, Math.round(targetRadius || 2)));
+      LOAD_RADIUS = clamped;
+      DISPOSE_RADIUS = clamped + 1;
+      if (camera) {
+        const nextFar = Math.max(900, 420 + clamped * 310);
+        camera.far = nextFar;
+        camera.updateProjectionMatrix();
+        const skyScale = nextFar / 1200;
+        if (sky) sky.scale.setScalar(skyScale);
+        if (starField) starField.scale.setScalar(skyScale);
+        if (moonGroup) moonGroup.scale.setScalar(skyScale);
+        if (planarCam) {
+          planarCam.far = nextFar;
+          planarCam.updateProjectionMatrix();
+        }
+      }
+
+      const step = () => {
+        _bgChunkStreamHandle = null;
+        if (typeof VehicleSystem === 'undefined' || !VehicleSystem.state) return;
+        const st = VehicleSystem.state;
+        const remaining = TerrainSystem.stepStream(st.localX, st.localZ, 1);
+        if (remaining > 0) {
+          if (typeof requestIdleCallback === 'function') {
+            _bgChunkStreamUsesIdle = true;
+            _bgChunkStreamHandle = requestIdleCallback(step, { timeout: 220 });
+          } else {
+            _bgChunkStreamUsesIdle = false;
+            _bgChunkStreamHandle = setTimeout(step, 32);
+          }
+        } else if (typeof ScatterSystem !== 'undefined') {
+          ScatterSystem.updateLOD(st.localX, st.localZ, true);
+        }
+      };
+
+      if (typeof requestIdleCallback === 'function') {
+        _bgChunkStreamUsesIdle = true;
+        _bgChunkStreamHandle = requestIdleCallback(step, { timeout: 220 });
+      } else {
+        _bgChunkStreamUsesIdle = false;
+        _bgChunkStreamHandle = setTimeout(step, 40);
+      }
+    }
+
     function applyRenderDistance(rebuildChunks = true) {
+      cancelBackgroundChunkStream();
       const dist = Math.max(1, Math.min(4, Math.round(userSettings.renderDistance || 2)));
       LOAD_RADIUS = dist;
       DISPOSE_RADIUS = dist + 1;
@@ -13219,26 +13764,27 @@
           this.setStatusLine(this.lines[this.lineIndex]);
         }, 1850);
 
-        // Phase 1 (~3.0s): LOGO (sun rise + stroke-draw torii + drifting sakura petals)
-        // Phase 2 (~2.0s): TITLE (logo shrinks up, INAKA -> 田舎 -> tagline)
-        // Phase 3: LOADING (thin red-orange bar with real progress until complete)
+        // Total intro ~3.0s, running strictly in parallel with background asset loading
+        // Phase 1 (~1.55s): LOGO (sun rise + stroke-draw torii + drifting sakura petals)
+        // Phase 2 (~0.75s): TITLE (logo shrinks up, INAKA -> 田舎 -> tagline)
+        // Phase 3 (~0.70s+): LOADING (thin red-orange bar with real progress until complete)
         this.schedule(() => {
           if (!this.isActive || this.animComplete) return;
           this.el.classList.remove('intro-phase-logo');
           this.el.classList.add('intro-phase-title');
-        }, 2950);
+        }, 1550);
 
         this.schedule(() => {
           if (!this.isActive || this.animComplete) return;
           this.el.classList.remove('intro-phase-title');
           this.el.classList.add('intro-phase-loading');
-        }, 4250);
+        }, 2300);
 
         this.schedule(() => {
           if (!this.isActive) return;
           this.animComplete = true;
           this.maybeFinish();
-        }, 5000);
+        }, 3000);
       },
 
       skipAnimation() {
@@ -13336,7 +13882,7 @@
           setTimeout(() => {
             this.destroyImmediate();
           }, 880);
-        }, 260);
+        }, 120);
       },
 
       destroyImmediate() {
@@ -13372,6 +13918,22 @@
     const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));
 
     async function boot() {
+      const tBootStart = performance.now();
+      const timings = {
+        rendererMs: 0,
+        texturesMs: 0,
+        sceneryMs: 0,
+        terrainMs: 0,
+        audioMs: 0,
+        shaderCompileMs: 0,
+        modelMs: 0,
+        totalToPlayMs: 0,
+        preplayChunks: 0,
+        targetRenderDist: userSettings.renderDistance || 2,
+        modelFromCache: false
+      };
+      window.__inakaLoadTimings = timings;
+
       const params = new URLSearchParams(window.location.search);
       const autoStart = params.get('autostart') === '1';
       if (autoStart) {
@@ -13380,6 +13942,27 @@
         IntroController.start();
       }
 
+      // Start hero Defender GLB network/cache fetch + Draco WASM preload immediately at t=0 in parallel with setup
+      const tModelStart = performance.now();
+      let modelProgressFrac = 0;
+      let worldProgressFrac = 0.04;
+      const syncCombinedProgress = (label) => {
+        if (autoStart) return;
+        const combined = Math.min(0.99, worldProgressFrac * 0.45 + modelProgressFrac * 0.55);
+        IntroController.setProgress(combined, label);
+      };
+      const bootDracoLoader = new DRACOLoader();
+      bootDracoLoader.setDecoderPath(SUV_GLTF_CONFIG.dracoDecoderPath);
+      if (typeof bootDracoLoader.preload === 'function') bootDracoLoader.preload();
+
+      const prefetchModelPromise = SUV_GLTF_CONFIG.autoLoad
+        ? fetchCachedAssetWithProgress(SUV_GLTF_CONFIG.url, 4210200, (frac) => {
+            modelProgressFrac = frac;
+            syncCombinedProgress();
+          }).catch(() => null)
+        : Promise.resolve(null);
+
+      const tRenderStart = performance.now();
       const initialClimate = CLIMATES[gameState.climateId];
       if (!initRendering(dom.canvasContainer, initialClimate)) {
         if (!autoStart) {
@@ -13389,27 +13972,70 @@
         }
         return;
       }
+      timings.rendererMs = Math.round(performance.now() - tRenderStart);
 
       let roadMaterial;
       let shoulderMaterial;
       let terrainMaterial;
       let contactShadowTex;
       let maxAniso;
+      const targetRenderDist = Math.max(1, Math.min(4, Math.round(userSettings.renderDistance || 2)));
+      timings.targetRenderDist = targetRenderDist;
+
+      maxAniso = renderer.capabilities.getMaxAnisotropy();
+      contactShadowTex = createContactShadowTexture();
+      RoadSystem.ensureCoverageForZ(-120, 120);
+      VehicleSystem.init(contactShadowTex, { deferGltfLoad: true });
+
+      const startHeroModelPromise = (usePrefetch = true) => {
+        if (!SUV_GLTF_CONFIG.autoLoad) {
+          timings.modelMs = 0;
+          return Promise.resolve({ ok: true });
+        }
+        return (usePrefetch ? prefetchModelPromise : Promise.resolve(null)).then((prefetchedAsset) =>
+          VehicleSystem.loadSuvGltf(SUV_GLTF_CONFIG.url, {
+            ...SUV_GLTF_CONFIG,
+            dracoLoader: bootDracoLoader,
+            prefetchedAsset,
+            onProgress: (frac) => {
+              modelProgressFrac = frac;
+              syncCombinedProgress();
+            }
+          }).then((meta) => {
+            bootDracoLoader.dispose();
+            timings.modelMs = Math.round(performance.now() - tModelStart);
+            timings.modelFromCache = !!(meta && meta.fromCache);
+            return { ok: true };
+          }).catch((err) => {
+            timings.modelMs = Math.round(performance.now() - tModelStart);
+            return { ok: false, err };
+          })
+        );
+      };
+
+      // Kick off hero Defender GLB load & PBR Web Worker texture generation in parallel immediately
+      let heroModelPromise = startHeroModelPromise(true);
 
       try {
-        if (!autoStart) IntroController.setProgress(0.06, 'Generating road & terrain textures');
-        await yieldToBrowser();
+        worldProgressFrac = 0.12;
+        syncCombinedProgress('Generating road & terrain textures');
+        const tTexStart = performance.now();
 
-        maxAniso = renderer.capabilities.getMaxAnisotropy();
+        // Generate/load all 9 512px procedural PBR sets strictly once off-thread (or from IndexedDB cache)
+        await preloadPBRTexturesAsync(
+          ['asphalt', 'shoulder', 'grass', 'soil', 'rock', 'bark', 'wood', 'roofTiles', 'plaster'],
+          maxAniso
+        );
+        timings.texturesMs = Math.round(performance.now() - tTexStart);
+
         const asphaltPBR = createProceduralPBRTextureSet('asphalt', maxAniso);
         const shoulderPBR = createProceduralPBRTextureSet('shoulder', maxAniso);
         const grassPBR = createProceduralPBRTextureSet('grass', maxAniso);
-        if (!autoStart) IntroController.setProgress(0.12);
-        await yieldToBrowser();
-
         const soilPBR = createProceduralPBRTextureSet('soil', maxAniso);
         const rockPBR = createProceduralPBRTextureSet('rock', maxAniso);
-        contactShadowTex = createContactShadowTexture();
+
+        worldProgressFrac = 0.34;
+        syncCombinedProgress('Gathering forest light');
 
         // Asphalt with subtle wet-patch roughness pockets & Sobel normal relief (no sky-blue planar smear)
         roadMaterial = new THREE.MeshStandardMaterial({
@@ -13481,21 +14107,20 @@
             rockMask = clamp(rockMask, 0.0, 1.0);
             vec3 splat = mix(gCol, sCol, soilMask * 0.72);
             splat = mix(splat, rCol, rockMask * 0.90);
-            // Subtle hollow/valley AO darkening + lift texture detail into vertex-colored biome tint
             float detailAO = clamp(0.86 + clamp(vTriWorldN.y, 0.0, 1.0) * 0.14, 0.80, 1.0);
             diffuseColor.rgb *= mix(vec3(1.0), splat * 2.15, 0.62) * detailAO;`
           );
         };
         terrainMaterial.customProgramCacheKey = () => 'terrain-triplanar-v1';
 
-        if (!autoStart) IntroController.setProgress(0.18, 'Gathering forest light');
         await yieldToBrowser();
 
         // Initialize systems in clean dependency order
+        const tSceneryStart = performance.now();
         RoadSystem.init(roadMaterial, shoulderMaterial);
         ScatterSystem.init(initialClimate, maxAniso);
 
-        // Attach half-resolution planar reflections strictly to water surfaces (rivers, canals, rice paddies)
+        // Attach half-resolution planar reflections strictly to water surfaces using ONE shared shader program key
         const attachWaterPlanar = (mat, key) => {
           if (!mat) return;
           mat.onBeforeCompile = (shader) => {
@@ -13516,34 +14141,50 @@
           mat.customProgramCacheKey = () => key;
           mat.needsUpdate = true;
         };
-        attachWaterPlanar(RoadSystem.waterMat, 'water-planar-road-v1');
-        attachWaterPlanar(ScatterSystem.mats.water, 'water-planar-paddy-v1');
+        attachWaterPlanar(RoadSystem.waterMat, 'water-planar-v1');
+        attachWaterPlanar(ScatterSystem.mats.water, 'water-planar-v1');
 
         TerrainSystem.init(terrainMaterial, initialClimate);
-        // Audio capability readiness check (AudioContext itself starts strictly on user gesture)
-        if (!autoStart) IntroController.setProgress(0.28, 'Tuning ambient breeze');
+        timings.sceneryMs = Math.round(performance.now() - tSceneryStart);
+
+        // Build ONLY the nearest 3x3 terrain chunks before play; distant chunks stream afterwards
+        worldProgressFrac = 0.62;
+        syncCombinedProgress('Shaping mountain roads');
         await yieldToBrowser();
 
-        // Build initial road, terrain chunks, and vehicle fallback before loading GLB
-        if (!autoStart) IntroController.setProgress(0.34, 'Shaping mountain roads');
-        await yieldToBrowser();
+        const tTerrainStart = performance.now();
+        LOAD_RADIUS = 1;
+        DISPOSE_RADIUS = Math.max(targetRenderDist + 1, 2);
         RoadSystem.update(0, 0, true);
         TerrainSystem.update(0, 0, true);
+        timings.preplayChunks = TerrainSystem.chunks.size;
         ScatterSystem.updateLOD(0, 0, true);
         if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(0);
-        VehicleSystem.init(contactShadowTex, { deferGltfLoad: true });
         CameraController.init(camera);
         bindUIEvents();
+        timings.terrainMs = Math.round(performance.now() - tTerrainStart);
 
-        if (!autoStart) IntroController.setProgress(0.42, 'Checking the headlights');
+        worldProgressFrac = 0.86;
+        syncCombinedProgress('Checking the headlights');
         await yieldToBrowser();
 
-        // Pre-warm GPU shaders once on real hardware
+        // Pre-warm GPU shaders asynchronously where supported (KHR_parallel_shader_compile)
+        const tCompileStart = performance.now();
         if (!isSoftwareGl) {
-          renderer.compile(scene, camera);
+          try {
+            if (typeof renderer.compileAsync === 'function') {
+              await renderer.compileAsync(scene, camera);
+            } else {
+              renderer.compile(scene, camera);
+            }
+          } catch {
+            try { renderer.compile(scene, camera); } catch {}
+          }
         }
+        timings.shaderCompileMs = Math.round(performance.now() - tCompileStart);
 
-        if (!autoStart) IntroController.setProgress(0.46, 'Warming up the engine');
+        worldProgressFrac = 1.0;
+        syncCombinedProgress('Warming up the engine');
       } catch (err) {
         console.error('[Inaka Boot] World initialization failed:', err);
         if (!autoStart) {
@@ -13554,7 +14195,20 @@
         return;
       }
 
+      const registerCachingServiceWorker = () => {
+        if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+        const proto = location.protocol;
+        const host = location.hostname;
+        if (proto === 'https:' || host === 'localhost' || host === '127.0.0.1') {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        }
+      };
+
       const finishBoot = () => {
+        timings.totalToPlayMs = Math.round(performance.now() - tBootStart);
+        console.log(`[Inaka Load] Ready in ${timings.totalToPlayMs} ms (${timings.preplayChunks} pre-play chunks, model cache: ${timings.modelFromCache})`);
+        if (console.table) console.table(timings);
+
         if (autoStart) {
           setPhase('playing');
           CameraController.snapToCar();
@@ -13566,50 +14220,46 @@
         if (!autoStart) {
           IntroController.markLoadComplete();
         }
+
+        // Stream distant chunks smoothly afterwards without blocking play
+        if (targetRenderDist > 1) {
+          scheduleBackgroundChunkStream(targetRenderDist);
+        }
+        setTimeout(flushPendingPBRCache, 1200);
+        registerCachingServiceWorker();
       };
 
-      // Load hero Land Rover Defender GLB with real byte progress & graceful error recovery
-      const loadHeroVehicle = () => {
-        if (!SUV_GLTF_CONFIG.autoLoad) {
+      const handleHeroResult = (res) => {
+        if (res && res.ok) {
           finishBoot();
           return;
         }
-        VehicleSystem.loadSuvGltf(SUV_GLTF_CONFIG.url, {
-          ...SUV_GLTF_CONFIG,
-          onProgress: (frac) => {
-            if (!autoStart) {
-              IntroController.setProgress(0.46 + frac * 0.54);
-            }
-          }
-        }).then(() => {
+        const err = res ? res.err : null;
+        const reason = (err && (err.message || err.type))
+          ? String(err.message || err.type)
+          : 'Network or model parsing error';
+        if (autoStart) {
           finishBoot();
-        }).catch((err) => {
-          const reason = (err && (err.message || err.type))
-            ? String(err.message || err.type)
-            : 'Network or model parsing error';
-          if (autoStart) {
-            finishBoot();
-            return;
-          }
-          IntroController.showError(
-            `vehicle model (${SUV_GLTF_CONFIG.url})`,
-            `${reason}. You can retry or continue with the built-in fallback SUV.`,
-            {
-              continueLabel: 'Continue with fallback SUV',
-              onRetry: () => {
-                IntroController.progress = 0.46;
-                IntroController.setProgress(0.46, 'Retrying vehicle model...');
-                loadHeroVehicle();
-              },
-              onContinue: () => {
-                finishBoot();
-              }
+          return;
+        }
+        IntroController.showError(
+          `vehicle model (${SUV_GLTF_CONFIG.url})`,
+          `${reason}. You can retry or continue with the built-in fallback SUV.`,
+          {
+            continueLabel: 'Continue with fallback SUV',
+            onRetry: () => {
+              modelProgressFrac = 0;
+              syncCombinedProgress('Retrying vehicle model...');
+              startHeroModelPromise(false).then(handleHeroResult);
+            },
+            onContinue: () => {
+              finishBoot();
             }
-          );
-        });
+          }
+        );
       };
 
-      loadHeroVehicle();
+      heroModelPromise.then(handleHeroResult);
     }
 
     boot();
