@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="Inaka — An endless drive through Japan">
+  <title>Inaka (田舎) — An endless drive through Japan</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b1526"/>
+      <stop offset="42%" stop-color="#192a40"/>
+      <stop offset="72%" stop-color="#3a3346"/>
+      <stop offset="92%" stop-color="#8c4438"/>
+      <stop offset="100%" stop-color="#cc5a33"/>
+    </linearGradient>
+    <radialGradient id="sunHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff7a45" stop-opacity="0.65"/>
+      <stop offset="48%" stop-color="#cc4624" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#cc4624" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sunDisc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff8a5b"/>
+      <stop offset="55%" stop-color="#e3532d"/>
+      <stop offset="100%" stop-color="#b8321c"/>
+    </linearGradient>
+    <linearGradient id="farMtn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#223047"/>
+      <stop offset="100%" stop-color="#131c2c"/>
+    </linearGradient>
+    <linearGradient id="midMtn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#182a2c"/>
+      <stop offset="100%" stop-color="#0d181a"/>
+    </linearGradient>
+    <linearGradient id="nearHill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#10221b"/>
+      <stop offset="100%" stop-color="#091310"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2b899" stop-opacity="0.0"/>
+      <stop offset="55%" stop-color="#e3a082" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#10221b" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="roadGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#485060"/>
+      <stop offset="45%" stop-color="#262b34"/>
+      <stop offset="100%" stop-color="#12151a"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#f4ece2"/>
+      <stop offset="100%" stop-color="#ffd2b8"/>
+    </linearGradient>
+    <clipPath id="bannerCard">
+      <rect x="0" y="0" width="1200" height="360" rx="20"/>
+    </clipPath>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#bannerCard)">
+    <!-- Sky -->
+    <rect width="1200" height="360" fill="url(#sky)"/>
+
+    <!-- Subtle twinkling stars -->
+    <g fill="#f8fafc" opacity="0.72">
+      <circle cx="96" cy="48" r="1.4"/>
+      <circle cx="174" cy="86" r="1.0" opacity="0.5"/>
+      <circle cx="268" cy="36" r="1.6"/>
+      <circle cx="348" cy="68" r="1.1" opacity="0.6"/>
+      <circle cx="445" cy="28" r="1.2"/>
+      <circle cx="540" cy="54" r="1.0" opacity="0.5"/>
+      <circle cx="645" cy="34" r="1.4"/>
+      <circle cx="722" cy="70" r="1.0" opacity="0.55"/>
+      <circle cx="818" cy="42" r="1.5"/>
+      <circle cx="1015" cy="38" r="1.3"/>
+      <circle cx="1110" cy="72" r="1.7"/>
+      <circle cx="1152" cy="44" r="1.0" opacity="0.5"/>
+    </g>
+
+    <!-- Drifting sky clouds -->
+    <g fill="#ffd2be" opacity="0.11">
+      <ellipse cx="220" cy="128" rx="165" ry="18"/>
+      <ellipse cx="470" cy="108" rx="130" ry="13"/>
+      <ellipse cx="780" cy="142" rx="185" ry="16"/>
+      <ellipse cx="1055" cy="118" rx="150" ry="15"/>
+    </g>
+
+    <!-- Vermilion sun glow & disc behind the Torii -->
+    <circle cx="905" cy="172" r="175" fill="url(#sunHalo)"/>
+    <circle cx="905" cy="172" r="82" fill="url(#sunDisc)"/>
+
+    <!-- Far ridged mountains -->
+    <path d="M0,255 L85,205 L160,224 L255,168 L345,206 L440,178 L535,214 L635,162 L735,204 L835,172 L940,198 L1045,152 L1135,196 L1200,178 L1200,360 L0,360 Z" fill="url(#farMtn)"/>
+
+    <!-- Warm mist band -->
+    <rect x="0" y="196" width="1200" height="84" fill="url(#mist)"/>
+
+    <!-- Mid forested ridge -->
+    <path d="M0,278 L75,244 L185,256 L285,222 L385,252 L495,232 L610,262 L710,238 L810,260 L920,242 L1015,216 L1125,246 L1200,228 L1200,360 L0,360 Z" fill="url(#midMtn)"/>
+
+    <!-- Stylized cedar tree silhouettes along left and right edges -->
+    <g fill="#0c1915">
+      <polygon points="48,270 58,224 68,270"/>
+      <polygon points="66,274 79,212 92,274"/>
+      <polygon points="94,272 104,232 114,272"/>
+      <polygon points="1080,255 1094,196 1108,255"/>
+      <polygon points="1104,258 1117,208 1130,258"/>
+      <polygon points="1132,254 1148,188 1164,254"/>
+    </g>
+
+    <!-- Near valley hills -->
+    <path d="M0,295 Q210,268 420,298 T840,292 Q1020,272 1200,294 L1200,360 L0,360 Z" fill="url(#nearHill)"/>
+
+    <!-- Curving mountain road receding toward the sun -->
+    <path d="M625,360 C690,322 775,296 878,278 C894,275 912,274 926,278 C850,300 818,326 838,360 Z" fill="url(#roadGrad)"/>
+    <!-- Edge lines -->
+    <path d="M636,360 C700,322 782,296 882,278" fill="none" stroke="#e2e8f0" stroke-width="2" opacity="0.58"/>
+    <path d="M826,360 C810,327 844,300 920,278" fill="none" stroke="#e2e8f0" stroke-width="2" opacity="0.52"/>
+    <!-- Amber dashed centerline -->
+    <path d="M730,360 C760,325 818,298 902,278" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="10 10" opacity="0.82"/>
+
+    <!-- Minimalist Torii gate silhouette inspired by /public/assets/inaka-logo.svg -->
+    <g transform="translate(813, 100) scale(0.72)" fill="#f4f0e9">
+      <path d="M27 56 Q128 75 229 56 L221 83 Q128 95 35 83 Z"/>
+      <rect x="73" y="83" width="21" height="164" rx="2"/>
+      <rect x="162" y="83" width="21" height="164" rx="2"/>
+      <rect x="56" y="110" width="144" height="19" rx="5"/>
+      <rect x="119" y="86" width="18" height="27"/>
+    </g>
+
+    <!-- Drifting sakura petals & autumn maple leaves -->
+    <g>
+      <ellipse cx="146" cy="148" rx="6" ry="3.2" transform="rotate(-24 146 148)" fill="#f9a8d4" opacity="0.72"/>
+      <ellipse cx="520" cy="196" rx="5" ry="2.8" transform="rotate(32 520 196)" fill="#fda4af" opacity="0.68"/>
+      <ellipse cx="678" cy="112" rx="5.5" ry="3" transform="rotate(-40 678 112)" fill="#fb923c" opacity="0.78"/>
+      <ellipse cx="1055" cy="166" rx="5" ry="2.8" transform="rotate(18 1055 166)" fill="#f9a8d4" opacity="0.68"/>
+      <ellipse cx="744" cy="242" rx="4.5" ry="2.4" transform="rotate(-15 744 242)" fill="#fbbf24" opacity="0.75"/>
+      <ellipse cx="1142" cy="128" rx="4.5" ry="2.6" transform="rotate(28 1142 128)" fill="#f87171" opacity="0.72"/>
+    </g>
+
+    <!-- Crisp subtle top accent strip -->
+    <rect x="0" y="0" width="1200" height="4" fill="#e3532d"/>
+
+    <!-- Left typography block -->
+    <g transform="translate(68, 76)">
+      <!-- Eyebrow pill -->
+      <rect x="0" y="0" width="248" height="28" rx="14" fill="#cc4624" fill-opacity="0.26" stroke="#ff8a5b" stroke-opacity="0.55" stroke-width="1"/>
+      <circle cx="16" cy="14" r="4" fill="#ff8a5b"/>
+      <text x="29" y="18.5" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" font-weight="600" letter-spacing="1.4" fill="#ffe4d6">ZERO-BUILD · THREE.JS r170</text>
+
+      <!-- Main Title -->
+      <text x="0" y="112" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="86" font-weight="800" letter-spacing="3" fill="url(#titleGrad)" filter="url(#softGlow)">INAKA</text>
+      <text x="304" y="106" font-family="'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="44" font-weight="700" fill="#ff9f78" opacity="0.95">田舎</text>
+
+      <!-- Subtitle -->
+      <text x="2" y="152" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="23" font-weight="400" letter-spacing="0.4" fill="#e2e8f0">An endless drive through Japan</text>
+
+      <!-- Feature chips -->
+      <g transform="translate(0, 182)" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600">
+        <rect x="0" y="0" width="110" height="30" rx="8" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1"/>
+        <text x="55" y="19.5" text-anchor="middle" fill="#bae6fd">10 Biomes</text>
+
+        <rect x="122" y="0" width="118" height="30" rx="8" fill="#0f172a" fill-opacity="0.72" stroke="#f9a8d4" stroke-opacity="0.55" stroke-width="1"/>
+        <text x="181" y="19.5" text-anchor="middle" fill="#fce7f3">2 Seasons</text>
+
+        <rect x="252" y="0" width="144" height="30" rx="8" fill="#0f172a" fill-opacity="0.72" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1"/>
+        <text x="324" y="19.5" text-anchor="middle" fill="#fef3c7">4 Times of Day</text>
+
+        <rect x="408" y="0" width="136" height="30" rx="8" fill="#0f172a" fill-opacity="0.72" stroke="#4ade80" stroke-opacity="0.55" stroke-width="1"/>
+        <text x="476" y="19.5" text-anchor="middle" fill="#dcfce7">Web Workers</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Crisp border for both light & dark mode -->
+  <rect x="1" y="1" width="1198" height="358" rx="19" fill="none" stroke="#475569" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

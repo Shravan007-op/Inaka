@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 530" width="1120" height="530" role="img" aria-label="Inaka Tech Stack Infographic">
+  <title>Inaka — Technology Stack</title>
+  <defs>
+    <linearGradient id="techBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="55%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#0e1a1b"/>
+    </linearGradient>
+    <linearGradient id="techHdrLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="33%" stop-color="#a78bfa"/>
+      <stop offset="66%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <clipPath id="techCard">
+      <rect width="1120" height="530" rx="20"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#techCard)">
+    <rect width="1120" height="530" fill="url(#techBg)"/>
+    <rect x="0" y="0" width="1120" height="4" fill="url(#techHdrLine)"/>
+
+    <!-- Header -->
+    <text x="44" y="54" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="26" font-weight="800" fill="#f8fafc">Technology Stack</text>
+    <text x="44" y="79" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" fill="#94a3b8">Single-file zero-build browser engine inside /index.html with a lightweight Vite &amp; Vercel hosting wrapper</text>
+
+    <!-- ROW 1: 3 Cards -->
+    <!-- Card 1: 3D Engine & Shaders -->
+    <g transform="translate(44, 108)">
+      <rect width="328" height="176" rx="14" fill="#131c31" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="0" y="0" width="328" height="6" rx="3" fill="#38bdf8"/>
+      <circle cx="28" cy="36" r="14" fill="#0284c7" fill-opacity="0.28"/>
+      <text x="28" y="41" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13" font-weight="800" fill="#7dd3fc">3D</text>
+      <text x="52" y="41" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">Three.js r170 &amp; WebGL2</text>
+      <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#cbd5e1">
+        <text x="22" y="74">• Pinned ES module importmap (unpkg CDN)</text>
+        <text x="22" y="96">• EffectComposer: Bloom, ColorGrading, Output</text>
+        <text x="22" y="118">• FXAAShader / SMAAPass + RoomEnvironment IBL</text>
+        <text x="22" y="140">• Custom GLSL sky, fBM clouds &amp; triplanar ground</text>
+        <text x="22" y="160" fill="#7dd3fc">• Low tier bypasses composer for direct render</text>
+      </g>
+    </g>
+
+    <!-- Card 2: Runtime & Hosting -->
+    <g transform="translate(396, 108)">
+      <rect width="328" height="176" rx="14" fill="#19162e" stroke="#a78bfa" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="0" y="0" width="328" height="6" rx="3" fill="#a78bfa"/>
+      <circle cx="28" cy="36" r="14" fill="#7c3aed" fill-opacity="0.28"/>
+      <text x="28" y="41" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13" font-weight="800" fill="#ddd6fe">JS</text>
+      <text x="52" y="41" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">Zero-Build Core &amp; Vite</text>
+      <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#cbd5e1">
+        <text x="22" y="74">• Vanilla ES module JS in one /index.html</text>
+        <text x="22" y="96">• 9 banner-delimited subsystems (~20k lines)</text>
+        <text x="22" y="118">• Zero runtime npm dependencies for the game</text>
+        <text x="22" y="140">• Vite passthrough serves raw index.html</text>
+        <text x="22" y="160" fill="#c4b5fd">• vercel.json: immutable /assets/* + SPA rewrites</text>
+      </g>
+    </g>
+
+    <!-- Card 3: Concurrency & Memory -->
+    <g transform="translate(748, 108)">
+      <rect width="328" height="176" rx="14" fill="#10231e" stroke="#34d399" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="0" y="0" width="328" height="6" rx="3" fill="#34d399"/>
+      <circle cx="28" cy="36" r="14" fill="#059669" fill-opacity="0.28"/>
+      <text x="28" y="41" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13" font-weight="800" fill="#a7f3d0">W</text>
+      <text x="52" y="41" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">Web Workers &amp; Pooling</text>
+      <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#cbd5e1">
+        <text x="22" y="74">• WorldGenWorkerPool (inline Blob Workers)</text>
+        <text x="22" y="96">• Transferable typed arrays (zero-copy return)</text>
+        <text x="22" y="118">• ChunkBufferPool reuses Float32/Uint16 buffers</text>
+        <text x="22" y="140">• PendingChunkMountQueue (1 mesh / 3.8 ms cap)</text>
+        <text x="22" y="160" fill="#6ee7b7">• Parallel off-thread 256/512px PBR workers</text>
+      </g>
+    </g>
+
+    <!-- ROW 2: 3 Cards -->
+    <!-- Card 4: Asset Compression & 3D Model -->
+    <g transform="translate(44, 308)">
+      <rect width="328" height="176" rx="14" fill="#261913" stroke="#fb923c" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="0" y="0" width="328" height="6" rx="3" fill="#fb923c"/>
+      <circle cx="28" cy="36" r="14" fill="#c2410c" fill-opacity="0.30"/>
+      <text x="28" y="41" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="800" fill="#fed7aa">GLB</text>
+      <text x="52" y="41" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">Draco 1.5.7 &amp; 1K WebP</text>
+      <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#cbd5e1">
+        <text x="22" y="74">• defender.glb: 4.02 MiB (down 6.72x from 27 MB)</text>
+        <text x="22" y="96">• 119 nodes · 89 meshes · 81 PBR materials</text>
+        <text x="22" y="118">• 62 × 1K WebP textures (EXT_texture_webp)</text>
+        <text x="22" y="140">• GLTFLoader + DRACOLoader (gstatic decoder)</text>
+        <text x="22" y="160" fill="#fdba74">• Built-in matte-black SUV fallback on error</text>
+      </g>
+    </g>
+
+    <!-- Card 5: Caching & Offline Persistence -->
+    <g transform="translate(396, 308)">
+      <rect width="328" height="176" rx="14" fill="#231724" stroke="#f472b6" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="0" y="0" width="328" height="6" rx="3" fill="#f472b6"/>
+      <circle cx="28" cy="36" r="14" fill="#be185d" fill-opacity="0.30"/>
+      <text x="28" y="41" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="800" fill="#fbcfe8">SW</text>
+      <text x="52" y="41" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">Caching &amp; Local Storage</text>
+      <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#cbd5e1">
+        <text x="22" y="74">• /public/sw.js (inaka-static-v1 cache-first SW)</text>
+        <text x="22" y="96">• Cache API preloads defender.glb + Three.js</text>
+        <text x="22" y="118">• IndexedDB caches 9 procedural PBR sets</text>
+        <text x="22" y="140">• localStorage: inaka_settings_v1 (graphics/FOV)</text>
+        <text x="22" y="160" fill="#f9a8d4">• localStorage: inaka_fuel_v1 (fuel &amp; odometer)</text>
+      </g>
+    </g>
+
+    <!-- Card 6: Web Audio Synthesis -->
+    <g transform="translate(748, 308)">
+      <rect width="328" height="176" rx="14" fill="#221e11" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="0" y="0" width="328" height="6" rx="3" fill="#fbbf24"/>
+      <circle cx="28" cy="36" r="14" fill="#b45309" fill-opacity="0.30"/>
+      <text x="28" y="41" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="800" fill="#fde68a">SFX</text>
+      <text x="52" y="41" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="700" fill="#f1f5f9">Web Audio &amp; Local Music</text>
+      <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" fill="#cbd5e1">
+        <text x="22" y="74">• Native Web Audio API (no external sound files)</text>
+        <text x="22" y="96">• Local &lt;input type="file"&gt; playlist player</text>
+        <text x="22" y="118">• Synthesized wind, speed-scaled leaf rustle</text>
+        <text x="22" y="140">• Dawn/Day birds &amp; Dusk/Night crickets beds</text>
+        <text x="22" y="160" fill="#fcd34d">• Separate Engine bus + low-fuel/refuel chimes</text>
+      </g>
+    </g>
+
+    <!-- Footer strip -->
+    <text x="560" y="509" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" fill="#64748b">All subsystems verified directly against /index.html, /vite.config.ts, /vercel.json, and /public/sw.js</text>
+  </g>
+
+  <rect x="1" y="1" width="1118" height="528" rx="19" fill="none" stroke="#475569" stroke-opacity="0.55" stroke-width="2"/>
+</svg>

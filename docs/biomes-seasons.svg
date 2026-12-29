@@ -1,0 +1,232 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 676" width="1120" height="676" role="img" aria-label="Inaka Biomes, Seasons and Times of Day">
+  <title>Inaka — 10 Biomes, 2 Seasons &amp; 4 Times of Day</title>
+  <defs>
+    <linearGradient id="bioBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b131e"/>
+      <stop offset="52%" stop-color="#111a23"/>
+      <stop offset="100%" stop-color="#151320"/>
+    </linearGradient>
+    <linearGradient id="bioBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="35%" stop-color="#38bdf8"/>
+      <stop offset="68%" stop-color="#f9a8d4"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+    <clipPath id="bioCard">
+      <rect width="1120" height="676" rx="20"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#bioCard)">
+    <rect width="1120" height="676" fill="url(#bioBg)"/>
+    <rect x="0" y="0" width="1120" height="4" fill="url(#bioBar)"/>
+
+    <!-- Header -->
+    <text x="44" y="52" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="26" font-weight="800" fill="#f8fafc">Biomes, Seasons &amp; Time of Day</text>
+    <text x="44" y="76" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" fill="#94a3b8">10 procedural Japanese biomes (1–3 km each, 260 m smooth blend, zero consecutive repeats) · Slot 0 starts in Shrine Forest</text>
+
+    <!-- 10 BIOMES GRID: 2 rows x 5 columns (width 196, gap 13 -> 5*196 + 4*13 = 1032) -->
+    <!-- Row 1 -->
+    <!-- 1. Shrine Forest -->
+    <g transform="translate(44, 102)">
+      <rect width="196" height="126" rx="12" fill="#132219" stroke="#e0533c" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#264f2a"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#6c6556"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#cc4624"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Shrine Forest</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Vermilion torii gates,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">3-tier pagoda, lanterns</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#fca5a5">Hero spawn shrine · s = 54</text>
+    </g>
+
+    <!-- 2. Jungle Forest -->
+    <g transform="translate(253, 102)">
+      <rect width="196" height="126" rx="12" fill="#0d2118" stroke="#34d399" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#163820"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#1c2e20"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#9ec4b0"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Jungle Forest</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Damp slate gravel road,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">vines, ferns &amp; NR.51 sign</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#6ee7b7">8 tree archetypes · dense mist</text>
+    </g>
+
+    <!-- 3. Mountain Pass -->
+    <g transform="translate(462, 102)">
+      <rect width="196" height="126" rx="12" fill="#182128" stroke="#94a3b8" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#2e4a2b"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#6e6a64"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#f59e0b"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Mountain Pass</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Hairpins, bridges, W-beam</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">guardrails &amp; overlooks</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#fde68a">320–760 m stone tunnels</text>
+    </g>
+
+    <!-- 4. Bamboo Grove -->
+    <g transform="translate(671, 102)">
+      <rect width="196" height="126" rx="12" fill="#122414" stroke="#84cc16" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#2b5626"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#5b6147"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#9ab898"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Bamboo Grove</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">11–16 m swaying culms,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">stone lanterns &amp; ferns</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#bef264">Drifting green leaf pool</text>
+    </g>
+
+    <!-- 5. River Valley -->
+    <g transform="translate(880, 102)">
+      <rect width="196" height="126" rx="12" fill="#142329" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#3f6834"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#7a766a"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#38bdf8"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">River Valley</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Wide sweeping bends,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">box-girder river bridges</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#7dd3fc">Planar water reflections</text>
+    </g>
+
+    <!-- Row 2 -->
+    <!-- 6. Lake Shore -->
+    <g transform="translate(44, 244)">
+      <rect width="196" height="126" rx="12" fill="#13222b" stroke="#60a5fa" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#3b633c"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#928a79"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#aabec4"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Lake Shore</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Reflective lakeside road,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">sandy banks &amp; pier</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#93c5fd">Wooden lakePier + lantern</text>
+    </g>
+
+    <!-- 7. Rice Farmland -->
+    <g transform="translate(253, 244)">
+      <rect width="196" height="126" rx="12" fill="#1b2313" stroke="#eab308" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#5c7c32"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#807560"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#d4b94c"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Rice Farmland</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Terraced paddies, canals,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">farmsteads &amp; barns</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#fef08a">Animated 3-blade windmills</text>
+    </g>
+
+    <!-- 8. Village -->
+    <g transform="translate(462, 244)">
+      <rect width="196" height="126" rx="12" fill="#211d1a" stroke="#fb923c" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#4c6e37"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#817b72"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#f59e0b"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Village</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Minka, Machiya &amp; L-cottages,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">shops &amp; vending machines</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#fdba74">Utility poles &amp; sagging wires</text>
+    </g>
+
+    <!-- 9. Cedar Forest -->
+    <g transform="translate(671, 244)">
+      <rect width="196" height="126" rx="12" fill="#101c16" stroke="#2dd4bf" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#1b381f"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#434638"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#8ea695"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Cedar Forest</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Clustered sugi groves,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">mossy rocks &amp; sunbeams</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#5eead4">Dim canopy · lightMult 0.62</text>
+    </g>
+
+    <!-- 10. Coast -->
+    <g transform="translate(880, 244)">
+      <rect width="196" height="126" rx="12" fill="#15242c" stroke="#22d3ee" stroke-opacity="0.6" stroke-width="1.4"/>
+      <rect x="10" y="10" width="84" height="10" rx="5" fill="#4f6d3c"/>
+      <rect x="98" y="10" width="44" height="10" rx="5" fill="#b4a482"/>
+      <rect x="146" y="10" width="40" height="10" rx="5" fill="#b8cad4"/>
+      <text x="14" y="46" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Coast</text>
+      <text x="14" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Open ocean, sandy beach,</text>
+      <text x="14" y="82" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">sea cliffs &amp; timber posts</text>
+      <text x="14" y="108" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#67e8f9">Lighthouse + glowing beacon</text>
+    </g>
+
+    <!-- Swatch Legend -->
+    <text x="560" y="392" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#94a3b8">Color pills show each biome's real grassTint · vergeTint · accent/mistTint values from REGION_DEFS</text>
+
+    <!-- SECTION 2: SEASONS (Left) -->
+    <g transform="translate(44, 416)">
+      <text x="0" y="20" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="800" fill="#f8fafc">2 Seasonal Climates (Q)</text>
+
+      <!-- Spring -->
+      <g transform="translate(0, 34)">
+        <rect width="246" height="174" rx="14" fill="#241826" stroke="#f9a8d4" stroke-opacity="0.65" stroke-width="1.5"/>
+        <rect x="0" y="0" width="246" height="6" rx="3" fill="#f9a8d4"/>
+        <circle cx="204" cy="44" r="22" fill="#f9a8d4" fill-opacity="0.22"/>
+        <ellipse cx="204" cy="44" rx="10" ry="5" transform="rotate(-30 204 44)" fill="#f9a8d4"/>
+        <ellipse cx="212" cy="52" rx="8" ry="4" transform="rotate(24 212 52)" fill="#fbcfe8"/>
+        <text x="18" y="42" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="18" font-weight="800" fill="#fdf2f8">Spring</text>
+        <text x="18" y="61" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#f9a8d4">Sakura (Cherry Blossom)</text>
+        <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" fill="#e2e8f0">
+          <text x="18" y="92">• Pink cherry blossom canopy</text>
+          <text x="18" y="114">• Pale blue sky &amp; gentle haze</text>
+          <text x="18" y="136">• 140-quad petal particle pool</text>
+          <text x="18" y="156" fill="#fbcfe8">• Independent of Time of Day</text>
+        </g>
+      </g>
+
+      <!-- Autumn -->
+      <g transform="translate(262, 34)">
+        <rect width="246" height="174" rx="14" fill="#261812" stroke="#fb923c" stroke-opacity="0.65" stroke-width="1.5"/>
+        <rect x="0" y="0" width="246" height="6" rx="3" fill="#fb923c"/>
+        <circle cx="204" cy="44" r="22" fill="#fb923c" fill-opacity="0.22"/>
+        <polygon points="204,30 212,42 222,40 214,50 216,58 204,52 192,58 194,50 186,40 196,42" fill="#fb923c"/>
+        <text x="18" y="42" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="18" font-weight="800" fill="#fff7ed">Autumn</text>
+        <text x="18" y="61" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#fdba74">Koyo (Maple Foliage)</text>
+        <g font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" fill="#e2e8f0">
+          <text x="18" y="92">• Red, orange &amp; gold maples</text>
+          <text x="18" y="114">• Warm low sun &amp; deeper grade</text>
+          <text x="18" y="136">• Falling maple leaf particles</text>
+          <text x="18" y="156" fill="#fed7aa">• Recolors LOD billboards too</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- SECTION 3: 4 TIMES OF DAY (Right) -->
+    <g transform="translate(568, 416)">
+      <text x="0" y="20" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="16" font-weight="800" fill="#f8fafc">4 Times of Day (T · ~1.6 s smooth blend)</text>
+
+      <!-- 2x2 Grid -->
+      <g transform="translate(0, 34)">
+        <!-- Dawn -->
+        <rect x="0" y="0" width="246" height="80" rx="12" fill="#2c1d2e" stroke="#f472b6" stroke-opacity="0.55" stroke-width="1.3"/>
+        <circle cx="24" cy="28" r="10" fill="#fb923c"/>
+        <text x="44" y="27" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14.5" font-weight="800" fill="#fce7f3">Dawn</text>
+        <text x="44" y="45" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#e2e8f0">exp 0.40 · sun 3.30 · hemi 2.00</text>
+        <text x="44" y="62" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#f9a8d4">fog 0.0119 · bloom 0.04 · birds</text>
+
+        <!-- Day -->
+        <rect x="262" y="0" width="246" height="80" rx="12" fill="#13253a" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.3"/>
+        <circle cx="286" cy="28" r="10" fill="#fde047"/>
+        <text x="306" y="27" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14.5" font-weight="800" fill="#e0f2fe">Day</text>
+        <text x="306" y="45" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#e2e8f0">exp 0.78 · sun 0.00 · hemi 0.64</text>
+        <text x="306" y="62" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#7dd3fc">fog 0.0029 · bloom 0.10 · DRL on</text>
+
+        <!-- Dusk -->
+        <rect x="0" y="94" width="246" height="80" rx="12" fill="#2c191a" stroke="#fb923c" stroke-opacity="0.55" stroke-width="1.3"/>
+        <circle cx="24" cy="122" r="10" fill="#ef4444"/>
+        <text x="44" y="121" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14.5" font-weight="800" fill="#ffedd5">Dusk</text>
+        <text x="44" y="139" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#e2e8f0">exp 0.68 · sun 4.55 · hemi 0.24</text>
+        <text x="44" y="156" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#fdba74">fog 0.0075 · refl 0.55 · crickets</text>
+
+        <!-- Night -->
+        <rect x="262" y="94" width="246" height="80" rx="12" fill="#0d1a30" stroke="#60a5fa" stroke-opacity="0.55" stroke-width="1.3"/>
+        <path d="M289,113 A10,10 0 1,0 294,129 A7.5,7.5 0 1,1 289,113 Z" fill="#9fc2ff"/>
+        <text x="306" y="121" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14.5" font-weight="800" fill="#dbeafe">Night</text>
+        <text x="306" y="139" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#e2e8f0">exp 0.72 · moon 2.05 · hemi 0.42</text>
+        <text x="306" y="156" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#93c5fd">fog 0.0119 · refl 1.00 · headlights</text>
+      </g>
+    </g>
+
+    <text x="560" y="655" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#64748b">Lighting numbers match the locked Time-of-Day presets in /index.html · Pure-red brake lights stay capped inside ACESFilmic red range</text>
+  </g>
+
+  <rect x="1" y="1" width="1118" height="674" rx="19" fill="none" stroke="#475569" stroke-opacity="0.55" stroke-width="2"/>
+</svg>

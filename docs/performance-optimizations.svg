@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 600" width="1120" height="600" role="img" aria-label="Inaka Performance Optimisations">
+  <title>Inaka — Performance Optimisations &amp; Measured Benchmarks</title>
+  <defs>
+    <linearGradient id="perfBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b121c"/>
+      <stop offset="58%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#0f1e1a"/>
+    </linearGradient>
+    <linearGradient id="perfHdrBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="barAfter" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="barWarm" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <clipPath id="perfCard">
+      <rect width="1120" height="600" rx="20"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#perfCard)">
+    <rect width="1120" height="600" fill="url(#perfBg)"/>
+    <rect x="0" y="0" width="1120" height="4" fill="url(#perfHdrBar)"/>
+
+    <!-- Header -->
+    <text x="44" y="52" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="26" font-weight="800" fill="#f8fafc">Performance Optimisations</text>
+    <text x="44" y="76" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" fill="#94a3b8">Measured in headless Chromium (1440×900, SwiftShader SW-WebGL, auto-detected Low preset, Render Distance R1)</text>
+
+    <!-- Legend -->
+    <g transform="translate(744, 38)" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" font-weight="600">
+      <rect x="0" y="0" width="14" height="12" rx="3" fill="#64748b"/>
+      <text x="20" y="10" fill="#cbd5e1">Before</text>
+      <rect x="82" y="0" width="14" height="12" rx="3" fill="#34d399"/>
+      <text x="102" y="10" fill="#cbd5e1">After (Cold)</text>
+      <rect x="192" y="0" width="14" height="12" rx="3" fill="#38bdf8"/>
+      <text x="212" y="10" fill="#cbd5e1">Warm Reload</text>
+    </g>
+
+    <!-- LEFT PANEL: Load Times -->
+    <g transform="translate(44, 102)">
+      <rect width="504" height="252" rx="14" fill="#131c2c" stroke="#334155" stroke-width="1.3"/>
+      <text x="22" y="30" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="15" font-weight="700" fill="#f1f5f9">Startup &amp; Pre-Play Load Time (ms · lower is better)</text>
+
+      <!-- Metric 1: Total To Play -->
+      <text x="22" y="64" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Total to Play</text>
+      <rect x="128" y="52" width="272" height="12" rx="4" fill="#475569"/>
+      <text x="408" y="62" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#94a3b8">6,089 ms</text>
+      <rect x="128" y="68" width="233" height="12" rx="4" fill="url(#barAfter)"/>
+      <text x="369" y="78" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#6ee7b7">4,836–5,218 ms</text>
+      <rect x="128" y="84" width="165" height="12" rx="4" fill="url(#barWarm)"/>
+      <text x="301" y="94" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#7dd3fc">3,689 ms</text>
+
+      <!-- Metric 2: Procedural PBR Textures -->
+      <text x="22" y="128" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">PBR Textures</text>
+      <rect x="128" y="116" width="212" height="12" rx="4" fill="#475569"/>
+      <text x="348" y="126" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#94a3b8">4,752 ms</text>
+      <rect x="128" y="132" width="150" height="12" rx="4" fill="url(#barAfter)"/>
+      <text x="286" y="142" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#6ee7b7">3,105–3,581 ms</text>
+      <rect x="128" y="148" width="8" height="12" rx="4" fill="url(#barWarm)"/>
+      <text x="144" y="158" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#7dd3fc">98 ms (IndexedDB)</text>
+
+      <!-- Metric 3: Scenery Build -->
+      <text x="22" y="192" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Scenery Build</text>
+      <rect x="128" y="180" width="98" height="12" rx="4" fill="#475569"/>
+      <text x="234" y="190" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#94a3b8">713 ms</text>
+      <rect x="128" y="196" width="49" height="12" rx="4" fill="url(#barAfter)"/>
+      <text x="185" y="206" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#6ee7b7">357 ms</text>
+      <rect x="128" y="212" width="15" height="12" rx="4" fill="url(#barWarm)"/>
+      <text x="151" y="222" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#7dd3fc">102 ms</text>
+      <text x="22" y="241" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.5" fill="#94a3b8">Renderer init: 316 → 213–294 ms · Terrain pre-play: 477 → 392–455 ms</text>
+    </g>
+
+    <!-- RIGHT PANEL: Runtime GPU Footprint -->
+    <g transform="translate(572, 102)">
+      <rect width="504" height="252" rx="14" fill="#131c2c" stroke="#334155" stroke-width="1.3"/>
+      <text x="22" y="30" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="14.5" font-weight="700" fill="#f1f5f9">Runtime Render &amp; GPU Mem (R1 · Low · 1.5 GB budget)</text>
+
+      <!-- Metric 1: Draw Calls -->
+      <text x="22" y="68" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Draw Calls</text>
+      <rect x="140" y="55" width="228" height="14" rx="4" fill="#475569"/>
+      <text x="376" y="66" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#94a3b8">228</text>
+      <rect x="140" y="73" width="220" height="14" rx="4" fill="url(#barAfter)"/>
+      <text x="368" y="84" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#6ee7b7">220 (−3.5%)</text>
+
+      <!-- Metric 2: Triangles -->
+      <text x="22" y="122" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Triangles</text>
+      <rect x="140" y="109" width="226" height="14" rx="4" fill="#475569"/>
+      <text x="374" y="120" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#94a3b8">226,281</text>
+      <rect x="140" y="127" width="213" height="14" rx="4" fill="url(#barAfter)"/>
+      <text x="361" y="138" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#6ee7b7">212,753 (−6.0%)</text>
+
+      <!-- Metric 3: Est. GPU Memory vs 1.5 GB budget -->
+      <text x="22" y="176" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="12" font-weight="600" fill="#e2e8f0">Est. GPU Mem</text>
+      <rect x="140" y="163" width="256" height="14" rx="4" fill="#475569"/>
+      <text x="404" y="174" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#94a3b8">403.9 MB</text>
+      <rect x="140" y="181" width="245" height="14" rx="4" fill="url(#barAfter)"/>
+      <text x="393" y="192" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11" fill="#6ee7b7">387.0 MB (−4.2%)</text>
+
+      <!-- Breakdown chip row -->
+      <g transform="translate(22, 210)" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="10.8" fill="#cbd5e1">
+        <rect x="0" y="0" width="144" height="26" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.45"/>
+        <text x="72" y="17" text-anchor="middle">texMB: 335.3 MB</text>
+        <rect x="154" y="0" width="136" height="26" rx="6" fill="#0f172a" stroke="#34d399" stroke-opacity="0.45"/>
+        <text x="222" y="17" text-anchor="middle">bufMB: 12.2 MB</text>
+        <rect x="300" y="0" width="160" height="26" rx="6" fill="#0f172a" stroke="#a78bfa" stroke-opacity="0.45"/>
+        <text x="380" y="17" text-anchor="middle">rtMB: 39.5 MB</text>
+      </g>
+    </g>
+
+    <!-- BOTTOM: 6 Optimisation Pillars (2 rows x 3) -->
+    <g transform="translate(44, 376)">
+      <!-- Row 1 -->
+      <rect x="0" y="0" width="332" height="78" rx="12" fill="#10211c" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="16" y="26" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#6ee7b7">1 · Workers &amp; Pooled Chunks</text>
+      <text x="16" y="47" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Terrain, road &amp; scatter offloaded to Blob Workers</text>
+      <text x="16" y="64" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">with Transferable arrays + 1 mesh/3.8 ms queue.</text>
+
+      <rect x="350" y="0" width="332" height="78" rx="12" fill="#111d2c" stroke="#38bdf8" stroke-opacity="0.5"/>
+      <text x="366" y="26" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#7dd3fc">2 · Instancing, LOD &amp; Culling</text>
+      <text x="366" y="47" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">InstancedMesh trees/props, 4-tri LOD billboards</text>
+      <text x="366" y="64" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">every 6 frames, and chunk THREE.Frustum culling.</text>
+
+      <rect x="700" y="0" width="332" height="78" rx="12" fill="#1a172b" stroke="#a78bfa" stroke-opacity="0.5"/>
+      <text x="716" y="26" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#c4b5fd">3 · Dynamic Res &amp; Draw Dist</text>
+      <text x="716" y="47" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Scales 0.70–1.00 (0.05 steps) then LOAD_RADIUS</text>
+      <text x="716" y="64" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">gradually with 1.8 s cooldown to steady FPS.</text>
+
+      <!-- Row 2 -->
+      <rect x="0" y="92" width="332" height="78" rx="12" fill="#241914" stroke="#fb923c" stroke-opacity="0.5"/>
+      <text x="16" y="118" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#fdba74">4 · Half-Res Effects &amp; Low Bypass</text>
+      <text x="16" y="139" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Bloom &amp; planarRT mirror run at half resolution.</text>
+      <text x="16" y="156" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Low tier bypasses EffectComposer completely.</text>
+
+      <rect x="350" y="92" width="332" height="78" rx="12" fill="#221822" stroke="#f472b6" stroke-opacity="0.5"/>
+      <text x="366" y="118" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#f9a8d4">5 · Near-Car Shadows &amp; Lamps</text>
+      <text x="366" y="139" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Sun shadows constrained near the Defender (512px</text>
+      <text x="366" y="156" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">±22 m on Low); pooled PointLights + glow shaders.</text>
+
+      <rect x="700" y="92" width="332" height="78" rx="12" fill="#211e12" stroke="#fbbf24" stroke-opacity="0.5"/>
+      <text x="716" y="118" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#fde68a">6 · Parallel Boot &amp; 3×3 Start</text>
+      <text x="716" y="139" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">Pre-play loads only Draco GLB + 3×3 chunks + PBR</text>
+      <text x="716" y="156" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#cbd5e1">cache; distant biomes &amp; audio stream lazily later.</text>
+    </g>
+
+    <!-- Honest SwiftShader Caveat -->
+    <text x="560" y="576" text-anchor="middle" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="11.5" fill="#fca5a5">Note: Container Chromium runs CPU-emulated SwiftShader SW-WebGL (~0.4 FPS). Numbers reflect exact captured diagnostics — hardware GPUs run substantially faster.</text>
+  </g>
+
+  <rect x="1" y="1" width="1118" height="598" rx="19" fill="none" stroke="#475569" stroke-opacity="0.55" stroke-width="2"/>
+</svg>
