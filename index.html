@@ -2060,16 +2060,46 @@
 
     const WORLD_SEED = 4219;
     const CHUNK_SIZE = 100;       // 100m x 100m tiles
-    const CHUNK_SEGMENTS = 40;    // Crisp 2.5m mountain cuts, banked road shelves & clean portal openings
+    const CHUNK_SEGMENTS = 36;    // Crisp ~2.78m mountain cuts & banked shelves with 19% lighter vertex/scatter load
     let LOAD_RADIUS = 2;          // Adjustable via Render Distance setting (1..4)
     let DISPOSE_RADIUS = 3;       // Dispose chunks beyond this distance
 
+    function detectDeviceQuality() {
+      let lowScore = 0;
+      let highScore = 0;
+      try {
+        const ua = navigator.userAgent || '';
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+        if (isMobile) lowScore += 2;
+        const hc = Number(navigator.hardwareConcurrency || 0);
+        if (hc > 0 && hc <= 4) lowScore += 1;
+        else if (hc >= 8) highScore += 1;
+        const mem = Number(navigator.deviceMemory || 0);
+        if (mem > 0 && mem <= 4) lowScore += 2;
+        else if (mem >= 8) highScore += 1;
+        const probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) return 'low';
+        const ext = probe.getExtension('WEBGL_debug_renderer_info');
+        const gpu = String(probe.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER) || '');
+        probe.getExtension('WEBGL_lose_context')?.loseContext();
+        if (/SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu)) return 'low';
+        if (/Intel\s*\(?(R|TM)?\)?\s*(HD|UHD)|Mali-[G4]|Adreno\s*\(?(TM)?\)?\s*[345]/i.test(gpu)) lowScore += 2;
+        if (/RTX|Radeon\s*RX|Apple\s*M[1-9]|Intel\s*Arc|GTX\s*16|GTX\s*10[78]/i.test(gpu)) highScore += 2;
+      } catch {
+        return 'low';
+      }
+      if (lowScore >= 2) return 'low';
+      if (highScore >= 2 && lowScore === 0) return 'high';
+      return 'medium';
+    }
+
+    const detectedQuality = detectDeviceQuality();
     const SETTINGS_STORAGE_KEY = 'inaka_settings_v1';
     const DEFAULT_SETTINGS = {
-      renderDistance: 2,
+      renderDistance: detectedQuality === 'low' ? 1 : (detectedQuality === 'high' ? 3 : 2),
       fov: 58,
       mouseSensitivity: 1.0,
-      quality: 'medium', // 'low' | 'medium' | 'high'
+      quality: detectedQuality, // 'low' | 'medium' | 'high'
       fuelUse: 'game'    // 'game' (20x) | 'realistic' (1x) | 'off'
     };
     const userSettings = { ...DEFAULT_SETTINGS };
@@ -2740,23 +2770,29 @@
         }
         return false;
       },
+      // Shared exact elevation profile for petrol station apron & curved entry/exit access lanes
+      getAccessElevation(st, s, roadY = st.y) {
+        const rel = Math.abs(s - st.sCenter);
+        const flatT = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, rel);
+        const entryY = Number.isFinite(roadY) ? roadY : st.y;
+        return lerp(entryY + 0.09, st.y + 0.09, flatT);
+      },
       // Returns smooth terrain target blend under station apron & curved access lanes matching road height at entry/exit
       applyTerrainFlatten(st, s, signedOffset, h, roadY = st.y) {
         const rel = Math.abs(s - st.sCenter);
-        const flatT = 1.0 - smoothstep(STATION_APRON_HALF_S, STATION_ACCESS_HALF_LEN, rel);
-        const targetY = lerp((Number.isFinite(roadY) ? roadY : st.y) - 0.08, st.y - 0.08, flatT);
+        const targetY = this.getAccessElevation(st, s, roadY) - 0.17;
         let flatW = 0.0;
-        if (rel <= STATION_APRON_HALF_S + 20.0) {
+        if (rel <= STATION_APRON_HALF_S + 22.0) {
           const dLatA = Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET);
-          const wS = 1.0 - smoothstep(STATION_APRON_HALF_S + 2.5, STATION_APRON_HALF_S + 20.0, rel);
-          const wL = 1.0 - smoothstep(STATION_APRON_HALF_X + 3.0, STATION_APRON_HALF_X + 20.0, dLatA);
+          const wS = 1.0 - smoothstep(STATION_APRON_HALF_S + 3.0, STATION_APRON_HALF_S + 22.0, rel);
+          const wL = 1.0 - smoothstep(STATION_APRON_HALF_X + 4.2, STATION_APRON_HALF_X + 22.0, dLatA);
           flatW = Math.max(flatW, wS * wL);
         }
-        if (rel <= STATION_ACCESS_HALF_LEN + 10.0) {
+        if (rel <= STATION_ACCESS_HALF_LEN + 12.0) {
           const accLat = this.getAccessLaneOffset(st, s);
           const dLane = Math.abs(signedOffset - accLat);
-          const wEnd = 1.0 - smoothstep(STATION_ACCESS_HALF_LEN - 2.0, STATION_ACCESS_HALF_LEN + 10.0, rel);
-          const wLane = 1.0 - smoothstep(STATION_LANE_HALF_WIDTH + 3.2, STATION_LANE_HALF_WIDTH + 13.5, dLane);
+          const wEnd = 1.0 - smoothstep(STATION_ACCESS_HALF_LEN - 2.0, STATION_ACCESS_HALF_LEN + 12.0, rel);
+          const wLane = 1.0 - smoothstep(STATION_LANE_HALF_WIDTH + 4.8, STATION_LANE_HALF_WIDTH + 17.5, dLane);
           flatW = Math.max(flatW, wEnd * wLane);
         }
         return flatW > 0.001 ? lerp(h, targetY, flatW) : h;
@@ -2842,15 +2878,39 @@
         }
         return this.stations[this.stations.length - 1] || null;
       },
-      getStationInfoForRoadSurface(s, signedOffset) {
+      getStationInfoForRoadSurface(s, signedOffset, roadY = null) {
         const st = this.getAtS(s, 8.0);
         if (!st) return null;
         const rel = Math.abs(s - st.sCenter);
-        const onApron = rel <= STATION_APRON_HALF_S && Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET) <= STATION_APRON_HALF_X;
+        const baseRoadY = Number.isFinite(roadY)
+          ? roadY
+          : ((typeof RoadSystem !== 'undefined' && RoadSystem.samples && RoadSystem.samples.length > 0)
+            ? RoadSystem.sampleAtS(s).y
+            : st.y);
+        const elev = this.getAccessElevation(st, s, baseRoadY);
+        const dLatA = Math.abs(signedOffset - st.side * STATION_LATERAL_OFFSET);
+        const onApron = rel <= STATION_APRON_HALF_S + 1.4 && dLatA <= STATION_APRON_HALF_X + 1.4;
         const accLat = this.getAccessLaneOffset(st, s);
-        const onAccessLane = rel <= STATION_ACCESS_HALF_LEN + 2.0 && Math.abs(signedOffset - accLat) <= STATION_LANE_HALF_WIDTH + 1.0;
+        const dLane = Math.abs(signedOffset - accLat);
+        const onAccessLane = rel <= STATION_ACCESS_HALF_LEN + 2.0 && dLane <= STATION_LANE_HALF_WIDTH + 1.35;
         if (!onApron && !onAccessLane) return null;
-        return { station: st, y: st.y + 0.09, onApron, onAccessLane };
+
+        let y = elev;
+        if (onApron && dLatA <= STATION_APRON_HALF_X && rel <= STATION_APRON_HALF_S) {
+          y = elev;
+        } else if (onAccessLane) {
+          if (dLane <= STATION_LANE_HALF_WIDTH) {
+            const crownRatio = 1.0 - (dLane / STATION_LANE_HALF_WIDTH) ** 2;
+            y = elev + 0.05 * crownRatio;
+          } else {
+            const edgeT = (dLane - STATION_LANE_HALF_WIDTH) / 1.35;
+            y = lerp(elev, elev - 0.10, edgeT);
+          }
+        } else {
+          const aprOver = Math.max(Math.max(0, rel - STATION_APRON_HALF_S), Math.max(0, dLatA - STATION_APRON_HALF_X));
+          y = lerp(elev, elev - 0.12, Math.min(1, aprOver / 1.4));
+        }
+        return { station: st, y, onApron, onAccessLane };
       },
       snapshotForRange(sMin, sMax) {
         const out = [];
@@ -3099,17 +3159,25 @@
         if (item.roadIdx !== undefined) this.roadKeys.add(item.roadIdx);
         this.queue.push(item);
       },
-      flush(maxMounts = 2) {
+      flush(maxMounts = 1, budgetMs = 3.8) {
         let mounted = 0;
+        let terrainMounted = 0;
+        const t0 = performance.now();
         while (mounted < maxMounts && this.queue.length > 0) {
-          const item = this.queue.shift();
+          const item = this.queue[0];
+          if (item.terrainKey && terrainMounted >= 1 && mounted > 0) break;
+          this.queue.shift();
           if (item.terrainKey) this.terrainKeys.delete(item.terrainKey);
           if (item.roadIdx !== undefined) this.roadKeys.delete(item.roadIdx);
           try {
-            if (item.apply() !== false) mounted++;
+            if (item.apply() !== false) {
+              mounted++;
+              if (item.terrainKey) terrainMounted++;
+            }
           } catch (err) {
             console.warn('[MountQueue] Skipped failed chunk mount:', err);
           }
+          if (mounted > 0 && (performance.now() - t0) >= budgetMs) break;
         }
         return mounted;
       },
@@ -3425,15 +3493,15 @@
               if (nearest.s >= st.sEntry - 28 && nearest.s <= st.sExit + 28) {
                 const rel = Math.abs(nearest.s - st.sCenter);
                 const flatT = 1.0 - smoothstep(stApS, stHalfLen, rel);
-                const tY = lerp(roadShelfY, st.y - 0.08, flatT);
+                const tY = lerp(nearest.y - 0.08, st.y - 0.08, flatT);
                 let fw = 0;
-                if (rel <= stApS + 20.0) {
-                  fw = Math.max(fw, (1 - smoothstep(stApS + 2.5, stApS + 20.0, rel)) * (1 - smoothstep(stApX + 3.0, stApX + 20.0, Math.abs(nearest.signedOffset - st.side * stLat))));
+                if (rel <= stApS + 22.0) {
+                  fw = Math.max(fw, (1 - smoothstep(stApS + 3.0, stApS + 22.0, rel)) * (1 - smoothstep(stApX + 4.2, stApX + 22.0, Math.abs(nearest.signedOffset - st.side * stLat))));
                 }
-                if (rel <= stHalfLen + 10.0) {
+                if (rel <= stHalfLen + 12.0) {
                   const baseAcc = rel <= stApS ? st.side * stLat : st.side * stLat * (1 - smoothstep(stApS, stHalfLen, rel));
                   const accLat = baseAcc - st.side * 3.4 * flatT;
-                  fw = Math.max(fw, (1 - smoothstep(stHalfLen - 2.0, stHalfLen + 10.0, rel)) * (1 - smoothstep(stLaneHW + 3.2, stLaneHW + 13.5, Math.abs(nearest.signedOffset - accLat))));
+                  fw = Math.max(fw, (1 - smoothstep(stHalfLen - 2.0, stHalfLen + 12.0, rel)) * (1 - smoothstep(stLaneHW + 4.8, stLaneHW + 17.5, Math.abs(nearest.signedOffset - accLat))));
                 }
                 if (fw > 0.001) h = lerp(h, tY, fw);
               }
@@ -4217,7 +4285,8 @@
         }
         if (!Number.isFinite(minY)) { minY = -20; maxY = 120; }
         const chunk = { cx: data.cx, cz: data.cz, key, container, mesh, minY, maxY, scatter: null };
-        chunk.scatter = ScatterSystem.populateChunk(data.cx, data.cz, container, data.grassBuf);
+        const chunkGrid = { pos: data.pos, nrm: data.nrm, seg, cols };
+        chunk.scatter = ScatterSystem.populateChunk(data.cx, data.cz, container, data.grassBuf, chunkGrid);
 
         this.group.add(container);
         this.chunks.set(key, chunk);
@@ -4611,7 +4680,7 @@
       },
 
       createTunnelTextures(maxAniso = 4) {
-        const size = 512;
+        const size = (typeof _getPbrTexSize === 'function') ? _getPbrTexSize('rock') : 256;
         const makeSobelMaps = (hBuf, rBuf, strength) => {
           const cNorm = document.createElement('canvas');
           cNorm.width = size; cNorm.height = size;
@@ -4810,7 +4879,7 @@
       },
 
       createJungleGravelTextures(maxAniso) {
-        const size = 512;
+        const size = (typeof _getPbrTexSize === 'function') ? _getPbrTexSize('rock') : 256;
         const cAlb = document.createElement('canvas');
         cAlb.width = size; cAlb.height = size;
         const ctxA = cAlb.getContext('2d');
@@ -4877,15 +4946,24 @@
         return { map, roughnessMap };
       },
 
-      init(roadMat, shoulderMat) {
-        this.roadMaterial = roadMat;
-        this.shoulderMaterial = shoulderMat;
-        const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 2;
+      ensureJungleGravelTextures() {
+        if (this.jungleGravelTex) return this.jungleGravelTex;
+        const maxAniso = this._roadMaxAniso || 2;
         this.jungleGravelTex = this.createJungleGravelTextures(maxAniso);
         if (typeof jungleRoadUniforms !== 'undefined') {
           jungleRoadUniforms.uGravelMap.value = this.jungleGravelTex.map;
           jungleRoadUniforms.uGravelRough.value = this.jungleGravelTex.roughnessMap;
         }
+        return this.jungleGravelTex;
+      },
+
+      init(roadMat, shoulderMat) {
+        this.roadMaterial = roadMat;
+        this.shoulderMaterial = shoulderMat;
+        const maxAniso = renderer ? Math.min(4, renderer.capabilities.getMaxAnisotropy()) : 2;
+        this._roadMaxAniso = maxAniso;
+        this.jungleGravelTex = null;
+        this._tunnelAssetsReady = false;
         this.jungleShoulderMat = new THREE.MeshStandardMaterial({
           color: 0x1a2e1e,
           roughness: 1.0,
@@ -4925,7 +5003,42 @@
           side: THREE.DoubleSide
         });
 
-        // Weathered horseshoe-arch Japanese mountain tunnel PBR materials
+        // Tunnel PBR materials & textures build lazily in ensureTunnelMaterials() when a tunnel comes near
+        this.tunnelPlaqueMats = new Map();
+        this.activeTunnels = new Map();
+        this.activeExitGlows = new Map();
+
+        this.waterMat = new THREE.MeshStandardMaterial({
+          color: 0x205260,
+          roughness: 0.14,
+          metalness: 0.55,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide
+        });
+
+        this.pierGeo = new THREE.BoxGeometry(1.15, 22, 1.85);
+        this.pierGeo.translate(0, -11.55, 0);
+        this.railPostGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
+        this.railPostGeo.translate(0, 0.46, 0);
+
+        // 4 pooled warm sodium PointLights gliding smoothly from lamp to lamp + 1 wide warm interior bounce fill
+        this.tunnelLights = [];
+        for (let i = 0; i < 4; i++) {
+          const pt = new THREE.PointLight(0xffaa48, 0.0, 48, 1.42);
+          scene.add(pt);
+          this.tunnelLights.push(pt);
+        }
+        this.tunnelBounceLight = new THREE.PointLight(0xffb566, 0.0, 68, 1.0);
+        scene.add(this.tunnelBounceLight);
+        this.reset();
+        scene.add(this.group);
+      },
+
+      ensureTunnelMaterials() {
+        if (this._tunnelAssetsReady) return;
+        this._tunnelAssetsReady = true;
+        const maxAniso = this._roadMaxAniso || 2;
         const tTex = this.createTunnelTextures(maxAniso);
         this.tunnelLiningMat = new THREE.MeshStandardMaterial({
           color: 0xc6c3bc,
@@ -5078,34 +5191,6 @@
         this.tunnelHazeConeGeo = new THREE.ConeGeometry(1.45, 2.75, 16, 1, true);
         this.tunnelHazeConeGeo.translate(0, -1.42, 0);
 
-        this.tunnelPlaqueMats = new Map();
-        this.activeTunnels = new Map();
-        this.activeExitGlows = new Map();
-
-        this.waterMat = new THREE.MeshStandardMaterial({
-          color: 0x205260,
-          roughness: 0.14,
-          metalness: 0.55,
-          transparent: true,
-          opacity: 0.88,
-          side: THREE.DoubleSide
-        });
-
-        this.pierGeo = new THREE.BoxGeometry(1.15, 22, 1.85);
-        this.pierGeo.translate(0, -11.55, 0);
-        this.railPostGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
-        this.railPostGeo.translate(0, 0.46, 0);
-
-        // 4 pooled warm sodium PointLights gliding smoothly from lamp to lamp + 1 wide warm interior bounce fill
-        this.tunnelLights = [];
-        for (let i = 0; i < 4; i++) {
-          const pt = new THREE.PointLight(0xffaa48, 0.0, 48, 1.42);
-          scene.add(pt);
-          this.tunnelLights.push(pt);
-        }
-        this.tunnelBounceLight = new THREE.PointLight(0xffb566, 0.0, 68, 1.0);
-        scene.add(this.tunnelBounceLight);
-
         // Atmospheric tunnel dust motes & subtle water drips (active only inside tunnel bore)
         const dustCount = 160;
         const dustPos = new Float32Array(dustCount * 3);
@@ -5159,9 +5244,6 @@
           });
         }
         this.tunnelDripSystem = { mesh: dripInst, seeds: dripSeeds, count: dripCount };
-
-        this.reset();
-        scene.add(this.group);
       },
 
       /**
@@ -5257,6 +5339,7 @@
        * keystone, plaque, ivy, ferns, and exit god rays) spanning sp.s0..sp.s1 across chunks.
        */
       buildTunnelGroup(sp) {
+        this.ensureTunnelMaterials();
         const group = new THREE.Group();
         const extraGeos = [];
         const extraInsts = [];
@@ -5903,22 +5986,42 @@
         const firstLampS = sp.s0 + 10;
         const lastLampS = sp.s1 - 10;
         const baseLampIdx = Math.floor((nearest.s - firstLampS) / 20);
-        const candidates = [];
+        // Zero-allocation insertion sort of the 4 nearest tunnel lamps
+        if (!this._lampLs) {
+          this._lampLs = new Float64Array(4);
+          this._lampDist = new Float64Array(4);
+        }
+        const lampLs = this._lampLs;
+        const lampDist = this._lampDist;
+        let lampCount = 0;
         for (let k = baseLampIdx - 2; k <= baseLampIdx + 3; k++) {
           const ls = firstLampS + k * 20;
           if (ls >= firstLampS - 1 && ls <= lastLampS + 1) {
-            candidates.push({ ls, d: Math.abs(ls - nearest.s) });
+            const d = Math.abs(ls - nearest.s);
+            let pos = lampCount;
+            if (lampCount < 4) {
+              lampCount++;
+            } else if (d >= lampDist[3]) {
+              continue;
+            } else {
+              pos = 3;
+            }
+            while (pos > 0 && d < lampDist[pos - 1]) {
+              lampLs[pos] = lampLs[pos - 1];
+              lampDist[pos] = lampDist[pos - 1];
+              pos--;
+            }
+            lampLs[pos] = ls;
+            lampDist[pos] = d;
           }
         }
-        candidates.sort((a, b) => a.d - b.d);
 
         const glowBase = (isNight ? 36.0 : 28.0) * Math.max(0.25, tun.bore);
         for (let i = 0; i < this.tunnelLights.length; i++) {
           const pt = this.tunnelLights[i];
-          if (i < candidates.length) {
-            const c = candidates[i];
-            const fade = 1.0 - smoothstep(22, 52, c.d);
-            const p = this.sampleAtS(c.ls);
+          if (i < lampCount) {
+            const fade = 1.0 - smoothstep(22, 52, lampDist[i]);
+            const p = this.sampleAtS(lampLs[i]);
             pt.position.set(p.x - worldOrigin.x, p.y + 7.45, p.z - worldOrigin.z);
             pt.intensity = glowBase * fade;
           } else {
@@ -6208,7 +6311,7 @@
 
       bankAtS(s) {
         if (getBridgeSpanAtS(s) !== null || getTunnelSpanAtS(s) !== null) return 0.0;
-        if (StationData.getAtS(s, 24.0) !== null) return 0.0;
+        if (StationData.getAtS(s, 42.0) !== null) return 0.0;
         return THREE.MathUtils.clamp(this.curveAtS(s) * ROAD_BANK_FACTOR, -ROAD_BANK_MAX, ROAD_BANK_MAX);
       },
 
@@ -6306,8 +6409,8 @@
           else hi = mid;
         }
 
-        const start = Math.max(0, lo - 4);
-        const end = Math.min(n - 2, lo + 3);
+        const start = Math.max(0, lo - 28);
+        const end = Math.min(n - 2, lo + 28);
         let bestDistSq = Infinity;
         let bestRes = null;
 
@@ -6471,6 +6574,7 @@
           roadGeo.setAttribute('aJungleRoad', new THREE.Float32BufferAttribute(jungleRoads, 1));
           roadGeo.setIndex(indices);
         }
+        if (jungleCount > 0) this.ensureJungleGravelTextures();
         roadGeo.computeVertexNormals();
         roadGeo.computeBoundingSphere();
 
@@ -7001,7 +7105,7 @@
         // While driving, worker computes road/river/lake/sea typed arrays off the main thread.
         for (let i = centerIdx - 1; i <= centerIdx + aheadRoadChunks; i++) {
           if (this.chunks.has(i)) continue;
-          if (!force && WorldGenWorkerPool.workers.length > 0 && Math.abs(i - centerIdx) >= 2) {
+          if (!force && WorldGenWorkerPool.workers.length > 0 && Math.abs(i - centerIdx) >= 1) {
             WorldGenWorkerPool.requestRoadChunk(i, (data) => {
               PendingChunkMountQueue.enqueue({
                 roadIdx: i,
@@ -7540,28 +7644,35 @@
       },
 
       update(carLocalX, carLocalZ, dt, timeSec) {
-        if (!this.group) this.init();
         const wx = worldOrigin.x + carLocalX;
         const wz = worldOrigin.z + carLocalZ;
         const curS = RoadSystem.queryNearest(wx, wz).s;
         if (this.lastScanS === null || Math.abs(curS - this.lastScanS) >= 80) {
           this.lastScanS = curS;
           StationData.ensureUpToS(curS + 2200);
-          // Mount stations within 2400m (ensures "Fuel 2 km" sign is always visible!)
-          const wanted = new Set();
+          // Lazy-init petrol station shared assets/textures ONLY when a station is within 2450m
+          let anyNearby = false;
           for (let i = 0; i < StationData.stations.length; i++) {
-            const st = StationData.stations[i];
-            if (Math.abs(st.sCenter - curS) <= 2450) {
-              wanted.add(st.idx);
-              if (!this.activeStations.has(st.idx)) {
-                this.activeStations.set(st.idx, this.buildStationGroup(st));
+            if (Math.abs(StationData.stations[i].sCenter - curS) <= 2450) { anyNearby = true; break; }
+          }
+          if (anyNearby && !this.group) this.init();
+          if (this.group) {
+            const wanted = new Set();
+            for (let i = 0; i < StationData.stations.length; i++) {
+              const st = StationData.stations[i];
+              if (Math.abs(st.sCenter - curS) <= 2450) {
+                wanted.add(st.idx);
+                if (!this.activeStations.has(st.idx)) {
+                  this.activeStations.set(st.idx, this.buildStationGroup(st));
+                }
               }
             }
-          }
-          for (const [idx, rec] of Array.from(this.activeStations.entries())) {
-            if (!wanted.has(idx)) this.disposeStation(rec);
+            for (const [idx, rec] of Array.from(this.activeStations.entries())) {
+              if (!wanted.has(idx)) this.disposeStation(rec);
+            }
           }
         }
+        if (this.activeStations.size === 0) return;
 
         // Animate glowing marker ring & warm night lights only for stations near player
         const nightBoost = todCurrent ? Math.max(0, 1.0 - todCurrent.skyOpacity * 0.9) : 0;
@@ -8363,7 +8474,9 @@
                       }
                     }
                   });
-                  obj.castShadow = !isSoftwareGl;
+                  const mNames = mats.filter(Boolean).map((m) => m.name || '').join(' ');
+                  obj.castShadow = !isSoftwareGl && triCount >= 400 &&
+                    !/glass|interior|seat|dash|mirror|lamp|light|caliper|disc|bolt|badge|logo|emblem|shadow/i.test(`${obj.name || ''} ${mNames}`);
                   obj.receiveShadow = true;
                 }
                 hierarchy.push(entry);
@@ -9923,7 +10036,12 @@
     }
 
     const _pbrCache = new Map();
-    const _PBR_TEX_SIZE = 512;
+    function _getPbrTexSize(kind) {
+      const q = (typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'medium';
+      if (q === 'high') return 512;
+      if (q === 'medium' && kind === 'asphalt') return 512;
+      return 256;
+    }
 
     function _buildPBRSetFromBuffers(kind, size, albedoBuf, normalBuf, roughBuf, maxAniso = 4) {
       const wrapS = kind === 'asphalt' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
@@ -10155,11 +10273,12 @@
           const tx = db.transaction(_IDB_PBR_STORE, 'readonly');
           const store = tx.objectStore(_IDB_PBR_STORE);
           for (const kind of kinds) {
-            const key = `${kind}:${_PBR_TEX_SIZE}:${WORLD_SEED}`;
+            const expectedSize = _getPbrTexSize(kind);
+            const key = `${kind}:${expectedSize}:${WORLD_SEED}`;
             const req = store.get(key);
             req.onsuccess = () => {
               const val = req.result;
-              if (val && val.albedo && val.normal && val.rough && val.size === _PBR_TEX_SIZE) {
+              if (val && val.albedo && val.normal && val.rough && val.size === expectedSize) {
                 found.set(kind, val);
               }
             };
@@ -10219,7 +10338,8 @@
       const workers = [];
       try {
         workerUrl = URL.createObjectURL(new Blob([_pbrWorkerSource], { type: 'application/javascript' }));
-        const poolSize = Math.min(stillMissing.length, 2);
+        const maxWorkers = Math.max(2, Math.min(4, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4));
+        const poolSize = Math.min(stillMissing.length, maxWorkers);
         for (let i = 0; i < poolSize; i++) workers.push(new Worker(workerUrl));
 
         await new Promise((resolve, reject) => {
@@ -10230,7 +10350,7 @@
           const dispatch = (w) => {
             if (failed || nextIdx >= stillMissing.length) return;
             const kind = stillMissing[nextIdx++];
-            w.postMessage({ kind, size: _PBR_TEX_SIZE, worldSeed: WORLD_SEED });
+            w.postMessage({ kind, size: _getPbrTexSize(kind), worldSeed: WORLD_SEED });
           };
 
           for (const w of workers) {
@@ -10277,7 +10397,7 @@
 
     function createProceduralPBRTextureSet(kind, maxAniso = 4) {
       if (_pbrCache.has(kind)) return _pbrCache.get(kind);
-      const size = _PBR_TEX_SIZE;
+      const size = _getPbrTexSize(kind);
       const hBuf = new Float32Array(size * size);
       const rBuf = new Float32Array(size * size);
       const cAlbedo = document.createElement('canvas');
@@ -10952,17 +11072,33 @@
         const carWX = worldOrigin.x + carLocalX;
         const carWZ = worldOrigin.z + carLocalZ;
         const maxDistSq = 72 * 72;
-        const best = [];
+        if (!this._warmBest) {
+          this._warmBest = [null, null, null];
+          this._warmBestD2 = [Infinity, Infinity, Infinity];
+        }
+        const best = this._warmBest;
+        const bestD2 = this._warmBestD2;
+        let bestCount = 0;
         const consider = (a) => {
           const dx = a.wx - carWX;
           const dz = a.wz - carWZ;
           const d2 = dx * dx + dz * dz;
           if (d2 > maxDistSq) return;
-          if (best.length < 3 || d2 < best[best.length - 1].d2) {
-            best.push({ a, d2 });
-            best.sort((p, q) => p.d2 - q.d2);
-            if (best.length > 3) best.length = 3;
+          let pos = bestCount;
+          if (bestCount < 3) {
+            bestCount++;
+          } else if (d2 >= bestD2[2]) {
+            return;
+          } else {
+            pos = 2;
           }
+          while (pos > 0 && d2 < bestD2[pos - 1]) {
+            best[pos] = best[pos - 1];
+            bestD2[pos] = bestD2[pos - 1];
+            pos--;
+          }
+          best[pos] = a;
+          bestD2[pos] = d2;
         };
         for (let i = 0; i < this.heroWarmAnchors.length; i++) consider(this.heroWarmAnchors[i]);
         for (const list of this.warmLightAnchorsByChunk.values()) {
@@ -10970,9 +11106,9 @@
         }
         for (let i = 0; i < this.warmLights.length; i++) {
           const wl = this.warmLights[i];
-          if (i < best.length) {
-            const pick = best[i].a;
-            const distFade = 1.0 - smoothstep(38, 70, Math.sqrt(best[i].d2));
+          if (i < bestCount) {
+            const pick = best[i];
+            const distFade = 1.0 - smoothstep(38, 70, Math.sqrt(bestD2[i]));
             const baseInt = pick.kind === 'lantern' ? 6.5 : (pick.kind === 'shop' ? 5.5 : 4.5);
             wl.position.set(pick.wx - worldOrigin.x, pick.wy, pick.wz - worldOrigin.z);
             wl.intensity = baseInt * strength * distFade;
@@ -12967,13 +13103,67 @@
        * river valley (riverside rocks, lush banks, canals),
        * mountain pass (dense conifers, cliffs, scenic overlook).
        */
-      populateChunk(cx, cz, container, workerGrassBuf = null) {
+      populateChunk(cx, cz, container, workerGrassBuf = null, chunkGrid = null) {
         const seed = (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663) ^ WORLD_SEED) >>> 0;
         const rng = createRng(seed);
         const climate = CLIMATES[this.currentClimateId];
 
         const baseWX = cx * CHUNK_SIZE;
         const baseWZ = cz * CHUNK_SIZE;
+
+        // O(1) bilinear terrain height/normal lookup from worker-transferred chunkGrid (falls back to noise outside chunk)
+        const _sampleTerrainH = (wx, wz) => {
+          if (chunkGrid) {
+            const lx = wx - baseWX;
+            const lz = wz - baseWZ;
+            if (lx >= 0 && lx <= CHUNK_SIZE && lz >= 0 && lz <= CHUNK_SIZE) {
+              const seg = chunkGrid.seg;
+              const cols = chunkGrid.cols;
+              const fx = (lx / CHUNK_SIZE) * seg;
+              const fz = (lz / CHUNK_SIZE) * seg;
+              const ix = fx >= seg ? seg - 1 : Math.floor(fx);
+              const iz = fz >= seg ? seg - 1 : Math.floor(fz);
+              const tx = fx - ix;
+              const tz = fz - iz;
+              const p = chunkGrid.pos;
+              const i00 = (iz * cols + ix) * 3 + 1;
+              const i10 = i00 + 3;
+              const i01 = i00 + cols * 3;
+              const i11 = i01 + 3;
+              const h0 = p[i00] + (p[i10] - p[i00]) * tx;
+              const h1 = p[i01] + (p[i11] - p[i01]) * tx;
+              return h0 + (h1 - h0) * tz;
+            }
+          }
+          return getTerrainHeight(wx, wz);
+        };
+        const _sampleTerrainN = (wx, wz, out) => {
+          if (chunkGrid) {
+            const lx = wx - baseWX;
+            const lz = wz - baseWZ;
+            if (lx >= 0 && lx <= CHUNK_SIZE && lz >= 0 && lz <= CHUNK_SIZE) {
+              const seg = chunkGrid.seg;
+              const cols = chunkGrid.cols;
+              const fx = (lx / CHUNK_SIZE) * seg;
+              const fz = (lz / CHUNK_SIZE) * seg;
+              const ix = fx >= seg ? seg - 1 : Math.floor(fx);
+              const iz = fz >= seg ? seg - 1 : Math.floor(fz);
+              const tx = fx - ix;
+              const tz = fz - iz;
+              const n = chunkGrid.nrm;
+              const i00 = (iz * cols + ix) * 3;
+              const i10 = i00 + 3;
+              const i01 = i00 + cols * 3;
+              const i11 = i01 + 3;
+              const nx = (n[i00] + (n[i10] - n[i00]) * tx) * (1 - tz) + (n[i01] + (n[i11] - n[i01]) * tx) * tz;
+              const ny = (n[i00 + 1] + (n[i10 + 1] - n[i00 + 1]) * tx) * (1 - tz) + (n[i01 + 1] + (n[i11 + 1] - n[i01 + 1]) * tx) * tz;
+              const nz = (n[i00 + 2] + (n[i10 + 2] - n[i00 + 2]) * tx) * (1 - tz) + (n[i01 + 2] + (n[i11 + 2] - n[i01 + 2]) * tx) * tz;
+              const len = Math.hypot(nx, ny, nz) || 1;
+              return out.set(nx / len, ny / len, nz / len);
+            }
+          }
+          return getTerrainNormal(wx, wz, out);
+        };
 
         const isHeroShrineZone = (wx, wz) => {
           if (!this.heroShrineGroup) return false;
@@ -12985,7 +13175,7 @@
           if (!allowOnBridge && getBridgeFactorAtS(road.s, 10).factor > 0.25) return null;
           if (StationData.isClearanceBlocked(road.s, road.signedOffset, 5.2)) return null;
           const tun = getTunnelSpanFactor(road.s);
-          const roofH = tun.span ? getTerrainHeight(wx, wz) : -9999;
+          const roofH = tun.span ? _sampleTerrainH(wx, wz) : -9999;
           const isHighTunnelRidge = Boolean(
             tun.span &&
             tun.core > 0.35 &&
@@ -13107,7 +13297,7 @@
             const px = sp.x - sp.nx * (ROAD_HALF_WIDTH + 2.3);
             const pz = sp.z - sp.nz * (ROAD_HALF_WIDTH + 2.3);
             if (inChunk(px, pz, 1)) {
-              const py = getTerrainHeight(px, pz);
+              const py = _sampleTerrainH(px, pz);
               const plx = px - baseWX;
               const plz = pz - baseWZ;
               _dummy.position.set(plx, py - 0.15, plz);
@@ -13133,8 +13323,8 @@
               const lz = wz - baseWZ;
               if (!canPlace(lx, lz, 5.4)) continue;
 
-              const y = getTerrainHeight(wx, wz);
-              getTerrainNormal(wx, wz, _v1);
+              const y = _sampleTerrainH(wx, wz);
+              _sampleTerrainN(wx, wz, _v1);
               if (_v1.y < 0.76) continue;
               const faceRoadYaw = Math.atan2(-sp.nx * side, -sp.nz * side) + (rng() - 0.5) * 0.08;
 
@@ -13152,7 +13342,7 @@
                 const vmX = lx - Math.sin(faceRoadYaw) * -3.9 + Math.cos(faceRoadYaw) * 3.1;
                 const vmZ = lz - Math.cos(faceRoadYaw) * -3.9 - Math.sin(faceRoadYaw) * 3.1;
                 if (vmX > 2 && vmX < CHUNK_SIZE - 2 && vmZ > 2 && vmZ < CHUNK_SIZE - 2) {
-                  const vy = getTerrainHeight(baseWX + vmX, baseWZ + vmZ);
+                  const vy = _sampleTerrainH(baseWX + vmX, baseWZ + vmZ);
                   _dummy.position.set(vmX, vy - 0.08, vmZ);
                   _dummy.rotation.set(0, faceRoadYaw, 0);
                   _dummy.scale.setScalar(1.0);
@@ -13182,7 +13372,7 @@
                 const wwx = sp.x + sp.nx * side * (ROAD_HALF_WIDTH + 4.9);
                 const wwz = sp.z + sp.nz * side * (ROAD_HALF_WIDTH + 4.9);
                 if (inChunk(wwx, wwz, 2)) {
-                  const wy = getTerrainHeight(wwx, wwz);
+                  const wy = _sampleTerrainH(wwx, wwz);
                   _dummy.position.set(wwx - baseWX, wy - 0.22, wwz - baseWZ);
                   _dummy.rotation.set(0, faceRoadYaw, 0);
                   _dummy.scale.set(1.0, 0.9 + rng() * 0.25, 1.0);
@@ -13193,7 +13383,7 @@
                 const gx = wx + Math.cos(faceRoadYaw) * (3.2 * (rng() > 0.5 ? 1 : -1));
                 const gz = wz - Math.sin(faceRoadYaw) * 3.2;
                 if (inChunk(gx, gz, 2)) {
-                  const gy = getTerrainHeight(gx, gz);
+                  const gy = _sampleTerrainH(gx, gz);
                   _dummy.position.set(gx - baseWX, gy - 0.08, gz - baseWZ);
                   _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
                   _dummy.scale.setScalar(0.85 + rng() * 0.55);
@@ -13204,7 +13394,7 @@
                   const lxL = wwx - sp.nx * side * 0.6;
                   const lzL = wwz - sp.nz * side * 0.6;
                   if (inChunk(lxL, lzL, 2)) {
-                    const lyL = getTerrainHeight(lxL, lzL);
+                    const lyL = _sampleTerrainH(lxL, lzL);
                     _dummy.position.set(lxL - baseWX, lyL - 0.08, lzL - baseWZ);
                     _dummy.rotation.set(0, faceRoadYaw, 0);
                     _dummy.scale.setScalar(0.95);
@@ -13225,8 +13415,8 @@
                   const blx = bwx - baseWX;
                   const blz = bwz - baseWZ;
                   if (canPlace(blx, blz, 6.4)) {
-                    const by = getTerrainHeight(bwx, bwz);
-                    getTerrainNormal(bwx, bwz, _v1);
+                    const by = _sampleTerrainH(bwx, bwz);
+                    _sampleTerrainN(bwx, bwz, _v1);
                     if (_v1.y >= 0.74) {
                       if (rng() < 0.58) {
                         const bv = Math.floor(rng() * 3);
@@ -13303,7 +13493,7 @@
                 const spAhead = RoadSystem.sampleAtS(s + 8);
                 const spBack = RoadSystem.sampleAtS(s - 8);
                 const pitch = Math.atan2(spAhead.y - spBack.y, 16.0);
-                const cy = getTerrainHeight(cwx, cwz);
+                const cy = _sampleTerrainH(cwx, cwz);
                 _dummy.position.set(cwx - baseWX, cy - 0.16, cwz - baseWZ);
                 _dummy.rotation.order = 'YXZ';
                 _dummy.rotation.set(pitch, -sp.heading, 0);
@@ -13325,7 +13515,7 @@
               const lz = wz - baseWZ;
               if (!canPlace(lx, lz, 10.5)) continue;
 
-              const y = getTerrainHeight(wx, wz);
+              const y = _sampleTerrainH(wx, wz);
               const yaw = -sp.heading;
               const plotRoll = hash2D(Math.round(s), side + 19, WORLD_SEED + 449);
 
@@ -13340,7 +13530,7 @@
                 const bx = lx - Math.sin(yaw) * 11.5;
                 const bz = lz - Math.cos(yaw) * 11.5;
                 if (bx > 6 && bx < CHUNK_SIZE - 6 && bz > 6 && bz < CHUNK_SIZE - 6) {
-                  const by = getTerrainHeight(baseWX + bx, baseWZ + bz);
+                  const by = _sampleTerrainH(baseWX + bx, baseWZ + bz);
                   _dummy.position.set(bx, by - 0.25, bz);
                   _dummy.rotation.set(0, yaw + Math.PI * 0.5, 0);
                   _dummy.scale.setScalar(0.95);
@@ -13354,7 +13544,7 @@
                 const shx = lx + Math.sin(yaw) * 8.5;
                 const shz = lz + Math.cos(yaw) * 8.5;
                 if (shx > 4 && shx < CHUNK_SIZE - 4 && shz > 4 && shz < CHUNK_SIZE - 4) {
-                  const sy = getTerrainHeight(baseWX + shx, baseWZ + shz);
+                  const sy = _sampleTerrainH(baseWX + shx, baseWZ + shz);
                   _dummy.position.set(shx, sy - 0.2, shz);
                   _dummy.rotation.set(0, yaw, 0);
                   _dummy.scale.setScalar(1.0);
@@ -13391,7 +13581,7 @@
             const wz = baseWZ + lz;
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 22.0, 6.0);
             if (chk && canPlace(lx, lz, 8.0)) {
-              const y = getTerrainHeight(wx, wz);
+              const y = _sampleTerrainH(wx, wz);
               const yaw = rng() * Math.PI * 2;
               _dummy.position.set(lx, y - 0.35, lz);
               _dummy.rotation.set(0, yaw, 0);
@@ -13429,7 +13619,7 @@
               if (!chk || chk.road.dist > 34.0) continue;
               if (!canPlace(lx, lz, 11.5)) continue;
 
-              const y = getTerrainHeight(wx, wz);
+              const y = _sampleTerrainH(wx, wz);
               const yaw = Math.atan2(chk.road.x - wx, chk.road.z - wz);
               const backX = -Math.sin(yaw);
               const backZ = -Math.cos(yaw);
@@ -13446,7 +13636,7 @@
               const stX = lx + backX * 4.2;
               const stZ = lz + backZ * 4.2;
               if (stX > 4 && stX < CHUNK_SIZE - 4 && stZ > 4 && stZ < CHUNK_SIZE - 4) {
-                const sy = getTerrainHeight(baseWX + stX, baseWZ + stZ);
+                const sy = _sampleTerrainH(baseWX + stX, baseWZ + stZ);
                 _dummy.position.set(stX, sy - 0.12, stZ);
                 _dummy.rotation.set(0, yaw, 0);
                 _dummy.scale.setScalar(1.0);
@@ -13458,7 +13648,7 @@
               const sx = lx + backX * 8.4;
               const sz = lz + backZ * 8.4;
               if (sx > 5 && sx < CHUNK_SIZE - 5 && sz > 5 && sz < CHUNK_SIZE - 5) {
-                const sy = getTerrainHeight(baseWX + sx, baseWZ + sz);
+                const sy = _sampleTerrainH(baseWX + sx, baseWZ + sz);
                 _dummy.position.set(sx, sy - 0.18, sz);
                 _dummy.rotation.set(0, yaw, 0);
                 _dummy.scale.setScalar(0.95 + rng() * 0.18);
@@ -13471,7 +13661,7 @@
                 const pgX = sx + rightX * 8.5;
                 const pgZ = sz + rightZ * 8.5;
                 if (pgX > 6 && pgX < CHUNK_SIZE - 6 && pgZ > 6 && pgZ < CHUNK_SIZE - 6) {
-                  const pgy = getTerrainHeight(baseWX + pgX, baseWZ + pgZ);
+                  const pgy = _sampleTerrainH(baseWX + pgX, baseWZ + pgZ);
                   _dummy.position.set(pgX, pgy - 0.28, pgZ);
                   _dummy.rotation.set(0, yaw, 0);
                   _dummy.scale.setScalar(0.95);
@@ -13487,7 +13677,7 @@
                   const lx2 = lx + backX * d + rightX * side;
                   const lz2 = lz + backZ * d + rightZ * side;
                   if (lx2 > 2 && lx2 < CHUNK_SIZE - 2 && lz2 > 2 && lz2 < CHUNK_SIZE - 2) {
-                    const ly2 = getTerrainHeight(baseWX + lx2, baseWZ + lz2);
+                    const ly2 = _sampleTerrainH(baseWX + lx2, baseWZ + lz2);
                     _dummy.position.set(lx2, ly2 - 0.08, lz2);
                     _dummy.rotation.set(0, yaw, 0);
                     _dummy.scale.setScalar(1.0);
@@ -13510,7 +13700,7 @@
             if (isHeroShrineZone(wx, wz)) continue;
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 6.8, 4.5);
             if (!chk || !canPlace(lx, lz, 2.8)) continue;
-            const y = getTerrainHeight(wx, wz);
+            const y = _sampleTerrainH(wx, wz);
             const sc = 0.85 + rng() * 0.48;
             _dummy.position.set(lx, y - 0.25, lz);
             _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
@@ -13558,7 +13748,7 @@
             const wx = sp.x + sp.nx * lat;
             const wz = sp.z + sp.nz * lat;
             if (!inChunk(wx, wz, 2)) continue;
-            const y = getTerrainHeight(wx, wz);
+            const y = _sampleTerrainH(wx, wz);
             _dummy.position.set(wx - baseWX, y - 0.1, wz - baseWZ);
             _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
             _dummy.scale.setScalar(0.85 + rng() * 0.75);
@@ -13590,7 +13780,7 @@
             const wx = sp.x - sp.nx * 30.0;
             const wz = sp.z - sp.nz * 30.0;
             if (inChunk(wx, wz, 6)) {
-              const y = getTerrainHeight(wx, wz);
+              const y = _sampleTerrainH(wx, wz);
               _dummy.position.set(wx - baseWX, y - 1.2, wz - baseWZ);
               _dummy.rotation.set(0, -sp.heading, 0);
               _dummy.scale.setScalar(1.0);
@@ -13612,8 +13802,8 @@
               const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 12.5, 5.0);
               if (!chk || chk.road.dist > 38.0) continue;
               if (!canPlace(lx, lz, 11.0)) continue;
-              const y = getTerrainHeight(wx, wz);
-              getTerrainNormal(wx, wz, _v1);
+              const y = _sampleTerrainH(wx, wz);
+              _sampleTerrainN(wx, wz, _v1);
               if (_v1.y < 0.89) continue;
 
               const yaw = -chk.road.heading + (rng() > 0.5 ? Math.PI * 0.5 : -Math.PI * 0.5);
@@ -13631,7 +13821,7 @@
               const sx = lx + Math.cos(yaw) * 11.5;
               const sz = lz - Math.sin(yaw) * 11.5;
               if (sx > 5 && sx < CHUNK_SIZE - 5 && sz > 5 && sz < CHUNK_SIZE - 5) {
-                const sy = getTerrainHeight(baseWX + sx, baseWZ + sz);
+                const sy = _sampleTerrainH(baseWX + sx, baseWZ + sz);
                 _dummy.position.set(sx, sy - 0.2, sz);
                 _dummy.rotation.set(0, yaw, 0);
                 _dummy.scale.setScalar(1.0);
@@ -13650,7 +13840,7 @@
             const wz = baseWZ + lz;
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 18.0, 6.0);
             if (chk && canPlace(lx, lz, 6.5)) {
-              const y = getTerrainHeight(wx, wz);
+              const y = _sampleTerrainH(wx, wz);
               _dummy.position.set(lx, y - 0.35, lz);
               _dummy.rotation.set(0, rng() * Math.PI, 0);
               _dummy.scale.setScalar(1.0);
@@ -13670,7 +13860,7 @@
             const owx = sp.x + sp.nx * (ROAD_HALF_WIDTH + 4.8);
             const owz = sp.z + sp.nz * (ROAD_HALF_WIDTH + 4.8);
             if (inChunk(owx, owz, 3)) {
-              const oy = getTerrainHeight(owx, owz);
+              const oy = _sampleTerrainH(owx, owz);
               _dummy.position.set(owx - baseWX, oy - 0.12, owz - baseWZ);
               _dummy.rotation.set(0, -sp.heading + Math.PI * 0.5, 0);
               _dummy.scale.setScalar(1.0);
@@ -13897,10 +14087,10 @@
                 const wz = spC.z + spC.nz * lat;
                 if (!inChunk(wx, wz, 0.8)) continue;
                 if (!canPlace(wx - baseWX, wz - baseWZ, di === 0 ? 1.0 : 1.35)) continue;
-                const y = getTerrainHeight(wx, wz);
-                const yRoad = getTerrainHeight(wx - spC.nx * side * 2.2, wz - spC.nz * side * 2.2);
+                const y = _sampleTerrainH(wx, wz);
+                const yRoad = _sampleTerrainH(wx - spC.nx * side * 2.2, wz - spC.nz * side * 2.2);
                 const yGround = Math.min(y, yRoad);
-                getTerrainNormal(wx, wz, _v1);
+                _sampleTerrainN(wx, wz, _v1);
                 if (_v1.y < 0.22) continue;
 
                 const inwardX = -spC.nx * side;
@@ -13961,7 +14151,7 @@
                   const cwx = spC.x + spC.nx * cLat;
                   const cwz = spC.z + spC.nz * cLat;
                   if (inChunk(cwx, cwz, 0.8)) {
-                    const cy = Math.min(getTerrainHeight(cwx, cwz), yRoad);
+                    const cy = Math.min(_sampleTerrainH(cwx, cwz), yRoad);
                     const chTarget = 14.5 + rng() * 7.5;
                     const csY = chTarget / this.geoms.jungleConifer.baseHeight;
                     const csXZ = csY * (0.85 + rng() * 0.35);
@@ -13991,8 +14181,8 @@
                 const lwx = sp.x + sp.nx * lLat;
                 const lwz = sp.z + sp.nz * lLat;
                 if (inChunk(lwx, lwz, 1.5) && canPlace(lwx - baseWX, lwz - baseWZ, 1.8)) {
-                  const ly = Math.min(getTerrainHeight(lwx, lwz), getTerrainHeight(lwx - sp.nx * side * 1.5, lwz - sp.nz * side * 1.5));
-                  getTerrainNormal(lwx, lwz, _v1);
+                  const ly = Math.min(_sampleTerrainH(lwx, lwz), _sampleTerrainH(lwx - sp.nx * side * 1.5, lwz - sp.nz * side * 1.5));
+                  _sampleTerrainN(lwx, lwz, _v1);
                   if (_v1.y >= 0.45) {
                     addForestTree(7, lwx - baseWX, lwz - baseWZ, lwx, lwz, ly - 0.25, _v1.y, 'jungle_forest', 0, 0, rng() * Math.PI * 2, false);
                     occupied.push({ x: lwx - baseWX, z: lwz - baseWZ, r: 1.8 });
@@ -14017,7 +14207,7 @@
               const y = getTerrainMeshSurfaceHeight(wx, wz);
               const yEdge = getTerrainMeshSurfaceHeight(wx - sp.nx * side * 2.2, wz - sp.nz * side * 2.2);
               const yBase = Math.min(y, yEdge);
-              getTerrainNormal(wx, wz, _v1);
+              _sampleTerrainN(wx, wz, _v1);
               const bScale = 1.45 + rng() * 1.65;
               const sink = 1.45 + (1.0 - _v1.y) * 3.8 + bScale * 0.26;
               _dummy.position.set(wx - baseWX, yBase - sink, wz - baseWZ);
@@ -14031,7 +14221,7 @@
               for (let fi = 0; fi < fn; fi++) {
                 const fx = wx - baseWX + (rng() - 0.5) * 2.2;
                 const fz = wz - baseWZ + (rng() - 0.5) * 2.2;
-                const fy = Math.min(getTerrainHeight(baseWX + fx, baseWZ + fz), yBase + 0.35);
+                const fy = Math.min(_sampleTerrainH(baseWX + fx, baseWZ + fz), yBase + 0.35);
                 _dummy.position.set(fx, fy - 0.22, fz);
                 _dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
                 _dummy.scale.setScalar(0.95 + rng() * 0.72);
@@ -14060,8 +14250,8 @@
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 6.8, 2.0);
             if (!chk) continue;
             if (!canPlace(lx, lz, 2.2)) continue;
-            const y = getTerrainHeight(wx, wz);
-            getTerrainNormal(wx, wz, _v1);
+            const y = _sampleTerrainH(wx, wz);
+            _sampleTerrainN(wx, wz, _v1);
             if (_v1.y < 0.30) continue;
             const sv = rng() < 0.5 ? 0 : 1;
             const arch = this.geoms.jungleSlender[sv];
@@ -14115,7 +14305,7 @@
               const fwx = sp.x + sp.nx * fLat;
               const fwz = sp.z + sp.nz * fLat;
               if (inChunk(fwx, fwz, 0.6)) {
-                const fy = getTerrainHeight(fwx, fwz);
+                const fy = _sampleTerrainH(fwx, fwz);
                 _dummy.position.set(fwx - baseWX, fy - 0.06, fwz - baseWZ);
                 _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
                 const rType = rng();
@@ -14139,7 +14329,7 @@
                 const bwx = sp.x + sp.nx * bLat;
                 const bwz = sp.z + sp.nz * bLat;
                 if (inChunk(bwx, bwz, 0.8)) {
-                  const by = getTerrainHeight(bwx, bwz);
+                  const by = _sampleTerrainH(bwx, bwz);
                   _dummy.position.set(bwx - baseWX, by - 0.10, bwz - baseWZ);
                   _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
                   if (rng() < 0.52) {
@@ -14165,8 +14355,8 @@
             const wz = baseWZ + lz;
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 1.8, 2.0);
             if (!chk) continue;
-            const y = getTerrainHeight(wx, wz);
-            getTerrainNormal(wx, wz, _v1);
+            const y = _sampleTerrainH(wx, wz);
+            _sampleTerrainN(wx, wz, _v1);
             if (_v1.y < 0.36) continue;
             _dummy.position.set(lx, y - 0.08, lz);
             _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
@@ -14199,7 +14389,7 @@
                 const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH + 3.4);
                 const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH + 3.4);
                 if (inChunk(lwx, lwz, 2.5)) {
-                  const ly = getTerrainHeight(lwx, lwz);
+                  const ly = _sampleTerrainH(lwx, lwz);
                   _dummy.position.set(lwx - baseWX, ly - 0.22, lwz - baseWZ);
                   _dummy.rotation.set(0, roadFaceYaw + 0.12, 0);
                   _dummy.scale.setScalar(1.0);
@@ -14218,7 +14408,7 @@
                 const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH + 6.4);
                 const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH + 6.4);
                 if (inChunk(lwx, lwz, 4.0)) {
-                  const ly = getTerrainHeight(lwx, lwz);
+                  const ly = _sampleTerrainH(lwx, lwz);
                   _dummy.position.set(lwx - baseWX, ly - 0.45, lwz - baseWZ);
                   _dummy.rotation.set(0, roadFaceYaw + (rng() - 0.5) * 0.25, 0);
                   _dummy.scale.setScalar(0.95 + rng() * 0.12);
@@ -14231,7 +14421,7 @@
                 const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH + 0.9);
                 const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH + 0.9);
                 if (inChunk(lwx, lwz, 2.0)) {
-                  const ly = getTerrainHeight(lwx, lwz);
+                  const ly = _sampleTerrainH(lwx, lwz);
                   _dummy.position.set(lwx - baseWX, ly - 0.12, lwz - baseWZ);
                   _dummy.rotation.set(0, roadFaceYaw + Math.PI * 0.5 + (rng() - 0.5) * 0.15, 0);
                   _dummy.scale.setScalar(0.95 + rng() * 0.2);
@@ -14243,7 +14433,7 @@
                 const lwx = spL.x + spL.nx * lSide * (ROAD_HALF_WIDTH - 0.2);
                 const lwz = spL.z + spL.nz * lSide * (ROAD_HALF_WIDTH - 0.2);
                 if (inChunk(lwx, lwz, 1.0)) {
-                  const ly = getTerrainHeight(lwx, lwz);
+                  const ly = _sampleTerrainH(lwx, lwz);
                   _dummy.position.set(lwx - baseWX, ly - 0.08, lwz - baseWZ);
                   _dummy.rotation.set(0, Math.atan2(-spL.tx, -spL.tz) + lSide * 0.35, 0);
                   _dummy.scale.setScalar(1.0);
@@ -14288,8 +14478,8 @@
               const wz = sp.z + sp.nz * lat;
               if (!inChunk(wx, wz, 1.0)) continue;
               if (!canPlace(wx - baseWX, wz - baseWZ, isWide ? 2.4 : 1.7)) continue;
-              const y = getTerrainHeight(wx, wz);
-              getTerrainNormal(wx, wz, _v1);
+              const y = _sampleTerrainH(wx, wz);
+              _sampleTerrainN(wx, wz, _v1);
               if (_v1.y < 0.42) continue;
               const inwardX = -sp.nx * side;
               const inwardZ = -sp.nz * side;
@@ -14309,7 +14499,7 @@
               const wx = sp.x + sp.nx * lat;
               const wz = sp.z + sp.nz * lat;
               if (!inChunk(wx, wz, 1.0)) continue;
-              const y = getTerrainHeight(wx, wz);
+              const y = _sampleTerrainH(wx, wz);
               _dummy.position.set(wx - baseWX, y - 0.08, wz - baseWZ);
               _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
               _dummy.scale.setScalar(0.95 + rng() * 0.9);
@@ -14330,8 +14520,8 @@
             const wz = baseWZ + lz;
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 4.2, 2.5);
             if (!chk) continue;
-            const y = getTerrainHeight(wx, wz);
-            getTerrainNormal(wx, wz, _v1);
+            const y = _sampleTerrainH(wx, wz);
+            _sampleTerrainN(wx, wz, _v1);
             if (_v1.y < 0.72) continue;
             _dummy.position.set(lx, y - 0.08, lz);
             _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
@@ -14352,7 +14542,7 @@
             const wz = baseWZ + lz;
             const road = RoadSystem.queryNearest(wx, wz);
             if (road.dist > 28 || getRegionAtS(road.s).id !== 'cedar_forest') continue;
-            const y = getTerrainHeight(wx, wz);
+            const y = _sampleTerrainH(wx, wz);
             _dummy.position.set(lx, y - 0.5, lz);
             _dummy.rotation.set(0.28, (rng() - 0.5) * 0.9, 0.34);
             _dummy.scale.set(0.85 + rng() * 0.65, 1.0 + rng() * 0.35, 1.0);
@@ -14375,8 +14565,8 @@
               const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 4.5, 3.0);
               if (!chk) continue;
               if (chk.regionId !== 'bamboo_grove' && rng() > 0.45) continue;
-              const y = getTerrainHeight(wx, wz);
-              getTerrainNormal(wx, wz, _v1);
+              const y = _sampleTerrainH(wx, wz);
+              _sampleTerrainN(wx, wz, _v1);
               if (_v1.y < 0.72) continue;
               const scXZ = 0.88 + rng() * 0.36;
               const scY = 1.18 + rng() * 0.52; // Towering 11–16m bamboo stalks
@@ -14405,7 +14595,7 @@
             if (!inChunk(lxW, lzW, 3)) continue;
             const lx = lxW - baseWX;
             const lz = lzW - baseWZ;
-            const ly = getTerrainHeight(lxW, lzW);
+            const ly = _sampleTerrainH(lxW, lzW);
             _dummy.position.set(lx, ly - 0.08, lz);
             _dummy.rotation.set(0, -road.heading, 0);
             _dummy.scale.setScalar(1.05);
@@ -14420,7 +14610,7 @@
             const wz = baseWZ + lz;
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 3.8, 2.5);
             if (!chk) continue;
-            const y = getTerrainHeight(wx, wz);
+            const y = _sampleTerrainH(wx, wz);
             _dummy.position.set(lx, y - 0.06, lz);
             _dummy.rotation.set(0, rng() * Math.PI * 2, 0);
             _dummy.scale.setScalar(0.75 + rng() * 0.65);
@@ -14476,8 +14666,8 @@
           if (!chk) continue;
           if (!canPlace(lx, lz, isDenseBiome ? 2.0 : 2.8)) continue;
 
-          const y = getTerrainHeight(wx, wz);
-          getTerrainNormal(wx, wz, _v1);
+          const y = _sampleTerrainH(wx, wz);
+          _sampleTerrainN(wx, wz, _v1);
           const minNy = chk.isHighTunnelRidge ? 0.46
             : (chunkRegion === 'jungle_forest' ? 0.36 : (chunkRegion === 'cedar_forest' ? 0.42 : 0.70));
           if (_v1.y < minNy) continue;
@@ -14549,7 +14739,7 @@
             getTerrainMeshSurfaceHeight(wx - chk.road.nx * rSign * 1.15, wz - chk.road.nz * rSign * 1.15),
             getTerrainMeshSurfaceHeight(wx + chk.road.nx * rSign * 1.15, wz + chk.road.nz * rSign * 1.15)
           );
-          getTerrainNormal(wx, wz, _v1);
+          _sampleTerrainN(wx, wz, _v1);
           if (_v1.y < (chunkRegion === 'jungle_forest' ? 0.48 : 0.78)) continue;
           const big = chunkRegion === 'mountain_pass' ? 1.24 : (chunkRegion === 'jungle_forest' ? 1.42 : 1.0);
           const sx = (0.68 + rng() * 1.38) * big;
@@ -14582,8 +14772,8 @@
             const wz = baseWZ + lz;
             const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 2.3, 1.2);
             if (!chk) continue;
-            const y = getTerrainHeight(wx, wz);
-            getTerrainNormal(wx, wz, _v1);
+            const y = _sampleTerrainH(wx, wz);
+            _sampleTerrainN(wx, wz, _v1);
             if (_v1.y < 0.68) continue;
             const sc = 0.72 + rng() * 0.56;
             _dummy.position.set(lx, y - 0.04, lz);
@@ -14601,8 +14791,8 @@
           const wz = baseWZ + lz;
           const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 2.8, 1.8);
           if (!chk) continue;
-          const y = getTerrainHeight(wx, wz);
-          getTerrainNormal(wx, wz, _v1);
+          const y = _sampleTerrainH(wx, wz);
+          _sampleTerrainN(wx, wz, _v1);
           if (_v1.y < 0.74) continue;
           const sc = 0.75 + rng() * 0.50;
           _dummy.position.set(lx, y - 0.04, lz);
@@ -14619,8 +14809,8 @@
           const wz = baseWZ + lz;
           const chk = isClearOfRoadAndWater(wx, wz, ROAD_HALF_WIDTH + 4.0, 2.5);
           if (!chk || !canPlace(lx, lz, 1.5)) continue;
-          const y = getTerrainHeight(wx, wz);
-          getTerrainNormal(wx, wz, _v1);
+          const y = _sampleTerrainH(wx, wz);
+          _sampleTerrainN(wx, wz, _v1);
           if (_v1.y < 0.72) continue;
           const sc = 0.78 + rng() * 0.78;
           _dummy.position.set(lx, y - 0.12, lz);
@@ -14638,7 +14828,7 @@
           const wx = spP.x + spP.nx * side * lat;
           const wz = spP.z + spP.nz * side * lat;
           if (!inChunk(wx, wz, 1.0)) continue;
-          const y = getTerrainHeight(wx, wz);
+          const y = _sampleTerrainH(wx, wz);
           _dummy.position.set(wx - baseWX, y - 0.02, wz - baseWZ);
           _dummy.rotation.set(rng() * 0.4, rng() * Math.PI * 2, rng() * 0.4);
           _dummy.scale.setScalar(0.65 + rng() * 1.15);
@@ -15656,7 +15846,12 @@
     let _lastAtmoTickAt = 0;
     let _gameplayStartedAt = 0;
     function getTargetPixelRatio() {
-      return isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+      if (isSoftwareGl) return 1;
+      const dpr = window.devicePixelRatio || 1;
+      const q = (typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'medium';
+      if (q === 'low') return 1;
+      if (q === 'high') return Math.min(dpr, 1.30);
+      return Math.min(dpr, 1.15);
     }
     const planarReflUniforms = {
       uPlanarMap: { value: null },
@@ -16022,14 +16217,10 @@
       );
       scene.add(hemiLight);
 
-      // Half-resolution planar reflection render target for river water, rice paddies & damp road patches
-      planarRT = new THREE.WebGLRenderTarget(
-        Math.max(256, Math.floor(window.innerWidth * 0.5)),
-        Math.max(144, Math.floor(window.innerHeight * 0.5)),
-        { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true }
-      );
+      // Half-resolution planar reflection render target created lazily when not Low/software WebGL
+      planarRT = null;
       planarCam = new THREE.PerspectiveCamera(camera.fov, camera.aspect, camera.near, camera.far);
-      planarReflUniforms.uPlanarMap.value = planarRT.texture;
+      planarReflUniforms.uPlanarMap.value = null;
       planarReflUniforms.uPlanarRes.value.set(window.innerWidth, window.innerHeight);
 
       // EffectComposer post-processing stack: Hardware MSAA RenderTarget (crisp vehicle edges without FXAA blur) -> Half-Res Bloom -> ColorGrade -> OutputPass -> AA
@@ -16037,7 +16228,7 @@
       const targetBw = Math.max(256, Math.round(window.innerWidth * targetPr));
       const targetBh = Math.max(144, Math.round(window.innerHeight * targetPr));
       const msaaSamples = (!isSoftwareGl && renderer.capabilities.isWebGL2)
-        ? Math.min(4, renderer.capabilities.maxSamples || 4)
+        ? Math.min(2, renderer.capabilities.maxSamples || 2)
         : 0;
       if (msaaSamples > 0) {
         const msaaRT = new THREE.WebGLRenderTarget(targetBw, targetBh, {
@@ -16151,13 +16342,16 @@
 
     const DynamicResController = {
       scale: 1.0,
-      minScale: 0.85,
+      minScale: 0.70,
       maxScale: 1.0,
       step: 0.05,
       lowTimer: 0,
       highTimer: 0,
+      distLowTimer: 0,
+      distHighTimer: 0,
       lastAdjustAt: 0,
-      cooldownMs: 2500,
+      cooldownMs: 1800,
+      dynamicLoadRadius: null,
       setScale(nextScale) {
         const clamped = Math.max(this.minScale, Math.min(this.maxScale, Math.round(nextScale / this.step) * this.step));
         if (Math.abs(clamped - this.scale) < 0.001) return false;
@@ -16166,34 +16360,85 @@
         applyRenderTargetsForScale(this.scale);
         return true;
       },
+      _applyDynamicRadius(nextRadius) {
+        const userMax = Math.max(1, Math.min(4, Math.round(userSettings.renderDistance || 2)));
+        const clamped = Math.max(1, Math.min(userMax, Math.round(nextRadius)));
+        if (this.dynamicLoadRadius === clamped) return;
+        this.dynamicLoadRadius = clamped;
+        this.lastAdjustAt = performance.now();
+        LOAD_RADIUS = clamped;
+        DISPOSE_RADIUS = clamped + 1;
+        if (camera) {
+          const nextFar = Math.max(900, 420 + clamped * 310);
+          camera.far = nextFar;
+          camera.updateProjectionMatrix();
+          const skyScale = nextFar / 1200;
+          if (sky) sky.scale.setScalar(skyScale);
+          if (starField) starField.scale.setScalar(skyScale);
+          if (moonGroup) moonGroup.scale.setScalar(skyScale);
+          if (planarCam) {
+            planarCam.far = nextFar;
+            planarCam.updateProjectionMatrix();
+          }
+        }
+      },
       update(rawDt) {
         if (isSoftwareGl || !renderer || typeof gameState === 'undefined' || gameState.phase !== 'playing') {
           this.lowTimer = 0;
           this.highTimer = 0;
+          this.distLowTimer = 0;
+          this.distHighTimer = 0;
           return;
         }
         const now = performance.now();
         if (_gameplayStartedAt && now - _gameplayStartedAt < 4000) return;
-        if (typeof PerfMonitor === 'undefined') return;
+        if (typeof PerfMonitor === 'undefined' || !PerfMonitor.hasSample) return;
         const fps = 1000 / Math.max(0.5, PerfMonitor.emaFrameMs);
         if (now - this.lastAdjustAt < this.cooldownMs) return;
-        if (fps < 42 && this.scale > this.minScale) {
+        const q = userSettings.quality || 'medium';
+        const dropFps = q === 'low' ? 27 : 48;
+        const raiseFps = q === 'low' ? 34 : 56;
+        const userMaxDist = Math.max(1, Math.min(4, Math.round(userSettings.renderDistance || 2)));
+        if (this.dynamicLoadRadius === null) this.dynamicLoadRadius = LOAD_RADIUS;
+        const stepDt = Math.min(rawDt, 0.25);
+
+        if (fps < dropFps) {
           this.highTimer = 0;
-          this.lowTimer += Math.min(rawDt, 0.25);
-          if (this.lowTimer >= 2.5) {
-            this.lowTimer = 0;
-            this.setScale(this.scale - this.step);
+          this.distHighTimer = 0;
+          if (this.scale > this.minScale + 0.001) {
+            this.lowTimer += stepDt;
+            if (this.lowTimer >= 2.0) {
+              this.lowTimer = 0;
+              this.setScale(this.scale - this.step);
+            }
+          } else if (this.dynamicLoadRadius > 1) {
+            this.distLowTimer += stepDt;
+            if (this.distLowTimer >= 3.2) {
+              this.distLowTimer = 0;
+              this._applyDynamicRadius(this.dynamicLoadRadius - 1);
+            }
           }
-        } else if (fps > 56 && this.scale < this.maxScale) {
+        } else if (fps > raiseFps) {
           this.lowTimer = 0;
-          this.highTimer += Math.min(rawDt, 0.25);
-          if (this.highTimer >= 2.4) {
-            this.highTimer = 0;
-            this.setScale(this.scale + this.step);
+          this.distLowTimer = 0;
+          if (this.scale < this.maxScale - 0.001) {
+            this.highTimer += stepDt;
+            if (this.highTimer >= 2.4) {
+              this.highTimer = 0;
+              this.setScale(this.scale + this.step);
+            }
+          } else if (this.dynamicLoadRadius < userMaxDist) {
+            this.distHighTimer += stepDt;
+            if (this.distHighTimer >= 4.0) {
+              this.distHighTimer = 0;
+              this._applyDynamicRadius(this.dynamicLoadRadius + 1);
+            }
           }
         } else {
           this.lowTimer = Math.max(0, this.lowTimer - rawDt * 0.5);
           this.highTimer = Math.max(0, this.highTimer - rawDt * 0.5);
+          this.distLowTimer = Math.max(0, this.distLowTimer - rawDt * 0.4);
+          this.distHighTimer = Math.max(0, this.distHighTimer - rawDt * 0.4);
         }
       }
     };
@@ -16236,26 +16481,35 @@
           smaaPass.setSize(bw, bh);
         }
       }
-      if (planarRT) {
-        const reflFactor = q === 'high' ? 0.5 : 0.4;
+      if (q === 'low' || isSoftwareGl) {
+        if (planarRT) {
+          planarRT.dispose();
+          planarRT = null;
+          planarReflUniforms.uPlanarMap.value = null;
+          planarReflUniforms.uPlanarEnabled.value = 0.0;
+        }
+      } else {
+        const reflFactor = q === 'high' ? 0.45 : 0.35;
         const pw = Math.max(200, Math.floor(bw * reflFactor));
         const ph = Math.max(112, Math.floor(bh * reflFactor));
-        if (planarRT.width !== pw || planarRT.height !== ph) {
+        if (!planarRT) {
+          planarRT = new THREE.WebGLRenderTarget(pw, ph, {
+            minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true
+          });
+          planarReflUniforms.uPlanarMap.value = planarRT.texture;
+        } else if (planarRT.width !== pw || planarRT.height !== ph) {
           planarRT.setSize(pw, ph);
         }
         planarReflUniforms.uPlanarRes.value.set(bw, bh);
-      }
-      // Immediately re-paint after buffer resize so WebGL never exposes a blank black frame
-      if (sizeChanged && scene && camera && typeof TerrainSystem !== 'undefined' && TerrainSystem.chunks && TerrainSystem.chunks.size > 0) {
-        renderFrame();
       }
     }
 
     function applyQualitySettings() {
       if (!renderer || !sunLight) return;
       const q = userSettings.quality || 'medium';
-      // Shadows strictly near the car (1024px across ±36m box => sharp 7cm/texel right around the SUV)
-      const shadowSz = 1024;
+      // Tiered car-focused shadows (sharp right around the SUV without wasting GPU fill)
+      const shadowSz = q === 'high' ? 1024 : (q === 'medium' ? 768 : 512);
+      const sd = q === 'high' ? 34 : (q === 'medium' ? 28 : 22);
       if (sunLight.shadow.mapSize.x !== shadowSz) {
         sunLight.shadow.mapSize.set(shadowSz, shadowSz);
         if (sunLight.shadow.map) {
@@ -16263,12 +16517,29 @@
           sunLight.shadow.map = null;
         }
       }
+      if (sunLight.shadow.camera.right !== sd) {
+        sunLight.shadow.camera.left = -sd;
+        sunLight.shadow.camera.right = sd;
+        sunLight.shadow.camera.top = sd;
+        sunLight.shadow.camera.bottom = -sd;
+        sunLight.shadow.camera.updateProjectionMatrix();
+      }
       if (renderer.shadowMap && renderer.shadowMap.enabled) forceShadowRefresh = true;
+      // Keep sky dome tone-mapping in sync when Low tier bypasses EffectComposer
+      if (sky && sky.material && sky.material.defines) {
+        const wantDirect = (isSoftwareGl || q === 'low');
+        const hasDirect = Boolean(sky.material.defines.APPLY_DIRECT_TONEMAP);
+        if (wantDirect !== hasDirect) {
+          if (wantDirect) sky.material.defines.APPLY_DIRECT_TONEMAP = 1;
+          else delete sky.material.defines.APPLY_DIRECT_TONEMAP;
+          sky.material.needsUpdate = true;
+        }
+      }
       const hasComposerMsaa = Boolean(composer && composer.renderTarget1 && composer.renderTarget1.samples > 0);
       if (bloomPass) bloomPass.enabled = q !== 'low';
-      // Disable full-screen FXAA when hardware WebGL2 MSAA is active so Defender lines stay razor sharp
+      // Disable full-screen FXAA/SMAA when hardware WebGL2 MSAA is active so Defender lines stay razor sharp
       if (fxaaPass) fxaaPass.enabled = (q === 'medium' && !hasComposerMsaa);
-      if (smaaPass) smaaPass.enabled = q === 'high';
+      if (smaaPass) smaaPass.enabled = (q === 'high' && !hasComposerMsaa);
       applyRenderTargetsForScale(DynamicResController.scale);
       // Rebuild chunk scatter density when quality preset changes (Low/Medium/High)
       if (typeof ScatterSystem !== 'undefined' && ScatterSystem.lastQualitySetting !== q) {
@@ -16347,6 +16618,7 @@
       const dist = Math.max(1, Math.min(4, Math.round(userSettings.renderDistance || 2)));
       LOAD_RADIUS = dist;
       DISPOSE_RADIUS = dist + 1;
+      if (typeof DynamicResController !== 'undefined') DynamicResController.dynamicLoadRadius = dist;
       if (camera) {
         const nextFar = Math.max(900, 420 + dist * 310);
         camera.far = nextFar;
@@ -16893,7 +17165,8 @@
         renderer.info.reset();
       }
       if (renderer && renderer.shadowMap && renderer.shadowMap.enabled) {
-        if (forceShadowRefresh || (shadowFrameCounter++ % 2 === 0)) {
+        const shCadence = (userSettings.quality === 'high') ? 2 : 3;
+        if (forceShadowRefresh || (shadowFrameCounter++ % shCadence === 0)) {
           renderer.shadowMap.needsUpdate = true;
           forceShadowRefresh = false;
         }
@@ -16936,7 +17209,8 @@
         }
       }
 
-      if (isSoftwareGl) {
+      const qTier = userSettings.quality || 'medium';
+      if (isSoftwareGl || qTier === 'low') {
         planarReflUniforms.uPlanarEnabled.value = 0.0;
         renderer.render(scene, camera);
         return;
@@ -16966,11 +17240,11 @@
         );
       }
 
-      if (!hasWaterOrWetTunnel || q === 'low' || !planarRT || !planarCam) {
+      if (!hasWaterOrWetTunnel || q === 'low' || !planarRT || !planarCam || DynamicResController.scale < 0.85) {
         planarReflUniforms.uPlanarEnabled.value = 0.0;
       } else {
         planarReflUniforms.uPlanarEnabled.value = 1.0;
-        const planarStep = q === 'high' ? 2 : 3;
+        const planarStep = q === 'high' ? 2 : 4;
         if (planarFrameCounter++ % planarStep === 0) {
           const carY = (typeof VehicleSystem !== 'undefined' && VehicleSystem.state) ? VehicleSystem.state.y : 0;
           const waterY = carY - 0.15;
@@ -18732,15 +19006,15 @@
         AudioSystem.update(dt, st.speed, gameState.climateId);
       }
 
-      // Mount at most 2 completed worker chunks per frame to keep frame pacing smooth
-      PendingChunkMountQueue.flush(Math.abs(VehicleSystem.state.speed) > 26 ? 3 : 2);
+      // Spread completed worker chunk mounts cleanly across frames with a tight time budget
+      PendingChunkMountQueue.flush(1, 3.8);
 
+      if (typeof DynamicResController !== 'undefined') {
+        DynamicResController.update(rawDt);
+      }
       renderFrame();
       if (typeof PerfMonitor !== 'undefined') {
         PerfMonitor.recordFrame(rawDt);
-      }
-      if (typeof DynamicResController !== 'undefined') {
-        DynamicResController.update(rawDt);
       }
 
       if (isSoftwareGl) {
@@ -18916,9 +19190,22 @@
         const shInfo = (typeof sunLight !== 'undefined' && sunLight && sunLight.shadow && sunLight.shadow.mapSize && shCam)
           ? `${sunLight.shadow.mapSize.x}px ±${Math.round(shCam.right)}m`
           : 'off';
+        const loadT = (typeof window !== 'undefined' && window.__inakaLoadTimings) ? window.__inakaLoadTimings : null;
+        const loadMs = loadT ? (loadT.totalToPlayMs || 0) : 0;
+        const fpsVal = this.hasSample ? Number((1000 / Math.max(0.1, this.emaFrameMs)).toFixed(1)) : 0;
+        const frameMsVal = this.hasSample ? Number(this.emaFrameMs.toFixed(2)) : 0;
         return {
-          fps: Number((1000 / Math.max(0.1, this.emaFrameMs)).toFixed(1)),
-          frameMs: Number(this.emaFrameMs.toFixed(2)),
+          fps: fpsVal,
+          frameMs: frameMsVal,
+          hasSample: this.hasSample,
+          loadMs,
+          loadBreakdown: loadT ? {
+            texMs: loadT.texturesMs || 0,
+            modelMs: loadT.modelMs || 0,
+            terrainMs: loadT.terrainMs || 0,
+            compileMs: loadT.shaderCompileMs || 0,
+            modelFromCache: !!loadT.modelFromCache
+          } : null,
           drawCalls: info.render.calls,
           triangles: info.render.triangles,
           textures: this.cachedMem.texCount || info.memory.textures,
@@ -18930,6 +19217,7 @@
           budgetMB: 1536,
           pixelRatio: renderer ? renderer.getPixelRatio() : 1,
           renderScale: Number(scale.toFixed(2)),
+          loadRadius: LOAD_RADIUS,
           canvasW: cv.width,
           canvasH: cv.height,
           bloomRes,
@@ -18952,9 +19240,14 @@
         if (!this.el) return;
         const s = this.getSnapshot();
         const modeTag = s.isSoftwareGl ? 'SW-WebGL' : 'GPU';
+        const fpsText = s.hasSample ? `${s.fps.toFixed(1)} (${s.frameMs.toFixed(1)} ms)` : 'measuring...';
+        const loadText = s.loadMs > 0
+          ? `${(s.loadMs / 1000).toFixed(2)}s` + (s.loadBreakdown ? ` (tex ${s.loadBreakdown.texMs}ms · car ${s.loadBreakdown.modelMs}ms${s.loadBreakdown.modelFromCache ? ' cache' : ''})` : '')
+          : '—';
         this.el.innerHTML =
-          `<span class="f3-head">INAKA PERF [F3]</span>  <span class="f3-dim">${modeTag} · ${(typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'med'}</span>\n` +
-          `FPS          : ${s.fps.toFixed(1)} (${s.frameMs.toFixed(1)} ms)\n` +
+          `<span class="f3-head">INAKA PERF [F3]</span>  <span class="f3-dim">${modeTag} · ${(typeof userSettings !== 'undefined' && userSettings.quality) ? userSettings.quality : 'med'} · R${s.loadRadius}</span>\n` +
+          `FPS          : ${fpsText}\n` +
+          `Load time    : ${loadText}\n` +
           `Draw calls   : ${s.drawCalls.toLocaleString()}\n` +
           `Triangles    : ${s.triangles.toLocaleString()}\n` +
           `Est GPU mem  : ${s.estGpuMB.toFixed(1)} / 1536 MB\n` +
@@ -19576,10 +19869,9 @@
         DISPOSE_RADIUS = Math.max(targetRenderDist + 1, 2);
         FuelSystem.load();
         StationData.ensureUpToS(0);
-        StationSystem.init();
+        // StationSystem lazy-initializes inside StationSystem.update() when approaching a petrol station
         RoadSystem.update(0, 0, true);
         TerrainSystem.update(0, 0, true);
-        StationSystem.update(0, 0, 0.016, 0);
         timings.preplayChunks = TerrainSystem.chunks.size;
         ScatterSystem.updateLOD(0, 0, true);
         if (ScatterSystem.roadsideLeaves) ScatterSystem.roadsideLeaves.clearAndReseed(0);
